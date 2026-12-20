@@ -39,10 +39,17 @@ Definițiile aplicațiilor sunt în `hf_apps.py`, managerul în `app_manager.py`
 
 ## Testare, comparații și benchmark
 
-- **🧪 Testare → Motor GGUF**: implicit **🦙 llama.cpp pe placa video** (se instalează singur prima dată, ~30 MB);
-  merge cu arhitecturile noi (Gemma 4, Qwen4…) și cu imagini. Alternativ: motorul încorporat (doar CPU).
+- **🧪 Testare → Motor GGUF**: implicit **🦙 llama.cpp pe placa video**, instalat singur prima dată. Pe plăci NVIDIA
+  se ia varianta **CUDA** (~680 MB, include bibliotecile CUDA; nu trebuie instalat CUDA în sistem), altfel Vulkan
+  sau CPU. Varianta se poate alege în 🔌 Servere locale; pentru Quadro vechi (sub RTX 20xx) alegeți CUDA 12.8.
+  Merge cu arhitecturile noi (Gemma 4, Qwen4…) și cu imagini. Alternativ: motorul încorporat (doar CPU).
 - **Setări avansate**: context (0 = automat), straturi pe placa video (-1 = automat), thread-uri și **NUMA**
   (pornit automat pe sisteme cu 2 procesoare, cum e T7910).
+  - **Memorie pentru context**: `q8_0` (implicit) ocupă jumătate față de `f16`, practic fără pierderi, deci
+    încape un context mai lung sau mai multe straturi pe placă.
+  - **Model ajutător** (decodare speculativă): un model mic din **aceeași familie** propune cuvintele, iar cel mare
+    le verifică. Rezultatul e identic, doar mai rapid. Exemplu măsurat: Qwen2.5-Coder 7B, 53 → 81 tok/s cu
+    Qwen2.5-Coder 1.5B ca ajutător (85% acceptat). „Automat” alege cel mai mic model local din aceeași familie.
 - **Chat cu imagini**: 📎 în caseta de mesaj; merge cu modelele care au proiector de imagine (`mmproj`) în folder.
   „Gândirea” modelelor care raționează apare separat, pliabilă (💭).
 - **Conversații salvate automat** în `chats/`: deschide, exportă în Markdown, șterge.
@@ -52,6 +59,9 @@ Definițiile aplicațiilor sunt în `hf_apps.py`, managerul în `app_manager.py`
 - **⚖️ Două modele**: aceeași întrebare la două modele (GGUF local sau din Ollama/alte servere), cu vot salvat.
 - **⏱️ Benchmark**: compară mai multe modele pe rând (inclusiv timpul de încărcare), cu grafic; rezultatele rămân în
   `benchmark_results.jsonl`.
+- **🎯 Test de calitate** (în Benchmark): 21 de întrebări cu răspuns cunoscut (matematică, logică, cunoștințe,
+  română, respectarea instrucțiunilor, cod) notate automat. Codul generat rulează într-un proces separat, cu timp
+  și memorie limitate. Scorurile rămân în `quality_results.jsonl`; răspunsurile ultimului model se pot vedea.
 - **Căutare → Format**: GGUF / safetensors / MLX / ONNX / doar ce poate rula HF Lab / ascunde formatele proprii.
 - **Descărcări în coadă**: ⬇️ în timpul unei descărcări adaugă modelul în coadă.
 - **⬆️ Actualizează** (manager aplicații): lângă aplicație apare „⬆️ nou: …” când există o versiune nouă
@@ -60,7 +70,8 @@ Definițiile aplicațiilor sunt în `hf_apps.py`, managerul în `app_manager.py`
 ## Structura codului
 
 - `app.py` — pornire; `hflab/` — modulele: `core` (configurare), `account`, `search`, `downloads`, `local`, `hdd`,
-  `engine` (încărcare + generare), `chat`, `compare`, `servers`, `tools` (benchmark, sistem), `ui` (interfața).
+  `engine` (încărcare + generare), `chat`, `compare`, `servers`, `tools` (benchmark, sistem), `quality` (test de
+  calitate), `ui` (interfața).
 - `hf_apps.py` (aplicațiile HF), `app_manager.py` (instalare aplicații), `library.py` (HDD / biblioteci).
 - Teste: `.venv/bin/python -m pip install -r requirements-dev.txt` apoi `.venv/bin/python -m pytest -q`
   (rapide, fără internet și fără GPU).

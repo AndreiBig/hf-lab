@@ -240,7 +240,7 @@ def _llamacpp_start(model, port=None):
     if o.get("kv") and o["kv"] != "f16":  # context comprimat: încape de ~2× mai mult în aceeași memorie
         cmd += ["-ctk", o["kv"], "-ctv", o["kv"], "-fa", "on"]
     if o.get("draft"):  # decodare speculativă: modelul mic propune, cel mare verifică
-        cmd += ["-md", o["draft"], "-ngld", "99"]
+        cmd += ["-md", o["draft"], "-ngld", "99", "--spec-type", "draft-simple"]
         if o.get("kv") and o["kv"] != "f16":
             cmd += ["-ctkd", o["kv"], "-ctvd", o["kv"]]
     import library

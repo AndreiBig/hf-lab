@@ -251,3 +251,19 @@ def test_quality_code_sandbox_blocks_runaway():
     check = q._code("f", ["f() == 1"])
     assert not check("```python\ndef f():\n    while True: pass\n```")  # oprit de limita de timp
     assert not check("```python\nimport os\ndef f():\n    return 2\n```")
+
+
+def test_llamacpp_command_kv_and_draft(monkeypatch, disk):
+    monkeypatch.setattr(app_manager, "_llamacpp_find", lambda: "/opt/llama/llama-server")
+    monkeypatch.setattr(app_manager, "_llamacpp_best_device", lambda exe, env: None)
+    monkeypatch.setattr(app_manager, "LLAMA_OPTS", {"ctx": 0, "ngl": -1, "numa": False, "threads": 0, "port": 8080,
+                                                    "kv": "q8_0", "draft": "/m/small.gguf"})
+    s = " ".join(app_manager._llamacpp_start(str(disk / "general" / "Big" / "big-Q4_K_M-00001-of-00002.gguf"))[0])
+    for part in ("-ctk q8_0", "-ctv q8_0", "-fa on", "-md /m/small.gguf", "--spec-type draft-simple"):
+        assert part in s
+
+
+def test_gguf_family():
+    assert engine.gguf_family("qwen2.5-coder-1.5b-instruct-q4_k_m.gguf") == "qwen2.5"
+    assert engine.gguf_family("gemma-4-12b-it-Q8_0.gguf") == "gemma-4"
+    assert engine.gguf_family("Llama-3.2-1B-Instruct-Q4_K_M.gguf") == "llama-3.2"
