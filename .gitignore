@@ -10,3 +10,4 @@ comparatii.jsonl
 .pytest_cache/
 *.log
 *.part
+quality_results.jsonl

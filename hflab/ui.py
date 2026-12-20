@@ -29,6 +29,7 @@ import hflab.local as _local
 import hflab.search as _search
 import hflab.servers as _servers
 import hflab.tools as _tools
+import hflab.quality as _quality
 
 
 # ----------------------------------------------------------------------------- UI
@@ -178,6 +179,15 @@ def build_ui():
                     _nodes = app_manager.numa_nodes()
                     numa = gr.Checkbox(value=_nodes > 1, label=f"NUMA: împarte lucrul pe procesoare "
                                        f"(util pe T7910 cu 2 Xeon; detectat: {_nodes} nod(uri))")
+                with gr.Row():
+                    kv_pick = gr.Dropdown(_engine.KV_CHOICES, value=_engine.SPEED["kv"],
+                                          label="Memorie pentru context (llama.cpp)")
+                    draft_pick = gr.Dropdown(_engine.draft_choices(), value="", allow_custom_value=True,
+                                             label="Model ajutător (decodare speculativă: mai rapid la cod / text "
+                                                   "previzibil; trebuie să fie din aceeași familie)")
+                kv_pick.change(lambda v: _engine.SPEED.update(kv=v or "f16"), kv_pick, None)
+                draft_pick.change(lambda v: _engine.SPEED.update(draft=v or ""), draft_pick, None)
+                draft_pick.focus(lambda v: gr.update(choices=_engine.draft_choices(), value=v), draft_pick, draft_pick)
             with gr.Row():
                 load_btn = gr.Button("▶️ Încarcă modelul", variant="primary")
                 unload_btn = gr.Button("⏏️ Descarcă din memorie")
@@ -392,6 +402,24 @@ def build_ui():
             b_models.focus(lambda v: gr.update(choices=_local.local_choices(), value=v), b_models, b_models)
             b_exp.click(_tools.export_bench, None, b_file)
             b_clear.click(_tools.bench_clear, None, [b_df, b_chart, b_msg])
+
+            gr.Markdown("### 🎯 Test de calitate\n"
+                        f"{len(_quality.QUESTIONS)} întrebări cu răspuns cunoscut (matematică, logică, cunoștințe, română, "
+                        "respectarea instrucțiunilor, cod), notate automat. Codul generat rulează într-un proces "
+                        "separat, cu timp și memorie limitate. Folosește modelele bifate mai sus sau modelul încărcat.")
+            with gr.Row():
+                q_cmp = gr.Button("🎯 Notează modelele bifate", variant="primary")
+                q_cur = gr.Button("🎯 Doar modelul încărcat acum")
+                q_clear = gr.Button("🗑️ Șterge scorurile", variant="stop")
+            q_msg = gr.Markdown()
+            q_df = gr.Dataframe(value=_quality.quality_rows(), headers=_quality.HEADERS, interactive=False,
+                                wrap=False, max_height=320, label="Scoruri")
+            with gr.Accordion("Răspunsurile ultimului model", open=False):
+                q_det = gr.Dataframe(headers=["categorie", "întrebare", "răspuns", "corect"], interactive=False,
+                                     wrap=True, max_height=420)
+            q_cur.click(_quality.ui_quality_current, None, [q_df, q_det, q_msg])
+            q_cmp.click(_quality.ui_quality_compare, [b_models, engine, ngl, nctx, threads, numa], [q_df, q_det, q_msg])
+            q_clear.click(_quality.quality_clear, None, [q_df, q_det, q_msg])
 
         # --- Sistem
         with gr.Tab("🖥️ Sistem"):

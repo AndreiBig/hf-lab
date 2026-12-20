@@ -63,6 +63,48 @@ def ensure_llamacpp(progress=None):
     return None if app_manager.find("llama.cpp") else "❌ Instalarea llama.cpp a eșuat (vezi 🔌 Servere locale → jurnal)."
 
 
+# setări de viteză din 🧪 Testare → Setări avansate (valabile pentru următoarea încărcare)
+SPEED = {"kv": "q8_0", "draft": ""}
+KV_CHOICES = [("q8_0 — jumătate din memorie, practic fără pierderi (recomandat)", "q8_0"),
+              ("f16 — precizie maximă, memorie dublă", "f16"),
+              ("q4_0 — un sfert din memorie, mică pierdere de calitate", "q4_0")]
+
+
+def gguf_family(name):
+    """Familia modelului din numele fișierului (ex. qwen2.5, gemma-4, llama-3.2): același tokenizer."""
+    n = Path(str(name)).name.lower()
+    m = re.match(r"([a-z]+(?:[-_]?\d+(?:\.\d+)?)?)", n)
+    return m.group(1).replace("_", "-") if m else n
+
+
+def draft_choices():
+    """Modele GGUF mici care pot fi „ajutător”; „auto” = cel mai mic din aceeași familie."""
+    out = [("fără (normal)", ""), ("automat: cel mai mic model din aceeași familie", "auto")]
+    for label, v in _local.local_choices():
+        if v.endswith(".gguf") and not library.SHARD.search(v):
+            out.append((f"{short_name(v)} · {human(model_size(MODELS_DIR / v))}", v))
+    return out
+
+
+def pick_draft(main, choice):
+    """Alege modelul ajutător pentru `main` (cale) sau None, cu motivul."""
+    if not choice:
+        return None, ""
+    main = Path(main)
+    if choice != "auto":
+        d = MODELS_DIR / choice
+        if gguf_family(d) != gguf_family(main):
+            return None, f"ajutătorul `{short_name(choice)}` e din altă familie decât modelul (tokenizer diferit)"
+        return str(d), ""
+    size = model_size(main)
+    cands = [MODELS_DIR / v for _, v in _local.local_choices()
+             if v.endswith(".gguf") and not library.SHARD.search(v) and gguf_family(v) == gguf_family(main)]
+    cands = [c for c in cands if c.resolve() != main.resolve() and model_size(c) < size / 3]
+    if not cands:
+        return None, f"nu am găsit un model mic din familia `{gguf_family(main)}` (de cel puțin 3× mai mic)"
+    return str(min(cands, key=model_size)), ""
+
+
 def start_llama_server(path, ngl, nctx, threads, numa, progress=None, port=8080):
     """Pornește llama-server cu modelul și așteaptă să fie gata. Întoarce (url, nume_model, mmproj)."""
     err = ensure_llamacpp(progress)
@@ -72,6 +114,9 @@ def start_llama_server(path, ngl, nctx, threads, numa, progress=None, port=8080)
     if port == 8080 and app_manager.server_running(key):
         app_manager.stop(key)
         time.sleep(1)
+    draft, why = pick_draft(path, SPEED["draft"]) if port == 8080 else (None, "")
+    SPEED["last_draft"], SPEED["why"] = draft, why
+    app_manager.LLAMA_OPTS.update(kv=SPEED["kv"], draft=draft or "")
     app_manager.LLAMA_OPTS.update(ctx=int(nctx or 0), ngl=int(ngl if ngl is not None else -1),
                                   threads=int(threads or 0), numa=bool(numa), port=port)
     if port == 8080:
@@ -170,6 +215,8 @@ def load_model(name, task, device, n_gpu_layers, n_threads, n_ctx, engine=None, 
             MODEL.update(kind="openai", obj={"url": url, "model": mname, "key": None}, name=short_name(name),
                          task="text-generation", owned="llama.cpp", vision=bool(mm),
                          device=f"llama.cpp pe placa video · context {ctx}"
+                                + (f" · context {SPEED['kv']}" if SPEED["kv"] != "f16" else "")
+                                + (f" · ajutător {short_name(SPEED['last_draft'])}" if SPEED.get("last_draft") else "")
                                 + (" · NUMA" if numa else "") + (" · 👁️ vision" if mm else ""))
         elif name.endswith(".gguf"):
             if not llama_cpp_available():
@@ -204,6 +251,8 @@ def load_model(name, task, device, n_gpu_layers, n_threads, n_ctx, engine=None, 
             MODEL.update(name=short_name(name), task=task,
                          device=f"{dev} · {str(dtype).replace('torch.', '')}{MODEL.pop('extra', '')}")
         MODEL["path"] = str(path)
+        if MODEL.get("owned") and SPEED.get("why"):
+            MODEL["device"] += f" · ⚠️ fără ajutător: {SPEED['why']}"
         msg = f"✅ **{MODEL['name']}** încărcat în {time.time() - t0:.1f}s · {MODEL['device']}"
         if cuda_ok() and MODEL["kind"] in ("hf-chat", "hf-pipe", "diffusers"):
             msg += f" · VRAM folosit: {human(torch_mod().cuda.memory_allocated())}"

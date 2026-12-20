@@ -225,3 +225,29 @@ def test_benchmark_without_model_returns_message(tmp_path, monkeypatch):
     monkeypatch.setattr(tools, "BENCH_FILE", tmp_path / "b.jsonl")
     rows, chart, msg = tools.run_benchmark("", 16, 1)
     assert rows == [] and "Încarcă" in msg and chart["y_lim"] == [0, 13]
+
+
+# ----------------------------------------------------------------------------- test de calitate
+def test_quality_checkers():
+    from hflab import quality as q
+    good = {"Cât face 17": "391", "Un tren": "Durează 155 de minute", "Un produs": "68 lei", "Care este suma": "5050",
+            "Ana este": "Nu.", "Dacă toate": "Da", "Am 3 mere": "7", "Ce zi": "Luni", "capitala Australiei": "Canberra",
+            "cel mai înalt vârf": "Vârful Moldoveanu", "simbolul chimic": "Au", "Marea Unire": "1918",
+            "Tradu": "Pisica doarme pe scaun.", "pluralul": "copii", "antonimul": "rece",
+            "exact trei cuvinte": "Cerul este albastru.", "JSON": '{"nume": "Ion", "varsta": 30}', "banana": "BANANA",
+            "is_prime": "```python\ndef is_prime(n):\n    if n < 2:\n        return False\n"
+                        "    return all(n % i for i in range(2, int(n**0.5) + 1))\n```",
+            "reverse_words": "```python\ndef reverse_words(s):\n    return ' '.join(s.split()[::-1])\n```",
+            "fib(n)": "```python\ndef fib(n):\n    a, b = 0, 1\n    for _ in range(n):\n        a, b = b, a + b\n"
+                      "    return a\n```"}
+    for cat, question, check in q.QUESTIONS:
+        ans = next(v for k, v in good.items() if k in question)
+        assert check(ans), (question, ans)
+        assert not check("habar n-am"), question
+
+
+def test_quality_code_sandbox_blocks_runaway():
+    from hflab import quality as q
+    check = q._code("f", ["f() == 1"])
+    assert not check("```python\ndef f():\n    while True: pass\n```")  # oprit de limita de timp
+    assert not check("```python\nimport os\ndef f():\n    return 2\n```")

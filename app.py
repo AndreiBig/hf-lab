@@ -6,11 +6,11 @@ Pornire:  ./start.sh   (sau: .venv/bin/python app.py)
 
 import os
 
-from hflab import account, chat, compare, core, downloads, engine, hdd, local, search, servers, tools, ui  # noqa: F401
+from hflab import account, chat, compare, core, downloads, engine, hdd, local, quality, search, servers, tools, ui  # noqa: F401
 from hflab.ui import build_ui
 
 # compatibilitate: `import app; app.load_model(...)` merge în continuare
-for _m in (account, chat, compare, core, downloads, engine, hdd, local, search, servers, tools, ui):
+for _m in (account, chat, compare, core, downloads, engine, hdd, local, quality, search, servers, tools, ui):
     globals().update({k: v for k, v in vars(_m).items() if not k.startswith('__')})
 
 
