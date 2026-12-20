@@ -74,11 +74,34 @@ Definițiile aplicațiilor sunt în `hf_apps.py`, managerul în `app_manager.py`
 - **⬆️ Actualizează** (manager aplicații): lângă aplicație apare „⬆️ nou: …” când există o versiune nouă
   (llama.cpp, Jan); actualizarea păstrează datele și modelele.
 
+## Documente, Ollama și recomandări
+
+- **📚 Documente**: alegi un model și o bază de documente (PDF, Word, TXT, MD, HTML, CSV sau un folder întreg).
+  Modelul răspunde **doar** din documente, cu sursele [1], [2]… afișate sub răspuns. Dacă nu găsește nimic
+  relevant, spune „Nu găsesc această informație în documente.” fără să mai întrebe modelul (modul strict).
+  Căutarea combină sensul (Ollama `bge-m3` dacă e instalat, altfel `multilingual-e5-small`) cu cuvintele exacte.
+  Bazele stau în `documente/` (copii ale fișierelor + index); originalele nu sunt modificate.
+  Pentru răspunsuri bune folosește un model de cel puțin 7B (cele de 1,5B mai refuză din greșeală).
+- **Modelele din Ollama** apar automat în liste (🦙), prin legături în `models/_ollama/`: nu se copiază nimic și
+  nu ocupă spațiu în plus. Se șterg tot din Ollama (`ollama rm`).
+- **Placa video ocupată de Ollama**: la încărcare, dacă modelul nu încape, HF Lab îi cere lui Ollama să elibereze
+  memoria (serviciul rămâne pornit). Se poate opri din Testare → Context și resurse; acolo e și butonul manual.
+- **Profiluri** (Testare → Context și resurse): Rapid, Echilibrat, Context lung sau Personalizat.
+- **Model ajutător la cerere**: „Descarcă ajutătorul potrivit” alege varianta mică din aceeași familie
+  (ex. Qwen2.5-Coder 0.5B pentru Coder 7B). Dacă llama.cpp refuză perechea, modelul pornește fără ajutător.
+- **Mai multe plăci video** (T7910): implicit modelul se împarte pe toate; poți alege una sau raportul (ex. `3,1`).
+  Opțiunea apare doar când sunt cel puțin două plăci.
+- **Recomandate pentru acest calculator** (Caută modele): modele GGUF populare de la autori de încredere, care
+  încap pe placa și în memoria ta, pe categorii. Un clic deschide fișierele pentru descărcare.
+- **Test de calitate**: întrebări proprii în `intrebari_calitate.json` (butonul creează un exemplu) și graficul
+  calitate × viteză.
+
 ## Structura codului
 
 - `app.py` — pornire; `hflab/` — modulele: `core` (configurare), `account`, `search`, `downloads`, `local`, `hdd`,
   `engine` (încărcare + generare), `chat`, `compare`, `servers`, `tools` (benchmark, sistem), `quality` (test de
-  calitate), `prefs` (setări păstrate, notificări), `status` (bara de stare), `ui` (interfața).
+  calitate), `prefs` (setări păstrate, notificări), `status` (bara de stare), `ollama` (modelele și memoria lui
+  Ollama), `rag` (Documente), `recommend` (recomandări), `ui` (interfața).
 - `hf_apps.py` (aplicațiile HF), `app_manager.py` (instalare aplicații), `library.py` (HDD / biblioteci).
 - Teste: `.venv/bin/python -m pip install -r requirements-dev.txt` apoi `.venv/bin/python -m pytest -q`
   (rapide, fără internet și fără GPU).
