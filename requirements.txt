@@ -9,3 +9,5 @@ protobuf
 soundfile
 librosa
 diffusers
+pypdf
+python-docx

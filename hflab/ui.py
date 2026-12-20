@@ -32,6 +32,7 @@ import hflab.tools as _tools
 import hflab.quality as _quality
 import hflab.prefs as _prefs
 import hflab.status as _status
+import hflab.rag as _rag
 
 
 # ----------------------------------------------------------------------------- UI
@@ -457,6 +458,76 @@ def build_ui():
                 cmp_clear.click(_compare.reset_pair, None, [*pair_outputs, cmp_score_md], **pair_queue)
                 demo.load(_compare.reset_pair, None, [*pair_outputs, cmp_score_md], show_progress="hidden")
 
+            # --- Documente: model care răspunde doar din documentele tale
+            with gr.Tab("Documente", id="documente"):
+                gr.HTML('<div class="vault vaultHead"><div><small>HF LAB &nbsp; / &nbsp; DOCUMENTE</small>'
+                        '<h1>Asistent pe documentele tale</h1></div></div>')
+                gr.Markdown("Alege un model și o bază de documente: modelul răspunde **doar** din ele și arată de unde a "
+                            "luat fiecare informație. Dacă nu găsește, spune că nu găsește, fără să inventeze. "
+                            "Totul rămâne pe acest calculator.")
+                with gr.Row(equal_height=False):
+                    with gr.Column(scale=3, min_width=280):
+                        with gr.Row():
+                            rag_model = gr.Dropdown(_rag.chat_models(), value=None, allow_custom_value=True,
+                                                    label="Model", scale=4)
+                            rag_load = gr.Button("Încarcă", variant="primary", scale=1, min_width=90)
+                        rag_load_msg = gr.Markdown()
+                        _kbs = _rag.kb_list()
+                        kb_pick = gr.Dropdown(_kbs, value=_kbs[0] if _kbs else None, label="Bază de documente",
+                                              allow_custom_value=False)
+                        kb_md = gr.Markdown(_rag.kb_info(_kbs[0] if _kbs else None))
+                        with gr.Row():
+                            kb_new = gr.Textbox(label="Bază nouă", placeholder="ex. Regulamente firmă", scale=3)
+                            kb_create = gr.Button("Creează", scale=1, min_width=90)
+                        kb_files = gr.File(label="Adaugă documente (PDF, Word, TXT, MD, HTML, CSV)",
+                                           file_count="multiple", file_types=sorted(_rag.EXTS))
+                        kb_folder = gr.Textbox(label="…sau un folder întreg", placeholder="/media/aurora/HDD_Extern/documente")
+                        kb_add = gr.Button("Adaugă în bază", variant="primary")
+                        kb_msg = gr.Markdown()
+                        with gr.Accordion("Documentele din bază", open=False):
+                            kb_df = gr.Dataframe(value=_rag.docs_rows(_kbs[0] if _kbs else None),
+                                                 headers=["document", "pagini", "fragmente", "mărime", "adăugat"],
+                                                 interactive=False, wrap=True, max_height=300)
+                            with gr.Row():
+                                kb_doc = gr.Dropdown([], label="Document", scale=3, allow_custom_value=True)
+                                kb_rm = gr.Button("Scoate", scale=1, min_width=80)
+                            kb_del = gr.Button("Șterge toată baza", variant="stop", size="sm")
+                        with gr.Accordion("Reguli de răspuns", open=False):
+                            rag_strict = gr.Checkbox(value=True, label="Strict: răspunde doar dacă găsește fragmente "
+                                                                       "relevante (altfel „Nu găsesc…”)")
+                            rag_k = gr.Slider(2, 12, value=6, step=1, label="Câte fragmente primește modelul")
+                            rag_max = gr.Slider(128, 4096, value=1024, step=64, label="Lungime maximă a răspunsului (tokeni)")
+                    with gr.Column(scale=7, min_width=350):
+                        rag_chat = gr.Chatbot(height="clamp(320px, 50vh, 640px)", label="Întrebări", show_label=False,
+                                              buttons=["copy", "copy_all"],
+                                              placeholder='<div class="studioWelcome"><strong>Întreabă documentele</strong>'
+                                              '<p>Răspunsurile vin doar din documentele bazei alese, cu sursele [1], [2]…'
+                                              '</p></div>', **chatbot_kw)
+                        with gr.Row():
+                            rag_q = gr.Textbox(show_label=False, container=False, placeholder="Întrebarea ta…",
+                                               scale=5, lines=1, max_lines=6)
+                            rag_send = gr.Button("Întreabă", variant="primary", scale=1, min_width=100)
+                        rag_clear = gr.Button("Conversație nouă", size="sm")
+
+                kb_outs = [kb_pick, kb_df, kb_doc, kb_md]
+
+                def rag_load_model(v, ngl_, threads_, nctx_, eng, numa_, progress=gr.Progress()):
+                    if not v:
+                        raise gr.Error("Alege un model.", print_exception=False)
+                    return _engine.load_model(v, _engine.on_pick_local(v), "auto", ngl_, threads_, nctx_, eng, numa_,
+                                              progress=progress)[0]
+                rag_load.click(rag_load_model, [rag_model, ngl, threads, nctx, engine, numa], rag_load_msg)
+                rag_model.focus(lambda v: gr.update(choices=_rag.chat_models(), value=v), rag_model, rag_model)
+                kb_pick.change(_rag.kb_refresh, kb_pick, kb_outs, show_progress="hidden")
+                kb_create.click(_rag.ui_create, kb_new, [*kb_outs, kb_new, kb_msg])
+                kb_add.click(_rag.ui_add, [kb_pick, kb_files, kb_folder], [*kb_outs, kb_files, kb_folder, kb_msg],
+                             concurrency_id="rag_index", concurrency_limit=1)
+                kb_rm.click(_rag.ui_remove_doc, [kb_pick, kb_doc], [*kb_outs, kb_msg])
+                kb_del.click(_rag.ui_delete_kb, kb_pick, [*kb_outs, kb_msg])
+                gr.on([rag_q.submit, rag_send.click], _rag.ui_ask, [rag_q, rag_chat, kb_pick, rag_k, rag_strict, rag_max],
+                      [rag_chat, rag_q], show_progress="hidden")
+                rag_clear.click(lambda: [], None, rag_chat)
+
             # --- Benchmark
             with gr.Tab("Servere", id="servere"):
                 gr.Markdown("Testează modele care rulează în **Ollama, LM Studio, Jan, llama.cpp, vLLM, SGLang, "
@@ -666,7 +737,8 @@ def build_ui():
         demo.load(restore, None, [local_pick, engine, nctx, ngl, threads, numa, kv_pick, draft_pick, gguf_f, size_f, lim])
 
         # rezultatele și erorile apar și ca notificare în colț (mesajele de sub butoane pot fi în afara ecranului)
-        for i, comp in enumerate([act_msg, load_msg, dl_msg, send_msg, del_msg, hdd_act, cmp_msg, srv_msg, mgr_msg, b_msg, q_msg]):
+        for i, comp in enumerate([act_msg, load_msg, dl_msg, send_msg, del_msg, hdd_act, cmp_msg, srv_msg, mgr_msg, b_msg, q_msg,
+                                  rag_load_msg, kb_msg]):
             comp.change(_prefs.toast(i), comp, None, show_progress="hidden")
 
         demo.load(lambda: _engine.task_visibility(MODEL.get("task")), None, vis, show_progress="hidden")

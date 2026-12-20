@@ -438,3 +438,70 @@ def test_comparison_measurements():
     from hflab.compare import metrics
     assert 'data-rate="10.0"' in metrics("A", "Finalizat", 3, 1, 21, 100)
     assert 'data-rate=""' in metrics("B", "Finalizat", 3, 1, None, 100)
+
+
+# ----------------------------------------------------------------------------- 📚 Documente (RAG)
+def _fake_embed(self, texts, kind="passage", progress=None):
+    import numpy as np
+    from hflab import rag
+    out = []
+    for t in texts:
+        v = np.zeros(256, dtype=np.float32)
+        for w in rag.tokens(t):
+            v[hash(w) % 256] += 1
+        out.append(v / (np.linalg.norm(v) + 1e-9))
+    return np.array(out)
+
+
+def test_rag_split_and_read(tmp_path):
+    from hflab import rag
+    text = "\n\n".join(f"Paragraful {i}. " + "cuvânt " * 40 for i in range(12))
+    chunks = rag.split_text(text)
+    assert len(chunks) > 3 and all(len(c) <= rag.CHUNK + 50 for c in chunks)
+    import docx
+    d = docx.Document()
+    d.add_paragraph("Garanția este de doi ani.")
+    d.save(tmp_path / "a.docx")
+    assert "doi ani" in rag.read_document(tmp_path / "a.docx")[0][1]
+    (tmp_path / "b.csv").write_text("produs,pret\nghiveci,45\n")
+    assert "produs: ghiveci; pret: 45" in rag.read_document(tmp_path / "b.csv")[0][1]
+    (tmp_path / "c.html").write_text("<html><script>x()</script><p>Salut <b>lume</b></p></html>")
+    assert rag.read_document(tmp_path / "c.html")[0][1] == "Salut lume"
+
+
+def test_rag_kb_search_and_refusal(tmp_path, monkeypatch):
+    from hflab import rag
+    monkeypatch.setattr(rag, "KB_DIR", tmp_path / "kb")
+    monkeypatch.setattr(rag.Embedder, "embed", _fake_embed)
+    monkeypatch.setattr(rag.Embedder, "best", staticmethod(lambda: rag.Embedder("test:fake")))
+    (tmp_path / "reg.txt").write_text("Concediul de odihnă este de 24 de zile pe an.\n\n"
+                                      "Imprimanta 3D se folosește după instruirea făcută de Mihai Dobre.")
+    (tmp_path / "x.exe").write_text("nu")
+    kb = rag.KB("Firma ../test")
+    assert kb.name == "Firma test"
+    rep = kb.add_files([tmp_path / "reg.txt", tmp_path / "x.exe"])
+    assert rep[0].startswith("✅") and "nesuportat" in rep[1]
+    hits = kb.search("concediul de odihnă: câte zile pe an?", 3)
+    assert "24 de zile" in hits[0][2]["text"] and hits[0][1]
+    # întrebare din afara documentelor: refuz fără să întrebe modelul
+    out = list(rag.answer("Care este capitala Franței?", "Firma test", []))
+    assert out[-1][0].startswith(rag.NOT_FOUND)
+    # înlocuirea unui document nu dublează fragmentele
+    n = len(kb.load()[0])
+    kb.add_files([tmp_path / "reg.txt"])
+    assert len(kb.load()[0]) == n
+    kb.remove_doc("reg.txt")
+    assert kb.load()[0] == [] and "reg.txt" not in kb.meta["docs"]
+    kb.delete()
+    assert "Firma test" not in rag.kb_list()
+
+
+def test_rag_prompt_and_history():
+    from hflab import rag
+    hits = [(0.7, True, {"doc": "a.pdf", "page": 3, "text": "Prețul este 89 lei."})]
+    msgs = rag.build_messages("Cât costă?", hits, [("q1", rag.NOT_FOUND), ("q2", "răspuns bun [1]")])
+    assert msgs[0]["content"] == rag.SYSTEM and "[1] (a.pdf, pag. 3)" in msgs[-1]["content"]
+    assert [m["content"] for m in msgs[1:3]] == ["q2", "răspuns bun [1]"]  # refuzurile nu intră în istoric
+    chat = [{"role": "user", "content": "q"}, {"role": "assistant", "content": "r"},
+            {"role": "assistant", "content": "surse", "metadata": {"title": "Surse folosite"}}]
+    assert rag._history(chat) == [("q", "r")]
