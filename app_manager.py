@@ -151,21 +151,54 @@ def venv_install(key, packages):
 
 
 # ----------------------------------------------------------------------------- definiții
+def nvidia_info():
+    """(driver_major, compute_capability) pentru prima placă NVIDIA, sau None."""
+    try:
+        out = subprocess.run(["nvidia-smi", "--query-gpu=driver_version,compute_cap", "--format=csv,noheader"],
+                             capture_output=True, text=True, timeout=10).stdout.strip().splitlines()[0]
+        drv, cc = [x.strip() for x in out.split(",")]
+        return int(drv.split(".")[0]), float(cc)
+    except Exception:
+        return None
+
+
+def llamacpp_variant(choice="auto"):
+    """Varianta potrivită: cuda-13.5 (RTX 20xx+ cu driver nou), cuda-12.8 (și plăci mai vechi), vulkan, cpu."""
+    if choice and choice != "auto":
+        return choice
+    nv = nvidia_info()
+    if nv:
+        drv, cc = nv
+        if cc >= 7.5 and drv >= 580:
+            return "cuda-13.5"
+        if drv >= 525 and cc >= 5.0:
+            return "cuda-12.8"
+    return "vulkan" if has_vulkan() else "cpu"
+
+
+VARIANT_LABEL = {"cuda-13.5": "NVIDIA CUDA 13.5", "cuda-12.8": "NVIDIA CUDA 12.8 (și plăci mai vechi)",
+                 "vulkan": "GPU prin Vulkan", "cpu": "doar CPU"}
+
+
 def _llamacpp_install(opts):
-    variant = "vulkan" if has_vulkan() else "cpu"
-    url, name, tag = github_asset(
-        "ggml-org/llama.cpp",
-        lambda n: n == f"llama-{n.split('-')[1]}-bin-ubuntu-{'vulkan-' if variant == 'vulkan' else ''}x64.tar.gz")
-    log(f"Versiune {tag}, varianta {variant} ({'GPU prin Vulkan' if variant == 'vulkan' else 'doar CPU'})")
+    variant = llamacpp_variant((opts or {}).get("variant", "auto"))
+    suffix = {"vulkan": "vulkan-x64", "cpu": "x64"}.get(variant, f"{variant}-x64")
+    url, name, tag = github_asset("ggml-org/llama.cpp", lambda n: re.fullmatch(rf"llama-b\d+-bin-ubuntu-{suffix}\.tar\.gz", n))
+    log(f"Versiune {tag}, varianta {VARIANT_LABEL.get(variant, variant)}")
     d = APPS_DIR / "llama.cpp"
-    arc = download(url, APPS_DIR / name, name)
+    archives = [download(url, APPS_DIR / name, name)]
+    if variant.startswith("cuda"):  # bibliotecile CUDA vin separat (nu trebuie instalat CUDA în sistem)
+        rt = f"cudart-llama-{tag}-bin-ubuntu-{variant}-x64.tar.gz"
+        log("Descarc și bibliotecile CUDA (~440 MB, o singură dată per versiune)…")
+        archives.append(download(url.rsplit("/", 1)[0] + "/" + rt, APPS_DIR / rt, rt))
     log("Dezarhivez…")
     new = APPS_DIR / "llama.cpp.new"
     if new.exists():
         shutil.rmtree(new)
-    with tarfile.open(arc) as t:
-        t.extractall(new, filter="data")
-    arc.unlink()
+    for arc in archives:
+        with tarfile.open(arc) as t:
+            t.extractall(new, filter="data")
+        arc.unlink()
     if d.exists():  # versiunea veche se șterge abia după ce cea nouă e gata
         shutil.rmtree(d)
     new.rename(d)
@@ -191,7 +224,8 @@ def _llamacpp_start(model, port=None):
     exe = _llamacpp_find()
     if not model or not model.endswith(".gguf"):
         raise RuntimeError("Alege un model GGUF local (din models/ sau de pe HDD).")
-    env = dict(os.environ, LD_LIBRARY_PATH=str(Path(exe).parent) + ":" + os.environ.get("LD_LIBRARY_PATH", ""))
+    libdirs = [str(Path(exe).parent)] + glob.glob(str(APPS_DIR / "llama.cpp" / "cudart-*"))
+    env = dict(os.environ, LD_LIBRARY_PATH=":".join(libdirs + [os.environ.get("LD_LIBRARY_PATH", "")]))
     # fără -ngl: llama.cpp (--fit, implicit) pune pe GPU cât încape și restul în RAM
     o = LLAMA_OPTS
     cmd = [exe, "-m", model, "--host", "127.0.0.1", "--port", str(port or o["port"]), "--jinja"]
@@ -470,7 +504,9 @@ def status_snapshot():
     for key, a in APPS.items():
         path = find(key)
         info = read_info(key)
-        inst = ("✅ instalat" + (f" ({info['version']})" if info.get("version") else "")) if path else "nu e instalat"
+        ver = " · ".join(x for x in (info.get("version"), {"cuda-13.5": "CUDA", "cuda-12.8": "CUDA 12",
+                                                           "vulkan": "Vulkan", "cpu": "CPU"}.get(info.get("variant", ""))) if x)
+        inst = ("✅ instalat" + (f" ({ver})" if ver else "")) if path else "nu e instalat"
         snap[key] = (inst, server_state(key, bool(path)))
     return snap
 

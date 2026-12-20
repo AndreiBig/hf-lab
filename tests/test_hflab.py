@@ -219,3 +219,9 @@ def test_bench_file_roundtrip(tmp_path, monkeypatch):
 def test_ui_builds():
     from hflab.ui import build_ui
     assert build_ui() is not None
+
+
+def test_benchmark_without_model_returns_message(tmp_path, monkeypatch):
+    monkeypatch.setattr(tools, "BENCH_FILE", tmp_path / "b.jsonl")
+    rows, chart, msg = tools.run_benchmark("", 16, 1)
+    assert rows == [] and "Încarcă" in msg and chart["y_lim"] == [0, 13]

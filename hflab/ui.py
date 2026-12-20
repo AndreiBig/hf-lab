@@ -333,6 +333,10 @@ def build_ui():
                                         allow_custom_value=True, scale=3)
                 mgr_purge = gr.Checkbox(label="la dezinstalare, șterge și datele/modelele aplicației", value=False,
                                         scale=2)
+                mgr_variant = gr.Dropdown([("automat (recomandat: CUDA pe NVIDIA)", "auto"), ("NVIDIA CUDA 13.5", "cuda-13.5"),
+                                           ("NVIDIA CUDA 12.8 (plăci mai vechi)", "cuda-12.8"), ("Vulkan", "vulkan"),
+                                           ("doar CPU", "cpu")], value="auto", label="Variantă llama.cpp (la instalare / actualizare)",
+                                          scale=2)
             with gr.Row():
                 mgr_inst = gr.Button("⬇️ Instalează", variant="primary")
                 mgr_upd = gr.Button("⬆️ Actualizează")
@@ -345,10 +349,10 @@ def build_ui():
             mgr_bar = gr.HTML()
             mgr_log = gr.Textbox(label="Jurnal", lines=10, max_lines=20, autoscroll=True, interactive=False)
             mgr_timer = gr.Timer(1.0)
-            mgr_in = [mgr_pick, mgr_model, mgr_purge]
+            mgr_in = [mgr_pick, mgr_model, mgr_purge, mgr_variant]
             for btn, act in [(mgr_inst, "install"), (mgr_upd, "update"), (mgr_uninst, "uninstall"), (mgr_start, "start"),
                              (mgr_stop, "stop"), (mgr_cancel, "cancel")]:
-                btn.click(lambda k, m, p, act=act: _servers.mgr_action(act, k, m, p), mgr_in, mgr_msg).then(
+                btn.click(lambda k, m, p, v, act=act: _servers.mgr_action(act, k, m, p, v), mgr_in, mgr_msg).then(
                     _servers.mgr_refresh_all, mgr_pick, [mgr_pick, mgr_df]).then(hf_apps.scan_servers, None, scan_df)
             mgr_refresh.click(_servers.mgr_refresh_all, mgr_pick, [mgr_pick, mgr_df]).then(
                 lambda: gr.update(choices=_servers.mgr_model_choices()), None, mgr_model).then(hf_apps.scan_servers, None, scan_df)

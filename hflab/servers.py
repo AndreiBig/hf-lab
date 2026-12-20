@@ -59,13 +59,13 @@ def mgr_model_choices():
     return out
 
 
-def mgr_action(action, keys, model, purge):
+def mgr_action(action, keys, model, purge, variant="auto"):
     keys = list(keys or [])
     if action == "cancel":
         return app_manager.cancel_job()
     if not keys:
         return "☝️ Bifează întâi una sau mai multe aplicații din listă."
-    opts = {"purge": bool(purge)}
+    opts = {"purge": bool(purge), "variant": variant or "auto"}
     A = app_manager.APPS
     if action == "install":
         todo = [k for k in keys if not app_manager.find(k)]

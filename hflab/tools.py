@@ -133,7 +133,7 @@ def chart_ylim(rows):
 
 
 def chart_update(rows):
-    return gr.update(value=chart_update(rows), y_lim=chart_ylim(rows))
+    return gr.update(value=bench_chart(rows), y_lim=chart_ylim(rows))
 
 
 def run_benchmark(prompt, max_new, runs):
