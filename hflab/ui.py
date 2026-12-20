@@ -33,6 +33,7 @@ import hflab.quality as _quality
 import hflab.prefs as _prefs
 import hflab.status as _status
 import hflab.rag as _rag
+import hflab.recommend as _recommend
 
 
 # ----------------------------------------------------------------------------- UI
@@ -120,6 +121,21 @@ def build_ui():
                     send_msg = gr.Markdown()
                     apps_md = gr.Markdown(sanitize_html=False)
                     details = gr.Markdown()
+
+                with gr.Accordion("Recomandate pentru acest calculator", open=False):
+                    rec_btn = gr.Button("Arată modelele potrivite pentru placa și memoria mea", variant="primary")
+                    rec_msg = gr.Markdown()
+                    rec_df = gr.Dataframe(headers=_recommend.HEADERS, interactive=False, wrap=True, max_height=420)
+                    rec_btn.click(_recommend.ui_recommend, None, [rec_df, rec_msg])
+
+                    def rec_pick(rows, evt: gr.SelectData):
+                        try:
+                            rid = rows.iloc[evt.index[0]]["model"] if hasattr(rows, "iloc") else rows[evt.index[0]][1]
+                        except Exception:
+                            return gr.update(), gr.update()
+                        return rid, gr.Accordion(open=True)
+                    rec_df.select(rec_pick, rec_df, [repo, file_panel]).then(
+                        _search.repo_details, repo, [details, gguf_pick, apps_md])
 
                 search_msg = gr.Markdown()
                 ids = gr.State([])

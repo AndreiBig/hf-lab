@@ -505,3 +505,21 @@ def test_rag_prompt_and_history():
     chat = [{"role": "user", "content": "q"}, {"role": "assistant", "content": "r"},
             {"role": "assistant", "content": "surse", "metadata": {"title": "Surse folosite"}}]
     assert rag._history(chat) == [("q", "r")]
+
+
+def test_recommend_filters(monkeypatch):
+    from datetime import datetime, timezone
+    from hflab import local, recommend
+    monkeypatch.setattr(local, "_MEM", {"vram": 8 * 2 ** 30, "ram": 32 * 2 ** 30})
+    now = datetime.now(timezone.utc)
+
+    def m(id_, params, arch="qwen2", dl=100, tag="text-generation"):
+        return SimpleNamespace(id=id_, gguf={"total": params, "architecture": arch}, downloads=dl, last_modified=now,
+                               tags=[], pipeline_tag=tag)
+    models = [m("a/Good-7B-Instruct-GGUF", 7e9, dl=500), m("b/Some-Uncensored-7B-GGUF", 7e9, dl=9999),
+              m("c/Huge-200B-GGUF", 200e9), m("d/Weird-1B-GGUF", 1e9, arch="strata-ple"),
+              m("e/Tiny-Coder-1B-GGUF", 1e9, dl=50), m("f/Good-7B-Instruct-GGUF", 7e9, dl=10)]
+    rec = recommend.recommend(models=models)
+    ids = [r for _, r in rec]
+    assert ids == ["a/Good-7B-Instruct-GGUF", "e/Tiny-Coder-1B-GGUF"]  # fără uncensored, prea mare, arhitecturi necunoscute, duplicate
+    assert rec[1][0][0] == "Cod"
