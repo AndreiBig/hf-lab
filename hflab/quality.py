@@ -124,8 +124,68 @@ QUESTIONS = [
               "Doar codul, într-un bloc ```python.",
      _code("fib", ["fib(0) == 0", "fib(1) == 1", "fib(10) == 55", "fib(30) == 832040"])),
 ]
-CATEGORIES_Q = list(dict.fromkeys(c for c, _, _ in QUESTIONS))
+CUSTOM_CAT = "✍️ proprii"
+CATEGORIES_Q = list(dict.fromkeys(c for c, _, _ in QUESTIONS)) + [CUSTOM_CAT]
 HEADERS = ["data", "model", "scor"] + CATEGORIES_Q + ["timp (s)"]
+
+# ----------------------------------------------------------------------------- întrebări proprii
+CUSTOM_FILE = BASE / "intrebari_calitate.json"
+CUSTOM_EXAMPLE = [
+    {"intrebare": "Cât face 12 + 30? Răspunde doar cu numărul.", "tip": "numar", "raspuns": 42},
+    {"intrebare": "Care este capitala Italiei? Un singur cuvânt.", "tip": "contine", "raspuns": ["Roma"]},
+    {"intrebare": "Este apa udă? Răspunde doar cu da sau nu.", "tip": "da_nu", "raspuns": "da"},
+    {"intrebare": "Scrie doar cuvântul OK, cu litere mari.", "tip": "exact", "raspuns": "OK"},
+    {"intrebare": "Scrie o funcție Python `dublu(x)` care întoarce 2*x. Doar codul, într-un bloc ```python.",
+     "tip": "cod", "functie": "dublu", "teste": ["dublu(2) == 4", "dublu(-1) == -2"]},
+]
+CUSTOM_HELP = (
+    "Fișierul e o listă JSON. Tipuri: `numar` (ultimul număr din răspuns = `raspuns`), `contine` (toate cuvintele "
+    "din `raspuns` apar, fără diferență de litere mari), `oricare` (măcar unul apare), `da_nu` (primul cuvânt e "
+    "`da`/`nu`), `exact` (răspunsul e exact textul), `cod` (funcția `functie` trece `teste`, rulată izolat).")
+
+
+def _custom_check(q):
+    t = q.get("tip", "contine")
+    ans = q.get("raspuns")
+    words = ans if isinstance(ans, list) else [str(ans)]
+    if t == "numar":
+        return _num(ans)
+    if t == "oricare":
+        return _has(*words, all_=False)
+    if t == "da_nu":
+        return _first_word(str(ans).lower())
+    if t == "exact":
+        return lambda a: a.strip().strip(".`*\"'") == str(ans)
+    if t == "cod":
+        return _code(q.get("functie", ""), q.get("teste", []))
+    return _has(*words)
+
+
+def custom_questions():
+    """[(categorie, întrebare, verificare)] din intrebari_calitate.json (dacă există și e valid)."""
+    try:
+        data = json.loads(CUSTOM_FILE.read_text())
+    except Exception:
+        return []
+    out = []
+    for q in data if isinstance(data, list) else []:
+        if isinstance(q, dict) and q.get("intrebare"):
+            out.append((CUSTOM_CAT, q["intrebare"], _custom_check(q)))
+    return out
+
+
+def all_questions():
+    return QUESTIONS + custom_questions()
+
+
+def create_custom_file():
+    if not CUSTOM_FILE.exists():
+        CUSTOM_FILE.write_text(json.dumps(CUSTOM_EXAMPLE, indent=2, ensure_ascii=False))
+        state = "Am creat"
+    else:
+        state = "Există deja"
+    n = len(custom_questions())
+    return f"✅ {state} `{CUSTOM_FILE}` ({n} întrebări valide). Editează-l și rulează din nou testul.\n\n{CUSTOM_HELP}"
 
 
 def ask(question, max_new=1024):
@@ -144,9 +204,10 @@ def run_quality_current(progress=None):
         raise RuntimeError("Încarcă întâi un model de chat în 🧪 Testare.")
     t0 = time.time()
     details, per = [], {c: [0, 0] for c in CATEGORIES_Q}
-    for i, (cat, q, check) in enumerate(QUESTIONS):
+    qs = all_questions()
+    for i, (cat, q, check) in enumerate(qs):
         if progress:
-            progress(i / len(QUESTIONS), desc=f"Întrebarea {i + 1}/{len(QUESTIONS)} · {cat}")
+            progress(i / len(qs), desc=f"Întrebarea {i + 1}/{len(qs)} · {cat}")
         try:
             ans = ask(q)
             ok = bool(check(ans))
@@ -156,8 +217,8 @@ def run_quality_current(progress=None):
         per[cat][0] += ok
         details.append([cat, q[:80], ans[:200].replace("\n", " "), "✅" if ok else "❌"])
     total = sum(v[0] for v in per.values())
-    row = dict(zip(HEADERS, [time.strftime("%Y-%m-%d %H:%M"), MODEL["name"], f"{100 * total / len(QUESTIONS):.0f}%"]
-                   + [f"{v[0]}/{v[1]}" for v in per.values()] + [round(time.time() - t0)]))
+    row = dict(zip(HEADERS, [time.strftime("%Y-%m-%d %H:%M"), MODEL["name"], f"{100 * total / len(qs):.0f}%"]
+                   + [f"{v[0]}/{v[1]}" if v[1] else "—" for v in per.values()] + [round(time.time() - t0)]))
     with open(QUALITY_FILE, "a") as f:
         f.write(json.dumps(row, ensure_ascii=False) + "\n")
     return row, details
@@ -214,3 +275,24 @@ def quality_clear():
     if QUALITY_FILE.exists():
         QUALITY_FILE.unlink()
     return [], [], "Istoric test de calitate șters."
+
+
+# ----------------------------------------------------------------------------- calitate + viteză
+def quality_speed():
+    """Tabel pentru graficul calitate × viteză: ultimul scor și ultima viteză pentru fiecare model."""
+    import pandas as pd
+    import hflab.tools as _tools
+    speed = {}
+    for r in _tools.bench_load():
+        try:
+            speed[r[1]] = float(r[8] or 0)
+        except (ValueError, IndexError):
+            pass
+    score = {}
+    for r in quality_rows():
+        try:
+            score[r[1]] = float(str(r[2]).rstrip("%"))
+        except (ValueError, IndexError):
+            pass
+    rows = [{"model": m[:40], "viteza": speed[m], "scor": score[m]} for m in score if m in speed]
+    return pd.DataFrame(rows) if rows else pd.DataFrame({"model": [], "viteza": [], "scor": []})

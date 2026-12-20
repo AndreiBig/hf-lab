@@ -523,3 +523,19 @@ def test_recommend_filters(monkeypatch):
     ids = [r for _, r in rec]
     assert ids == ["a/Good-7B-Instruct-GGUF", "e/Tiny-Coder-1B-GGUF"]  # fără uncensored, prea mare, arhitecturi necunoscute, duplicate
     assert rec[1][0][0] == "Cod"
+
+
+def test_quality_custom_questions(tmp_path, monkeypatch):
+    from hflab import quality as q
+    f = tmp_path / "q.json"
+    monkeypatch.setattr(q, "CUSTOM_FILE", f)
+    assert q.custom_questions() == []
+    assert "Am creat" in q.create_custom_file()
+    cq = q.custom_questions()
+    assert len(cq) == len(q.CUSTOM_EXAMPLE) and all(c[0] == q.CUSTOM_CAT for c in cq)
+    good = ["Rezultatul este 42", "Roma", "Da.", "OK", "```python\ndef dublu(x):\n    return 2*x\n```"]
+    for (_, _, check), ans in zip(cq, good):
+        assert check(ans), ans
+    assert not cq[0][2]("41") and not cq[3][2]("ok")
+    f.write_text("nu e json")
+    assert q.custom_questions() == []  # fișier stricat: doar întrebările standard

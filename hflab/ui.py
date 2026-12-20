@@ -650,9 +650,20 @@ def build_ui():
                 with gr.Accordion("Răspunsurile ultimului model", open=False):
                     q_det = gr.Dataframe(headers=["categorie", "întrebare", "răspuns", "corect"], interactive=False,
                                          wrap=True, max_height=420)
-                q_cur.click(_quality.ui_quality_current, None, [q_df, q_det, q_msg])
-                q_cmp.click(_quality.ui_quality_compare, [b_models, engine, ngl, nctx, threads, numa], [q_df, q_det, q_msg])
-                q_clear.click(_quality.quality_clear, None, [q_df, q_det, q_msg])
+                with gr.Accordion("Întrebări proprii", open=False):
+                    gr.Markdown(_quality.CUSTOM_HELP)
+                    q_custom = gr.Button("Creează / verifică fișierul cu întrebări proprii")
+                    q_custom_md = gr.Markdown()
+                    q_custom.click(_quality.create_custom_file, None, q_custom_md)
+                q_plot = gr.ScatterPlot(_quality.quality_speed(), x="viteza", y="scor", color="model",
+                                        x_title="viteză (tok/s)", y_title="scor calitate (%)", height=300,
+                                        title="Calitate × viteză (sus-dreapta = cel mai bun compromis)")
+                q_cur.click(_quality.ui_quality_current, None, [q_df, q_det, q_msg]).then(
+                    _quality.quality_speed, None, q_plot)
+                q_cmp.click(_quality.ui_quality_compare, [b_models, engine, ngl, nctx, threads, numa], [q_df, q_det, q_msg]).then(
+                    _quality.quality_speed, None, q_plot)
+                q_clear.click(_quality.quality_clear, None, [q_df, q_det, q_msg]).then(_quality.quality_speed, None, q_plot)
+                b_df.change(_quality.quality_speed, None, q_plot, show_progress="hidden")
 
             # --- Sistem
             with gr.Tab("Sistem", id="sistem"):
