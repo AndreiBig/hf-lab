@@ -1,0 +1,12 @@
+.venv/
+models/
+__pycache__/
+benchmark_results.csv
+outputs/
+hflab_config.json
+chats/
+benchmark_results.jsonl
+comparatii.jsonl
+.pytest_cache/
+*.log
+*.part

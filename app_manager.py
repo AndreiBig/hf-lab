@@ -1,0 +1,653 @@
+"""
+Manager pentru aplicațiile locale: instalează, dezinstalează, pornește și oprește.
+
+- Aplicațiile „fără parolă” se instalează în ~/.local/share/hflab/apps (nu ating sistemul).
+- Cele care au nevoie de drepturi de administrator (Ollama, Docker Model Runner) folosesc `pkexec`:
+  sistemul îți cere parola într-o fereastră proprie. Dacă nu există ecran (acces prin rețea),
+  jurnalul arată comanda de rulat manual cu sudo.
+"""
+import glob
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import tarfile
+import threading
+import time
+from pathlib import Path
+
+import httpx
+
+HOME = Path.home()
+APPS_DIR = Path(os.environ.get("HFLAB_APPS", HOME / ".local/share/hflab/apps"))
+APPS_DIR.mkdir(parents=True, exist_ok=True)
+LOCAL_BIN = HOME / ".local/bin"
+
+JOB = {"status": "idle", "app": None, "action": "", "log": [], "progress": None, "proc": None, "seq": 0,
+       "cancel": threading.Event()}
+SERVERS = {}  # cheie aplicație -> Popen
+
+
+# ----------------------------------------------------------------------------- utilitare
+def log(line):
+    JOB["log"].append(line.rstrip())
+    JOB["log"] = JOB["log"][-400:]
+
+
+def which(*names, extra=()):
+    for n in names:
+        p = shutil.which(n)
+        if p:
+            return p
+    for p in extra:
+        for hit in glob.glob(str(p), recursive=True):
+            if os.access(hit, os.X_OK):
+                return hit
+    return None
+
+
+def run(cmd, env=None, cwd=None, shell=False):
+    """Rulează o comandă, cu ieșirea în jurnal. Ridică eroare dacă eșuează."""
+    log("$ " + (cmd if isinstance(cmd, str) else " ".join(str(c) for c in cmd)))
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env, cwd=cwd,
+                         shell=shell, bufsize=1)
+    JOB["proc"] = p
+    for line in p.stdout:
+        for part in line.replace("\r", "\n").split("\n"):
+            if part.strip():
+                log(part)
+        if JOB["cancel"].is_set():
+            p.terminate()
+            raise RuntimeError("Anulat.")
+    p.wait()
+    JOB["proc"] = None
+    if p.returncode != 0:
+        raise RuntimeError(f"comanda a ieșit cu codul {p.returncode}")
+
+
+def run_root(script):
+    """Rulează un script ca administrator prin pkexec (fereastră de parolă a sistemului)."""
+    if not shutil.which("pkexec") or not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+        log("Nu pot cere parola grafic (fără ecran sau fără pkexec). Rulează manual în terminal:")
+        log(f"sudo sh -c '{script}'")
+        raise RuntimeError("necesită rulare manuală cu sudo")
+    log("🔐 Sistemul îți cere parola de administrator într-o fereastră separată…")
+    run(["pkexec", "sh", "-c", script])
+
+
+def download(url, dest, label=""):
+    dest = Path(dest)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    log(f"⬇️ {label or url}")
+    tmp = dest.with_name(dest.name + ".part")
+    with httpx.stream("GET", url, follow_redirects=True, timeout=httpx.Timeout(60, connect=15)) as r:
+        r.raise_for_status()
+        total = int(r.headers.get("content-length") or 0)
+        done, last = 0, 0
+        with open(tmp, "wb") as f:
+            for chunk in r.iter_bytes(1024 * 1024):
+                f.write(chunk)
+                done += len(chunk)
+                if total:
+                    JOB["progress"] = done * 100 / total
+                    if JOB["progress"] - last >= 10:
+                        last = JOB["progress"]
+                        log(f"   {JOB['progress']:.0f}% ({done / 1e6:.0f}/{total / 1e6:.0f} MB)")
+                if JOB["cancel"].is_set():
+                    raise RuntimeError("Anulat.")
+    tmp.replace(dest)
+    JOB["progress"] = None
+    return dest
+
+
+def github_asset(repo, match):
+    # „latest” poate fi un release fără fișiere (ex. llama.cpp) → căutăm în ultimele release-uri
+    r = httpx.get(f"https://api.github.com/repos/{repo}/releases?per_page=10", timeout=20,
+                  headers={"Accept": "application/vnd.github+json"})
+    r.raise_for_status()
+    rels = [x for x in r.json() if not x.get("draft")]
+    for rel in [x for x in rels if not x.get("prerelease")] + [x for x in rels if x.get("prerelease")]:
+        for a in rel.get("assets", []):
+            if match(a["name"]):
+                return a["browser_download_url"], a["name"], rel.get("tag_name")
+    raise RuntimeError(f"Nu am găsit un fișier potrivit în ultima versiune {repo}")
+
+
+def has_vulkan():
+    try:
+        out = subprocess.run(["ldconfig", "-p"], capture_output=True, text=True).stdout
+        return "libvulkan.so.1" in out
+    except Exception:
+        return False
+
+
+def npm_cmd():
+    """npm de sistem sau cel adus de instalatorul Pi (~/.local/share/pi-node)."""
+    return which("npm", extra=[HOME / ".local/share/pi-node/**/bin/npm"])
+
+
+def write_info(key, **kw):
+    d = APPS_DIR / key
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "hflab.json").write_text(json.dumps({**kw, "installed": time.strftime("%Y-%m-%d %H:%M")}))
+
+
+def read_info(key):
+    try:
+        return json.loads((APPS_DIR / key / "hflab.json").read_text())
+    except Exception:
+        return {}
+
+
+def venv_install(key, packages):
+    d = APPS_DIR / key
+    run(["python3", "-m", "venv", str(d / "venv")])
+    pip = [str(d / "venv/bin/python"), "-m", "pip"]
+    run(pip + ["install", "--upgrade", "pip"])
+    run(pip + ["install", "--upgrade"] + packages)  # rulat din nou = actualizare
+    write_info(key, packages=packages)
+
+
+# ----------------------------------------------------------------------------- definiții
+def _llamacpp_install(opts):
+    variant = "vulkan" if has_vulkan() else "cpu"
+    url, name, tag = github_asset(
+        "ggml-org/llama.cpp",
+        lambda n: n == f"llama-{n.split('-')[1]}-bin-ubuntu-{'vulkan-' if variant == 'vulkan' else ''}x64.tar.gz")
+    log(f"Versiune {tag}, varianta {variant} ({'GPU prin Vulkan' if variant == 'vulkan' else 'doar CPU'})")
+    d = APPS_DIR / "llama.cpp"
+    arc = download(url, APPS_DIR / name, name)
+    log("Dezarhivez…")
+    new = APPS_DIR / "llama.cpp.new"
+    if new.exists():
+        shutil.rmtree(new)
+    with tarfile.open(arc) as t:
+        t.extractall(new, filter="data")
+    arc.unlink()
+    if d.exists():  # versiunea veche se șterge abia după ce cea nouă e gata
+        shutil.rmtree(d)
+    new.rename(d)
+    write_info("llama.cpp", version=tag, variant=variant)
+
+
+def _llamacpp_find():
+    return which("llama-server", extra=[APPS_DIR / "llama.cpp/**/llama-server"])
+
+
+def numa_nodes():
+    try:
+        return len([d for d in os.listdir("/sys/devices/system/node") if re.fullmatch(r"node\d+", d)]) or 1
+    except OSError:
+        return 1
+
+
+# setări pentru următoarea pornire llama.cpp (din UI): ctx 0 / ngl -1 = automat (--fit)
+LLAMA_OPTS = {"ctx": 0, "ngl": -1, "numa": numa_nodes() > 1, "threads": 0, "port": 8080}
+
+
+def _llamacpp_start(model, port=None):
+    exe = _llamacpp_find()
+    if not model or not model.endswith(".gguf"):
+        raise RuntimeError("Alege un model GGUF local (din models/ sau de pe HDD).")
+    env = dict(os.environ, LD_LIBRARY_PATH=str(Path(exe).parent) + ":" + os.environ.get("LD_LIBRARY_PATH", ""))
+    # fără -ngl: llama.cpp (--fit, implicit) pune pe GPU cât încape și restul în RAM
+    o = LLAMA_OPTS
+    cmd = [exe, "-m", model, "--host", "127.0.0.1", "--port", str(port or o["port"]), "--jinja"]
+    if int(o.get("ctx") or 0) > 0:
+        cmd += ["-c", str(int(o["ctx"]))]
+    if int(o.get("ngl", -1)) >= 0:
+        cmd += ["-ngl", str(int(o["ngl"]))]
+    if int(o.get("threads") or 0) > 0:
+        cmd += ["-t", str(int(o["threads"]))]
+    if o.get("numa"):
+        cmd += ["--numa", "distribute"]
+    import library
+    mm = library.mmproj_for(model)
+    if mm:
+        cmd += ["--mmproj", mm]
+    dev = _llamacpp_best_device(exe, env)
+    if dev:
+        cmd += ["--device", dev]
+    return cmd, env
+
+
+def _llamacpp_best_device(exe, env):
+    """Alege placa video dedicată (NVIDIA/AMD/Arc), nu pe cea integrată sau emularea software."""
+    import re
+    try:
+        out = subprocess.run([exe, "--list-devices"], capture_output=True, text=True, env=env, timeout=30).stdout
+    except Exception:
+        return None
+    devs = re.findall(r"^\s+(\w+\d+): (.+?) \(", out, re.M)
+    for name, desc in devs:
+        if re.search(r"NVIDIA|Radeon RX|Radeon Pro|Arc|Quadro|Tesla", desc):
+            return name
+    good = [n for n, d in devs if "llvmpipe" not in d]
+    return good[0] if good else None
+
+
+def _appimage_install(key, url_fn, label):
+    def inst(opts):
+        url, name = url_fn()
+        d = APPS_DIR / key
+        for old in d.glob("*.AppImage"):
+            old.unlink()
+        f = download(url, d / name, name)
+        f.chmod(0o755)
+        write_info(key, file=name)
+    return inst
+
+
+def _lmstudio_url():
+    r = httpx.head("https://lmstudio.ai/download/latest/linux/x64", follow_redirects=False, timeout=20)
+    url = r.headers.get("location") or "https://lmstudio.ai/download/latest/linux/x64"
+    return url, url.rsplit("/", 1)[-1] if url.endswith(".AppImage") else "LM-Studio.AppImage"
+
+
+def _jan_url():
+    url, name, _ = github_asset("janhq/jan", lambda n: n.endswith("_amd64.AppImage"))
+    return url, name
+
+
+def _appimage_find(key):
+    return lambda: next((str(p) for p in (APPS_DIR / key).glob("*.AppImage")), None)
+
+
+def _appimage_start(key):
+    def start(model, port=None):
+        exe = _appimage_find(key)()
+        # rulează fără FUSE (pe unele distribuții libfuse2 lipsește)
+        return [exe, "--no-sandbox"], dict(os.environ, APPIMAGE_EXTRACT_AND_RUN="1")
+    return start
+
+
+def _lemonade_install(opts):
+    url, name, tag = github_asset("lemonade-sdk/lemonade", lambda n: n.startswith("lemonade-embeddable")
+                                  and n.endswith("ubuntu-x64.tar.gz"))
+    d = APPS_DIR / "lemonade"
+    if d.exists():
+        shutil.rmtree(d)
+    arc = download(url, APPS_DIR / name, name)
+    with tarfile.open(arc) as t:
+        t.extractall(d, filter="data")
+    arc.unlink()
+    write_info("lemonade", version=tag)
+
+
+def _ollama_uninstall(opts):
+    script = ("systemctl stop ollama 2>/dev/null; systemctl disable ollama 2>/dev/null; "
+              "rm -f /etc/systemd/system/ollama.service; systemctl daemon-reload; "
+              "rm -f $(command -v ollama) /usr/local/bin/ollama /usr/bin/ollama; rm -rf /usr/local/lib/ollama")
+    if opts.get("purge"):
+        script += ("; rm -rf /usr/share/ollama /etc/systemd/system/ollama.service.d; "
+                   "userdel ollama 2>/dev/null; groupdel ollama 2>/dev/null")
+    else:
+        log("Modelele Ollama (/usr/share/ollama) rămân pe disc. Bifează „șterge și datele” ca să le ștergi.")
+    run_root(script)
+
+
+def _openclaw_install(opts):
+    npm = npm_cmd()
+    if not npm:
+        raise RuntimeError("OpenClaw are nevoie de Node.js 22+. Instalează întâi „Pi” (aduce Node.js) "
+                           "sau Node.js din nodejs.org, apoi încearcă din nou.")
+    env = dict(os.environ, PATH=str(Path(npm).parent) + ":" + os.environ["PATH"])
+    run([npm, "install", "-g", "--prefix", str(HOME / ".local"), "openclaw@latest"], env=env)
+
+
+def _openclaw_uninstall(opts):
+    npm = npm_cmd()
+    if npm:
+        env = dict(os.environ, PATH=str(Path(npm).parent) + ":" + os.environ["PATH"])
+        run([npm, "uninstall", "-g", "--prefix", str(HOME / ".local"), "openclaw"], env=env)
+    if opts.get("purge"):
+        shutil.rmtree(HOME / ".openclaw", ignore_errors=True)
+
+
+def _hermes_uninstall(opts):
+    shutil.rmtree(HOME / ".hermes/hermes-agent", ignore_errors=True)
+    (LOCAL_BIN / "hermes").unlink(missing_ok=True)
+    if opts.get("purge"):
+        shutil.rmtree(HOME / ".hermes", ignore_errors=True)
+    log("Hermes Agent eliminat.")
+
+
+def _rm_app_dir(key):
+    def un(opts):
+        d = APPS_DIR / key
+        if d.exists():
+            shutil.rmtree(d)
+        log(f"Șters {d}")
+    return un
+
+
+_DOCKER_CACHE = {"t": 0, "ok": False}
+
+
+def _docker_model_ok():
+    if time.time() - _DOCKER_CACHE["t"] < 60:
+        return _DOCKER_CACHE["ok"]
+    try:
+        ok = subprocess.run(["docker", "model", "version"], capture_output=True, timeout=8).returncode == 0
+    except Exception:
+        ok = False
+    _DOCKER_CACHE.update(t=time.time(), ok=ok)
+    return ok
+
+
+APPS = {
+    "llama.cpp": dict(
+        label="llama.cpp", root=False, size="~30 MB",
+        note="Server OpenAI + interfață web. Pe GPU prin Vulkan (merge pe NVIDIA/AMD/Intel), altfel CPU.",
+        install=_llamacpp_install, uninstall=_rm_app_dir("llama.cpp"), find=_llamacpp_find,
+        start=_llamacpp_start, needs_model="gguf"),
+    "ollama": dict(
+        label="Ollama", root=True, size="~1.5 GB",
+        note="Serviciu de sistem. Instalarea/dezinstalarea cere parola de administrator.",
+        install=lambda o: run_root("curl -fsSL https://ollama.com/install.sh | sh"),
+        uninstall=_ollama_uninstall, find=lambda: which("ollama"),
+        start_root="systemctl start ollama", stop_root="systemctl stop ollama"),
+    "lmstudio": dict(
+        label="LM Studio", root=False, size="~1 GB",
+        note="Aplicație grafică (AppImage). Serverul îl pornești din LM Studio → Developer → Start server.",
+        install=_appimage_install("lmstudio", _lmstudio_url, "LM Studio"), uninstall=_rm_app_dir("lmstudio"),
+        find=_appimage_find("lmstudio"), start=_appimage_start("lmstudio"), gui=True),
+    "jan": dict(
+        label="Jan", root=False, size="~700 MB",
+        note="Aplicație grafică (AppImage). Activează serverul local din Settings → Local API Server.",
+        install=_appimage_install("jan", _jan_url, "Jan"), uninstall=_rm_app_dir("jan"),
+        find=_appimage_find("jan"), start=_appimage_start("jan"), gui=True),
+    "vllm": dict(
+        label="vLLM", root=False, size="~8 GB",
+        note="Server rapid pentru GPU NVIDIA cu compute ≥ 7.0 (RTX 20xx+). Pe Quadro vechi din T7910 nu merge.",
+        install=lambda o: venv_install("vllm", ["vllm"]), uninstall=_rm_app_dir("vllm"),
+        find=lambda: which(extra=[APPS_DIR / "vllm/venv/bin/vllm"]) or which("vllm"),
+        start=lambda m, port=8000: ([str(APPS_DIR / "vllm/venv/bin/vllm"), "serve", m, "--port", str(port)],
+                                    None),
+        needs_model="hf"),
+    "sglang": dict(
+        label="SGLang", root=False, size="~8 GB",
+        note="Server rapid pentru GPU NVIDIA moderne.",
+        install=lambda o: venv_install("sglang", ["sglang[all]"]), uninstall=_rm_app_dir("sglang"),
+        find=lambda: (str(APPS_DIR / "sglang/venv/bin/python")
+                      if glob.glob(str(APPS_DIR / "sglang/venv/lib/python*/site-packages/sglang")) else None),
+        start=lambda m, port=30000: ([str(APPS_DIR / "sglang/venv/bin/python"), "-m", "sglang.launch_server",
+                                      "--model-path", m, "--port", str(port)], None),
+        needs_model="hf"),
+    "docker-model-runner": dict(
+        label="Docker Model Runner", root=True, size="~50 MB",
+        note="Plugin Docker. Cere parola și repo-ul apt oficial Docker (docker-ce).",
+        install=lambda o: run_root("apt-get update && apt-get install -y docker-model-plugin"),
+        uninstall=lambda o: run_root("apt-get remove -y docker-model-plugin"),
+        find=lambda: "docker model" if _docker_model_ok() else None),
+    "lemonade": dict(
+        label="Lemonade", root=False, size="~10 MB",
+        note="Server local (lemond); descarcă singur backend-urile la prima pornire.",
+        install=_lemonade_install, uninstall=_rm_app_dir("lemonade"),
+        find=lambda: which("lemond", extra=[APPS_DIR / "lemonade/**/lemond"]),
+        start=lambda m, port=None: ([which("lemond", extra=[APPS_DIR / "lemonade/**/lemond"])], None)),
+    "hermes-agent": dict(
+        label="Hermes Agent", root=False, size="~300 MB",
+        note="Agent în terminal (instalatorul oficial). Rulează-l cu `hermes` într-un terminal.",
+        install=lambda o: run("curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash -s -- --skip-setup",
+                              shell=True),
+        uninstall=_hermes_uninstall, find=lambda: which("hermes", extra=[LOCAL_BIN / "hermes"]), cli="hermes"),
+    "pi": dict(
+        label="Pi", root=False, size="~150 MB",
+        note="Agent de programare în terminal (instalatorul oficial; aduce și Node.js).",
+        install=lambda o: run("curl -fsSL https://pi.dev/install.sh | sh", shell=True),
+        uninstall=lambda o: run("curl -fsSL https://pi.dev/install.sh | sh -s -- uninstall", shell=True),
+        find=lambda: which("pi", extra=[LOCAL_BIN / "pi", HOME / ".local/share/pi*/**/bin/pi"]), cli="pi"),
+    "openclaw": dict(
+        label="OpenClaw", root=False, size="~200 MB",
+        note="Agent (npm). Are nevoie de Node.js 22+ (îl poate folosi pe cel adus de Pi).",
+        install=_openclaw_install, uninstall=_openclaw_uninstall,
+        find=lambda: which("openclaw", extra=[LOCAL_BIN / "openclaw"]), cli="openclaw"),
+}
+
+MAC_ONLY = ["Llama", "Draw Things", "DiffusionBee", "JoyFusion", "MLX LM"]
+
+
+# ----------------------------------------------------------------------------- stare
+def find(key):
+    try:
+        return APPS[key]["find"]()
+    except Exception:
+        return None
+
+
+def _procs(key):
+    """Procesele pornite din folderul aplicației (rămân găsite și după repornirea HF Lab)."""
+    import psutil
+    root = str(APPS_DIR / key)
+    out = []
+    for pr in psutil.process_iter(["cmdline"]):
+        try:
+            cmd = pr.info["cmdline"] or []
+            if cmd and cmd[0].startswith(root):
+                # serverele llama.cpp pe alte porturi (⚖️ Două modele) nu sunt „serverul principal”
+                if key == "llama.cpp" and "--port" in cmd and cmd[cmd.index("--port") + 1] != "8080":
+                    continue
+                out.append(pr)
+        except Exception:
+            pass
+    return out
+
+
+def server_running(key):
+    p = SERVERS.get(key)
+    return (p is not None and p.poll() is None) or bool(_procs(key))
+
+
+def server_url(key):
+    import hf_apps
+    return hf_apps.SERVER_PRESETS.get(APPS[key]["label"])
+
+
+def server_state(key, installed):
+    a = APPS[key]
+    if not installed:
+        return "—"
+    if a.get("cli"):
+        return "💻 agent în terminal"
+    url = server_url(key)
+    import hf_apps
+    if url and hf_apps.server_models(url, timeout=0.4) is not None:
+        return "🟢 pornit"
+    if server_running(key):
+        return "🪟 deschisă (pornește serverul din aplicație)" if a.get("gui") else "⏳ pornește…"
+    return "⚪ oprit"
+
+
+LABEL_TO_KEY = {a["label"]: k for k, a in APPS.items()}
+
+
+def status_snapshot():
+    """{key: (instalat_text, server_text)} — calculat o singură dată pe reîmprospătare."""
+    snap = {}
+    for key, a in APPS.items():
+        path = find(key)
+        info = read_info(key)
+        inst = ("✅ instalat" + (f" ({info['version']})" if info.get("version") else "")) if path else "nu e instalat"
+        snap[key] = (inst, server_state(key, bool(path)))
+    return snap
+
+
+def status_rows(snap=None):
+    """Rânduri pentru tabel: [aplicație, instalat, server, instalare, mărime, detalii]."""
+    snap = snap or status_snapshot()
+    rows = []
+    for key, a in APPS.items():
+        inst, srv = snap[key]
+        rows.append([a["label"], inst, srv, "🔐 cere parola" if a["root"] else "fără parolă", a["size"], a["note"]])
+    for label in MAC_ONLY:
+        rows.append([label, "—", "—", "doar macOS", "", "Nu rulează pe Linux / T7910."])
+    return rows
+
+
+# ----------------------------------------------------------------------------- actualizări
+LATEST = {"t": 0, "versions": {}}
+LATEST_SRC = {"llama.cpp": lambda: github_asset("ggml-org/llama.cpp", lambda n: "bin-ubuntu" in n)[2],
+              "jan": lambda: github_asset("janhq/jan", lambda n: n.endswith("_amd64.AppImage"))[2]}
+
+
+def _refresh_latest():
+    for key, fn in LATEST_SRC.items():
+        try:
+            LATEST["versions"][key] = fn()
+        except Exception:
+            pass
+
+
+def update_available(key):
+    """Versiunea nouă (dacă e mai nouă decât cea instalată). Verificat în fundal cel mult o dată la 6 ore."""
+    if time.time() - LATEST["t"] > 6 * 3600:
+        LATEST["t"] = time.time()
+        threading.Thread(target=_refresh_latest, daemon=True).start()
+    new, cur = LATEST["versions"].get(key), read_info(key).get("version")
+    return new if new and cur and new != cur else None
+
+
+def update(key, opts=None):
+    a = APPS[key]
+    if not find(key):
+        return f"{a['label']} nu e instalat."
+    if a.get("start") and server_running(key):
+        stop(key)
+    return start_job(key, "Actualizare", lambda: a["install"](opts or {}))
+
+
+def checkbox_choices(snap=None):
+    """Căsuțe de bifat: eticheta conține starea live, valoarea e cheia aplicației."""
+    snap = snap or status_snapshot()
+    out = []
+    for key, a in APPS.items():
+        inst, srv = snap[key]
+        icon = "✅" if inst.startswith("✅") else "⬜"
+        state = srv if inst.startswith("✅") else "neinstalat"
+        new = update_available(key) if inst.startswith("✅") else None
+        out.append((f"{icon} {a['label']} · {state}" + (f" · ⬆️ nou: {new}" if new else ""), key))
+    return out
+
+
+# ----------------------------------------------------------------------------- acțiuni (în fundal)
+def _job(key, action, fn):
+    JOB.update(status="running", app=key, action=action, progress=None)
+    JOB["cancel"].clear()
+    label = APPS[key]["label"]
+    log(f"▶ {action} {label}…")
+    try:
+        fn()
+        log(f"✅ Gata: {action} {label}.")
+        JOB["status"] = "done"
+    except Exception as e:
+        log(f"❌ {action} {label} a eșuat: {e}")
+        JOB["status"] = "error"
+    finally:
+        JOB["seq"] += 1  # fiecare fereastră își reîmprospătează tabelul când vede un seq nou
+
+
+def start_job(key, action, fn):
+    if JOB["status"] == "running":
+        return f"Așteaptă: rulează deja „{JOB['action']} {APPS[JOB['app']]['label']}”."
+    JOB["log"] = []
+    JOB["status"] = "running"
+    threading.Thread(target=_job, args=(key, action, fn), daemon=True).start()
+    return f"⏳ {action} {APPS[key]['label']}…"
+
+
+def run_queue(tasks):
+    """Rulează pe rând (key, acțiune, funcție) într-un singur fir de fundal."""
+    if JOB["status"] == "running":
+        return f"Așteaptă: rulează deja „{JOB['action']} {APPS[JOB['app']]['label']}”."
+
+    def worker():
+        for key, action, fn in tasks:
+            _job(key, action, fn)
+    JOB["log"] = []
+    JOB["status"] = "running"
+    threading.Thread(target=worker, daemon=True).start()
+    return "⏳ " + ", ".join(f"{a} {APPS[k]['label']}" for k, a, _ in tasks) + "…"
+
+
+def install(key, opts=None):
+    if find(key):
+        return f"{APPS[key]['label']} e deja instalat. Pentru actualizare: dezinstalează și instalează din nou."
+    return start_job(key, "Instalare", lambda: APPS[key]["install"](opts or {}))
+
+
+def uninstall(key, opts=None):
+    if not find(key):
+        return f"{APPS[key]['label']} nu e instalat."
+    stop(key)
+    return start_job(key, "Dezinstalare", lambda: APPS[key]["uninstall"](opts or {}))
+
+
+def start(key, model=None):
+    a = APPS[key]
+    if not find(key):
+        return f"{a['label']} nu e instalat."
+    if a.get("start_root"):
+        return start_job(key, "Pornire", lambda: run_root(a["start_root"]))
+    if a.get("cli"):
+        return f"{a['label']} e un agent în terminal: deschide un terminal și rulează `{a['cli']}`."
+    if not a.get("start"):
+        return f"{a['label']} pornește automat (n-are server separat)."
+    if server_running(key):
+        return f"{a['label']} rulează deja."
+    try:
+        cmd, env = a["start"](model)
+    except Exception as e:
+        return f"❌ {e}"
+    logf = open(APPS_DIR / f"{key}.log", "w")
+    SERVERS[key] = subprocess.Popen(cmd, stdout=logf, stderr=subprocess.STDOUT, env=env,
+                                    start_new_session=True)
+    return (f"🟢 {a['label']} pornit (`{' '.join(Path(c).name if i == 0 else c for i, c in enumerate(cmd))}`). "
+            + ("Fereastra aplicației se deschide pe ecran." if a.get("gui") else
+               "Starea trece pe 🟢 pornit în câteva secunde, când modelul e încărcat."))
+
+
+def stop(key):
+    a = APPS[key]
+    if a.get("stop_root"):
+        if JOB["status"] == "running":
+            return "Așteaptă să se termine acțiunea curentă."
+        return start_job(key, "Oprire", lambda: run_root(a["stop_root"]))
+    p = SERVERS.pop(key, None)
+    stopped = False
+    if p and p.poll() is None:
+        os.killpg(p.pid, signal.SIGTERM)
+        try:
+            p.wait(10)
+        except Exception:
+            os.killpg(p.pid, signal.SIGKILL)
+        stopped = True
+    for pr in _procs(key):  # pornit dintr-o sesiune anterioară a HF Lab
+        try:
+            pr.terminate()
+            pr.wait(10)
+        except Exception:
+            try:
+                pr.kill()
+            except Exception:
+                pass
+        stopped = True
+    return f"⏹️ {a['label']} oprit." if stopped else f"{a['label']} nu rulează (din HF Lab)."
+
+
+def server_log(key, lines=30):
+    f = APPS_DIR / f"{key}.log"
+    if not f.exists():
+        return ""
+    return "\n".join(f.read_text(errors="replace").splitlines()[-lines:])
+
+
+def cancel_job():
+    if JOB["status"] != "running":
+        return "Nu rulează nimic."
+    JOB["cancel"].set()
+    if JOB.get("proc"):
+        JOB["proc"].terminate()
+    return "Se anulează…"

@@ -1,0 +1,34 @@
+"""
+HF Lab — interfață locală pentru căutat, descărcat și testat modele Hugging Face.
+Gândită pentru o stație de lucru (ex. Dell Precision T7910), merge pe CPU și/sau GPU NVIDIA.
+Pornire:  ./start.sh   (sau: .venv/bin/python app.py)
+"""
+
+import os
+
+from hflab import account, chat, compare, core, downloads, engine, hdd, local, search, servers, tools, ui  # noqa: F401
+from hflab.ui import build_ui
+
+# compatibilitate: `import app; app.load_model(...)` merge în continuare
+for _m in (account, chat, compare, core, downloads, engine, hdd, local, search, servers, tools, ui):
+    globals().update({k: v for k, v in vars(_m).items() if not k.startswith('__')})
+
+
+def _cleanup():
+    """La închiderea HF Lab oprim serverele llama.cpp pornite de Testare / ⚖️ Două modele."""
+    try:
+        engine.unload_model()
+        compare.cmp_stop("A")
+        compare.cmp_stop("B")
+    except Exception:
+        pass
+
+
+if __name__ == "__main__":
+    import atexit
+    import signal
+    atexit.register(_cleanup)
+    signal.signal(signal.SIGTERM, lambda *a: (_cleanup(), os._exit(0)))
+    host = os.environ.get("HFLAB_HOST", "127.0.0.1")
+    port = int(os.environ.get("HFLAB_PORT", "7860"))
+    build_ui().queue().launch(server_name=host, server_port=port, inbrowser=False)

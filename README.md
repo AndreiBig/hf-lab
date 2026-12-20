@@ -1,0 +1,98 @@
+# HF Lab — testare modele Hugging Face (Dell T7910)
+
+Interfață web locală (Gradio) în care:
+
+1. **Cont** – te conectezi opțional cu un token Hugging Face (pentru modele gated/private).
+2. **Caută & descarcă** – categorii rapide (Coding, Chat, Generare imagini…), coloane cu data adăugării și mărimea de descărcat, filtru după mărime (inclusiv „încape în placa video / RAM”); descărcare în fundal cu bară 0–100%, ⏹️ Stop și ▶️ Resume (continuă de unde a rămas); cauți modele după nume/task, vezi fișierele și mărimea, descarci tot repo-ul sau doar cuantizarea GGUF dorită.
+3. **Modele locale** – vezi/ștergi ce ai descărcat (folderul `models/`).
+4. **Testare** – încarci un model pe GPU/CPU și îl testezi:
+   - chat cu streaming pentru LLM-uri (Transformers sau GGUF prin llama.cpp), cu tokeni/s și timpul până la primul token;
+   - clasificare text, NER, fill-mask, rezumare, traducere, embeddings/similaritate, zero-shot;
+   - clasificare imagini, detecție obiecte, descriere imagini;
+   - transcriere audio (Whisper), clasificare audio.
+   - generare de imagini (modele diffusers, ex. `stabilityai/sd-turbo`); imaginile se salvează în `outputs/`.
+5. **Benchmark** – prompt fix, compari viteza între modele/setări, export CSV.
+6. **Sistem** – CPU-uri, RAM, GPU, VRAM, versiuni.
+
+## Aplicațiile Hugging Face (llama.cpp, LM Studio, Ollama, vLLM, Jan…)
+
+- **Caută & descarcă → „Aplicație”**: filtrează modelele compatibile cu o aplicație (același filtru ca pe huggingface.co).
+- **Detaliile unui model** arată secțiunea „🔌 Folosește în aplicații”: linkuri care deschid modelul direct în
+  LM Studio / Jan / Unsloth / Atomic Chat și comenzile gata făcute pentru llama.cpp, Ollama, vLLM, SGLang,
+  Docker Model Runner, Lemonade, Pi, Hermes Agent, OpenClaw. Draw Things, DiffusionBee, JoyFusion, MLX LM
+  și Llama sunt marcate „doar macOS”.
+- **📤 Trimite**: pune GGUF-ul ales direct în Ollama (`ollama pull`) sau Docker Model Runner.
+- **🔌 Servere locale**: detectează ce aplicații rulează și conectează HF Lab la API-ul lor (compatibil OpenAI);
+  chat-ul și benchmark-ul merg apoi prin aplicația aleasă, ca să compari viteza între ele.
+  Ollama respectă `OLLAMA_HOST`.
+
+- **💽 Modele de pe HDD extern** (📦 Modele locale): alegi discul, intri în foldere și vezi modelele găsite (GGUF, Transformers, Diffusers) cu mărime, vision (mmproj), dacă încap în memorie și timpul estimat de încărcare. Modelul ales merge în 🧪 Testare sau pornește direct cu llama.cpp pe placa video (cu `--mmproj` automat). „📚 Salvează ca bibliotecă” face ca modelele din acel folder să apară mereu în listele din Testare și Servere (salvat în `hflab_config.json`; un HDD deconectat e ignorat).
+- **Descarcă în…** (🔎 Caută & descarcă): alegi unde merge descărcarea: `models/` sau un folder de pe HDD (ex. `HDD_Extern/modele/mici`). Se verifică spațiul liber înainte, Stop/Resume merg la fel, iar ultima alegere e ținută minte. Un folder nou ales aici devine automat bibliotecă.
+- **🗑️ Șterge de pe disc** (secțiunea HDD): șterge definitiv modelul ales, cu confirmare (a doua apăsare în 15 s). Dacă modelul e singur în folderul lui, se șterge tot folderul; altfel doar fișierele lui GGUF. Merge doar pe discuri externe / biblioteci și refuză să șteargă un disc sau o bibliotecă întreagă.
+- Coloana **librărie** din căutare arată și formatul real al fișierelor (ex. `strata + gguf`) când autorul n-a declarat o librărie; formatele proprii (ex. `.strata`) sunt semnalate în Detalii.
+- **🧩 Instalează / dezinstalează aplicații** (tot în 🔌 Servere locale): instalare, dezinstalare, pornire și oprire
+  pentru llama.cpp, Ollama, LM Studio, Jan, vLLM, SGLang, Docker Model Runner, Lemonade, Hermes Agent, Pi, OpenClaw.
+  Cele „fără parolă” merg în `~/.local/share/hflab/apps`; Ollama și Docker Model Runner cer parola de
+  administrator într-o fereastră a sistemului (pkexec). Dezinstalarea cere confirmare (două apăsări).
+
+Definițiile aplicațiilor sunt în `hf_apps.py`, managerul în `app_manager.py` (după `local-apps.ts` din huggingface.js).
+
+## Testare, comparații și benchmark
+
+- **🧪 Testare → Motor GGUF**: implicit **🦙 llama.cpp pe placa video** (se instalează singur prima dată, ~30 MB);
+  merge cu arhitecturile noi (Gemma 4, Qwen4…) și cu imagini. Alternativ: motorul încorporat (doar CPU).
+- **Setări avansate**: context (0 = automat), straturi pe placa video (-1 = automat), thread-uri și **NUMA**
+  (pornit automat pe sisteme cu 2 procesoare, cum e T7910).
+- **Chat cu imagini**: 📎 în caseta de mesaj; merge cu modelele care au proiector de imagine (`mmproj`) în folder.
+  „Gândirea” modelelor care raționează apare separat, pliabilă (💭).
+- **Conversații salvate automat** în `chats/`: deschide, exportă în Markdown, șterge.
+- **⚡ Copiază pe SSD** (secțiunea HDD): copie temporară pentru încărcare rapidă (Gemma 12B: ~3 min de pe HDD →
+  ~30 s de pe SSD); **🧹** șterge copiile. **🔍 Verifică integritatea**: SHA256 din `SHA256SUMS.txt` sau de pe
+  Hugging Face (pentru modelele descărcate cu HF Lab), plus antet GGUF și părți lipsă.
+- **⚖️ Două modele**: aceeași întrebare la două modele (GGUF local sau din Ollama/alte servere), cu vot salvat.
+- **⏱️ Benchmark**: compară mai multe modele pe rând (inclusiv timpul de încărcare), cu grafic; rezultatele rămân în
+  `benchmark_results.jsonl`.
+- **Căutare → Format**: GGUF / safetensors / MLX / ONNX / doar ce poate rula HF Lab / ascunde formatele proprii.
+- **Descărcări în coadă**: ⬇️ în timpul unei descărcări adaugă modelul în coadă.
+- **⬆️ Actualizează** (manager aplicații): lângă aplicație apare „⬆️ nou: …” când există o versiune nouă
+  (llama.cpp, Jan); actualizarea păstrează datele și modelele.
+
+## Structura codului
+
+- `app.py` — pornire; `hflab/` — modulele: `core` (configurare), `account`, `search`, `downloads`, `local`, `hdd`,
+  `engine` (încărcare + generare), `chat`, `compare`, `servers`, `tools` (benchmark, sistem), `ui` (interfața).
+- `hf_apps.py` (aplicațiile HF), `app_manager.py` (instalare aplicații), `library.py` (HDD / biblioteci).
+- Teste: `.venv/bin/python -m pip install -r requirements-dev.txt` apoi `.venv/bin/python -m pytest -q`
+  (rapide, fără internet și fără GPU).
+
+## Instalare (pe T7910, Linux)
+
+```bash
+./install.sh
+```
+
+Detectează automat GPU-ul NVIDIA (sau instalează varianta CPU).
+
+## Pornire
+
+```bash
+./start.sh
+```
+
+Apoi deschide http://127.0.0.1:7860. Ca să-l folosești de pe alt calculator din rețea:
+
+```bash
+HFLAB_HOST=0.0.0.0 ./start.sh
+```
+
+Variabile utile: `HFLAB_MODELS=/cale/disc/mare` (unde se salvează modelele), `HFLAB_PORT`, `HF_TOKEN`.
+
+## Sfaturi pentru T7910
+
+- Două Xeon-uri E5 + mult RAM ⇒ **GGUF Q4_K_M** pe CPU e varianta cea mai practică pentru LLM-uri mari.
+  Pune la „Thread-uri CPU” numărul de nuclee fizice.
+- Cu un GPU Quadro mai vechi (Maxwell/Pascal) se folosește fp16; dacă modelul nu încape în VRAM,
+  Transformers mută automat o parte din model în RAM.
+- Modele bune pentru primul test: `Qwen/Qwen2.5-0.5B-Instruct` (mic, rapid),
+  `bartowski/Llama-3.2-3B-Instruct-GGUF` (GGUF), `openai/whisper-small` (audio),
+  `distilbert/distilbert-base-uncased-finetuned-sst-2-english` (sentiment).

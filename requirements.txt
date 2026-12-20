@@ -1,0 +1,11 @@
+gradio
+huggingface_hub[hf_xet]
+transformers
+accelerate
+psutil
+pillow
+sentencepiece
+protobuf
+soundfile
+librosa
+diffusers

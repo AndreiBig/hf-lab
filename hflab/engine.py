@@ -1,0 +1,397 @@
+"""Încărcarea modelelor (llama.cpp, transformers, diffusers) și generarea."""
+import gc
+import json
+import os
+import platform
+import re
+import shutil
+import subprocess
+import threading
+import time
+from pathlib import Path
+import gradio as gr
+import httpx
+import psutil
+from huggingface_hub import HfApi, hf_hub_download
+import app_manager
+import library
+import hf_apps
+from huggingface_hub.utils import GatedRepoError, RepositoryNotFoundError, HfHubHTTPError
+
+from hflab.core import *  # noqa: F401,F403
+import hflab.hdd as _hdd
+import hflab.local as _local
+
+
+# ----------------------------------------------------------------------------- încărcare model
+def short_name(name):
+    """Nume scurt pentru afișare: fișierul + folderul lui (nu toată calea /media/...)."""
+    p = Path(str(name))
+    ssd = "⚡ " if str(name).startswith(SSD_CACHE + "/") else ""
+    if p.suffix == ".gguf":  # fișierul spune deja modelul + cuantizarea
+        return ssd + library.SHARD.sub("", p.stem + ".gguf").removesuffix(".gguf")
+    return ssd + (p.name if p.is_absolute() else str(name).replace("__", "/"))
+
+
+def model_size(path):
+    p = Path(path)
+    if p.is_file() and library.SHARD.search(p.name):
+        return sum(f.stat().st_size for f in p.parent.glob(library.SHARD.sub("-*-of-*.gguf", p.name)))
+    if p.is_file():
+        return p.stat().st_size
+    return sum(f.stat().st_size for f in p.rglob("*") if f.is_file()) if p.is_dir() else 0
+
+
+def on_slow_disk(path):
+    """HDD extern / disc USB: încărcarea durează mult mai mult."""
+    p = str(Path(path).resolve())
+    return p.startswith(("/media/", "/run/media/", "/mnt/"))
+
+
+def ensure_llamacpp(progress=None):
+    """Instalează llama.cpp (fără parolă, ~30 MB) dacă lipsește. Întoarce None sau mesaj de eroare."""
+    if app_manager.find("llama.cpp"):
+        return None
+    msg = app_manager.install("llama.cpp")
+    if msg.startswith(("❌", "Așteaptă")):
+        return msg
+    t0 = time.time()
+    while app_manager.JOB["status"] == "running" and time.time() - t0 < 600:
+        if progress:
+            progress(0.05, desc="Instalez llama.cpp (prima dată, ~30 MB)…")
+        time.sleep(1)
+    return None if app_manager.find("llama.cpp") else "❌ Instalarea llama.cpp a eșuat (vezi 🔌 Servere locale → jurnal)."
+
+
+def start_llama_server(path, ngl, nctx, threads, numa, progress=None, port=8080):
+    """Pornește llama-server cu modelul și așteaptă să fie gata. Întoarce (url, nume_model, mmproj)."""
+    err = ensure_llamacpp(progress)
+    if err:
+        raise RuntimeError(err)
+    key = "llama.cpp"
+    if port == 8080 and app_manager.server_running(key):
+        app_manager.stop(key)
+        time.sleep(1)
+    app_manager.LLAMA_OPTS.update(ctx=int(nctx or 0), ngl=int(ngl if ngl is not None else -1),
+                                  threads=int(threads or 0), numa=bool(numa), port=port)
+    if port == 8080:
+        msg = app_manager.start(key, str(path))
+        proc = app_manager.SERVERS.get(key)
+    else:  # al doilea model (comparație) pe alt port
+        cmd, env = app_manager.APPS[key]["start"](str(path))
+        logf = open(app_manager.APPS_DIR / f"{key}-{port}.log", "w")
+        proc = subprocess.Popen(cmd, stdout=logf, stderr=subprocess.STDOUT, env=env, start_new_session=True)
+        app_manager.SERVERS[f"{key}:{port}"] = proc
+        msg = "🟢"
+    app_manager.LLAMA_OPTS["port"] = 8080
+    if msg.startswith("❌"):
+        raise RuntimeError(msg[2:])
+    url = f"http://127.0.0.1:{port}/v1"
+    size = model_size(path)
+    est = max(5.0, size / (_hdd.HDD_READ if on_slow_disk(path) else 1.5e9)) * 1.3
+    t0 = time.time()
+    while True:
+        el = time.time() - t0
+        if proc is not None and proc.poll() is not None:
+            logname = f"{key}.log" if port == 8080 else f"{key}-{port}.log"
+            tail = (app_manager.APPS_DIR / logname).read_text(errors="replace").strip().splitlines()[-6:]
+            raise RuntimeError("llama.cpp s-a oprit la încărcare:\n" + "\n".join(tail))
+        try:
+            if httpx.get(f"http://127.0.0.1:{port}/health", timeout=1).status_code == 200:
+                break
+        except Exception:
+            pass
+        if el > 1800:
+            raise RuntimeError("llama.cpp nu a terminat încărcarea în 30 de minute.")
+        if progress:
+            progress(min(0.95, 0.1 + 0.85 * el / est),
+                     desc=f"Încarc în llama.cpp… {int(el)}s / ~{int(est)}s" + (" (de pe HDD)" if on_slow_disk(path) else ""))
+        time.sleep(1)
+    models = hf_apps.server_models(url, timeout=3) or [Path(path).name]
+    return url, models[0], library.mmproj_for(str(path))
+
+
+def llama_props(port=8080):
+    try:
+        return httpx.get(f"http://127.0.0.1:{port}/props", timeout=2).json()
+    except Exception:
+        return {}
+
+
+def unload_model():
+    if MODEL.get("owned"):
+        try:
+            app_manager.stop(MODEL["owned"])
+        except Exception:
+            pass
+    MODEL.update(kind=None, obj=None, tok=None, name=None, task=None, device=None, owned=None, vision=False,
+                 path=None)
+    gc.collect()
+    if cuda_ok():
+        torch_mod().cuda.empty_cache()
+    return "Niciun model încărcat."
+
+
+def pick_dtype(device):
+    torch = torch_mod()
+    if device == "cpu":
+        return torch.float32
+    major, _ = torch.cuda.get_device_capability(0)
+    return torch.bfloat16 if major >= 8 else torch.float16  # Maxwell/Pascal/Turing → fp16
+
+
+def with_dtype(fn, *args, dtype=None, **kwargs):
+    """transformers nou folosește `dtype`, cel vechi `torch_dtype`."""
+    try:
+        return fn(*args, dtype=dtype, **kwargs)
+    except TypeError:
+        return fn(*args, torch_dtype=dtype, **kwargs)
+
+
+def on_pick_local(name):
+    if not name:
+        return gr.update()
+    p = MODELS_DIR / name
+    return _local.detect_task(p if p.is_dir() else p.parent)
+
+
+def load_model(name, task, device, n_gpu_layers, n_threads, n_ctx, engine=None, numa=False,
+               progress=gr.Progress()):
+    if not name:
+        return "Alege un model local.", *task_visibility(None)
+    unload_model()
+    path = MODELS_DIR / name
+    t0 = time.time()
+    try:
+        if name.endswith(".gguf") and engine != ENGINES[1] and device != "cpu":
+            url, mname, mm = start_llama_server(path, n_gpu_layers, n_ctx, n_threads, numa, progress)
+            props = llama_props()
+            ctx = (props.get("default_generation_settings") or {}).get("n_ctx") or props.get("n_ctx") or "?"
+            MODEL.update(kind="openai", obj={"url": url, "model": mname, "key": None}, name=short_name(name),
+                         task="text-generation", owned="llama.cpp", vision=bool(mm),
+                         device=f"llama.cpp pe placa video · context {ctx}"
+                                + (" · NUMA" if numa else "") + (" · 👁️ vision" if mm else ""))
+        elif name.endswith(".gguf"):
+            if not llama_cpp_available():
+                return "❌ llama-cpp-python nu e instalat (vezi README).", *task_visibility(None)
+            from llama_cpp import Llama
+            progress(0.3, desc="Încarc GGUF…")
+            ngl = int(n_gpu_layers) if (device != "cpu" and llama_gpu_offload()) else 0
+            ngl = 99 if ngl < 0 else ngl
+            llm = Llama(model_path=str(path), n_gpu_layers=ngl, n_threads=int(n_threads) or None,
+                        n_ctx=int(n_ctx) or 4096, verbose=False, numa=bool(numa))
+            MODEL.update(kind="gguf", obj=llm, name=short_name(name), task="text-generation",
+                         device=f"llama.cpp · {ngl} straturi pe GPU · {int(n_threads)} thread-uri")
+        else:
+            import transformers
+            torch = torch_mod()
+            dev = "cuda" if (device in ("auto", "cuda") and cuda_ok()) else "cpu"
+            dtype = pick_dtype(dev)
+            progress(0.2, desc=f"Încarc pe {dev} ({str(dtype).replace('torch.', '')})…")
+            torch.set_num_threads(int(n_threads))
+            if task in IMAGE_GEN_TASKS:
+                load_diffusers(path, dev, dtype)
+            elif task in CHAT_TASKS:
+                tok = transformers.AutoTokenizer.from_pretrained(path)
+                model = with_dtype(transformers.AutoModelForCausalLM.from_pretrained, path, dtype=dtype,
+                                   device_map="auto" if dev == "cuda" else "cpu")
+                model.eval()
+                MODEL.update(kind="hf-chat", obj=model, tok=tok)
+            else:
+                kw = {"device_map": "auto"} if dev == "cuda" else {"device": "cpu"}
+                pipe = with_dtype(transformers.pipeline, task, model=str(path), dtype=dtype, **kw)
+                MODEL.update(kind="hf-pipe", obj=pipe)
+            MODEL.update(name=short_name(name), task=task,
+                         device=f"{dev} · {str(dtype).replace('torch.', '')}{MODEL.pop('extra', '')}")
+        MODEL["path"] = str(path)
+        msg = f"✅ **{MODEL['name']}** încărcat în {time.time() - t0:.1f}s · {MODEL['device']}"
+        if cuda_ok() and MODEL["kind"] in ("hf-chat", "hf-pipe", "diffusers"):
+            msg += f" · VRAM folosit: {human(torch_mod().cuda.memory_allocated())}"
+        msg += f" · RAM proces: {human(psutil.Process().memory_info().rss)}"
+        return msg, *task_visibility(MODEL["task"])
+    except Exception as e:
+        unload_model()
+        hint = ""
+        if name.endswith(".gguf") and "Failed to load model" in str(e) and engine == ENGINES[1]:
+            hint = ("\n\nℹ️ Probabil arhitectura e prea nouă pentru motorul încorporat. "
+                    f"Alege motorul **{ENGINES[0]}** și încarcă din nou.")
+        return f"❌ {friendly_error(e)}{hint}", *task_visibility(None)
+
+
+def load_diffusers(path, dev, dtype):
+    if not (path / "model_index.json").exists():
+        raise RuntimeError("Modelul nu e în format diffusers (lipsește model_index.json). "
+                           "Caută variante cu tag-ul „diffusers” (ex. stabilityai/sd-turbo).")
+    import diffusers
+    torch = torch_mod()
+    variant = None
+    meta = path / META_FILE
+    if meta.exists():
+        variant = json.loads(meta.read_text()).get("variant")
+    cls = json.loads((path / "model_index.json").read_text()).get("_class_name", "")
+    try:
+        pipe = diffusers.AutoPipelineForText2Image.from_pretrained(path, torch_dtype=dtype, variant=variant)
+    except Exception:  # pipeline-uri pe care AutoPipeline nu le știe
+        pipe = diffusers.DiffusionPipeline.from_pretrained(path, torch_dtype=dtype, variant=variant)
+    extra = ""
+    if dev == "cuda":
+        total = torch.cuda.mem_get_info()[1]
+        weights = sum(p.stat().st_size for p in path.rglob("*.safetensors")) or 1
+        if weights * 1.3 > total:  # nu încape tot în VRAM → mută pe rând componentele pe GPU
+            pipe.enable_model_cpu_offload()
+            extra = " · offload CPU↔GPU"
+        else:
+            pipe.to("cuda")
+    pipe.set_progress_bar_config(disable=True)
+    name = path.name.lower()
+    fast = any(k in name for k in ("turbo", "lightning", "schnell", "lcm", "hyper"))
+    MODEL.update(kind="diffusers", obj=pipe, extra=f" · {cls}{extra}", fast=fast)
+
+
+def generate_image(prompt, negative, steps, guidance, width, height, seed, count, progress=gr.Progress()):
+    if MODEL["kind"] != "diffusers":
+        return None, "Încarcă întâi un model de generare imagini (task text-to-image)."
+    if not (prompt or "").strip():
+        return None, "Scrie un prompt."
+    torch = torch_mod()
+    pipe = MODEL["obj"]
+    seed = int(seed) if int(seed) >= 0 else int(time.time()) % 2**31
+    gen_dev = "cuda" if cuda_ok() and "cuda" in MODEL["device"] else "cpu"
+    generator = torch.Generator(gen_dev).manual_seed(seed)
+    steps = int(steps)
+    kw = dict(prompt=prompt, num_inference_steps=steps, guidance_scale=float(guidance),
+              width=int(width) // 8 * 8, height=int(height) // 8 * 8, num_images_per_prompt=int(count),
+              generator=generator)
+    if negative and negative.strip() and float(guidance) > 1:
+        kw["negative_prompt"] = negative
+
+    def cb(p, i, t, k):
+        progress((i + 1) / steps, desc=f"pas {i + 1}/{steps}")
+        return k
+    if cuda_ok():
+        torch.cuda.reset_peak_memory_stats()
+    t0 = time.time()
+    try:
+        try:
+            images = pipe(**kw, callback_on_step_end=cb).images
+        except TypeError:
+            images = pipe(**kw).images
+    except Exception as e:
+        return None, f"❌ {friendly_error(e)}"
+    el = time.time() - t0
+    stats = (f"**{len(images)} imagine(i)** {kw['width']}×{kw['height']} în {el:.1f}s · "
+             f"{el / len(images):.2f}s/imagine · {steps * len(images) / el:.2f} pași/s · seed {seed}")
+    if cuda_ok():
+        stats += f" · VRAM max: {human(torch.cuda.max_memory_allocated())}"
+    stats += f" · {MODEL['device']}"
+    out_dir = BASE / "outputs"
+    out_dir.mkdir(exist_ok=True)
+    for i, im in enumerate(images):
+        im.save(out_dir / f"{time.strftime('%Y%m%d-%H%M%S')}-{seed}-{i}.png")
+    return images, stats + " · salvate în `outputs/`"
+
+
+def image_defaults():
+    if MODEL.get("fast"):
+        return 1, 0.0, "Model rapid (turbo/lightning/schnell): 1–4 pași, guidance 0."
+    return 25, 7.0, "Model standard: 20–30 pași, guidance 5–8."
+
+
+def task_visibility(task):
+    is_chat = task in CHAT_TASKS
+    kind = GENERIC_TASKS.get(task)
+    return (gr.update(visible=is_chat), gr.update(visible=kind is not None),
+            gr.update(visible=kind == "text"), gr.update(visible=kind == "image"),
+            gr.update(visible=kind == "audio"), gr.update(visible=task in IMAGE_GEN_TASKS))
+
+
+# ----------------------------------------------------------------------------- generare (chat)
+def stream_generate(messages, max_new, temperature, top_p, info=None, model=None):
+    """Generator: (text_acumulat, nr_tokeni, timp_primul_token). Comun pentru chat și benchmark.
+    `info["reasoning"]` primește „gândirea” modelelor care raționează; `model` = alt MODEL (comparație)."""
+    M = model or MODEL
+    t0 = time.time()
+    ttft = None
+    info = info if info is not None else {}
+    info.setdefault("reasoning", "")
+    if M["kind"] == "openai":
+        text, n, usage_n = "", 0, None
+        srv = M["obj"]
+        for delta, usage, think in hf_apps.stream_chat(srv["url"], srv["model"], messages, max_new, temperature,
+                                                       top_p, srv.get("key")):
+            if usage:
+                usage_n = usage.get("completion_tokens")
+            if think:
+                if ttft is None:
+                    ttft = time.time() - t0
+                info["reasoning"] += think
+                n += 1
+                yield text, n, ttft
+            if delta:
+                if ttft is None:
+                    ttft = time.time() - t0
+                text += delta
+                n += 1
+                yield text, n, ttft
+        yield text, usage_n or n, ttft
+        return
+
+    if M["kind"] == "gguf":
+        text, n = "", 0
+        for chunk in M["obj"].create_chat_completion(messages=messages, max_tokens=int(max_new),
+                                                          temperature=float(temperature), top_p=float(top_p),
+                                                          stream=True):
+            delta = chunk["choices"][0]["delta"].get("content")
+            if delta:
+                if ttft is None:
+                    ttft = time.time() - t0
+                text += delta
+                n += 1
+                yield text, n, ttft
+        return
+
+    from transformers import TextIteratorStreamer
+    tok, model = M["tok"], M["obj"]
+    if getattr(tok, "chat_template", None):
+        inputs = tok.apply_chat_template(messages, add_generation_prompt=True, return_tensors="pt", return_dict=True)
+    else:  # model de bază fără chat template
+        prompt = "\n".join(m["content"] for m in messages) + "\n"
+        inputs = tok(prompt, return_tensors="pt")
+    inputs = {k: v.to(model.device) for k, v in inputs.items()}
+    in_len = inputs["input_ids"].shape[1]
+    streamer = TextIteratorStreamer(tok, skip_prompt=True, skip_special_tokens=True)
+    gen_kw = dict(**inputs, streamer=streamer, max_new_tokens=int(max_new),
+                  pad_token_id=tok.pad_token_id or tok.eos_token_id)
+    if temperature > 0:
+        gen_kw.update(do_sample=True, temperature=float(temperature), top_p=float(top_p))
+    else:
+        gen_kw.update(do_sample=False)
+    holder = {}
+
+    def run():
+        try:
+            holder["out"] = model.generate(**gen_kw)
+        except Exception as e:  # noqa
+            holder["err"] = e
+            streamer.end()
+
+    th = threading.Thread(target=run)
+    th.start()
+    text = ""
+    for piece in streamer:
+        if piece and ttft is None:
+            ttft = time.time() - t0
+        text += piece
+        yield text, None, ttft
+    th.join()
+    if "err" in holder:
+        raise holder["err"]
+    yield text, int(holder["out"].shape[1] - in_len), ttft
+
+
+def stats_line(n, ttft, elapsed):
+    if not n:
+        return f"{elapsed:.1f}s"
+    gen_time = max(elapsed - (ttft or 0), 1e-6)
+    return (f"**{n} tokeni** în {elapsed:.1f}s · primul token: {ttft or 0:.2f}s · "
+            f"viteză: **{n / gen_time:.1f} tok/s** · {MODEL['device']}")

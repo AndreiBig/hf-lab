@@ -1,0 +1,221 @@
+"""Teste rapide, fără internet și fără GPU: `.venv/bin/python -m pytest -q`"""
+import hashlib
+import json
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import app_manager  # noqa: E402
+import library  # noqa: E402
+from hflab import chat, downloads, engine, search, tools  # noqa: E402
+
+
+def gguf(path, size=1024):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"GGUF" + b"\0" * (size - 4))
+    return path
+
+
+@pytest.fixture
+def disk(tmp_path, monkeypatch):
+    """Un „HDD” fals: tmp_path tratat ca disc extern / bibliotecă."""
+    root = tmp_path / "HDD" / "modele"
+    gguf(root / "mici" / "Gemma" / "gemma-12b-it-Q8_0.gguf", 4096)
+    gguf(root / "mici" / "Gemma" / "mmproj-F16.gguf", 512)
+    gguf(root / "general" / "Big" / "big-Q4_K_M-00001-of-00002.gguf", 2048)
+    gguf(root / "general" / "Big" / "big-Q4_K_M-00002-of-00002.gguf", 2048)
+    tr = root / "general" / "TinyHF"
+    tr.mkdir(parents=True)
+    (tr / "config.json").write_text("{}")
+    (tr / "model.safetensors").write_bytes(b"x" * 100)
+    monkeypatch.setattr(library, "_allowed_roots", lambda: [(tmp_path / "HDD").resolve()])
+    monkeypatch.setattr(library, "CONFIG", tmp_path / "cfg.json")
+    return root
+
+
+# ----------------------------------------------------------------------------- library: scanare
+def test_scan_groups_shards_and_finds_mmproj(disk):
+    ms = {m["name"]: m for m in library.scan(disk)}
+    assert set(ms) == {"gemma-12b-it-Q8_0", "big-Q4_K_M", "TinyHF"}
+    assert ms["big-Q4_K_M"]["parts"] == 2 and ms["big-Q4_K_M"]["size"] == 4096
+    assert ms["gemma-12b-it-Q8_0"]["mmproj"].endswith("mmproj-F16.gguf")
+    assert ms["gemma-12b-it-Q8_0"]["quant"] == "Q8_0"
+    assert ms["gemma-12b-it-Q8_0"]["category"] == "mici"
+    assert ms["TinyHF"]["format"] == "Transformers"
+
+
+def test_libraries_persist(disk):
+    assert "Adăugat" in library.add_library(disk)
+    assert library.libraries() == [str(disk.resolve())]
+    assert "deja" in library.add_library(disk)
+    library.remove_library(disk)
+    assert library.libraries() == []
+
+
+# ----------------------------------------------------------------------------- library: ștergere sigură
+def test_delete_plan_whole_folder_when_alone(disk):
+    targets, size, what = library.delete_plan(disk / "mici" / "Gemma" / "gemma-12b-it-Q8_0.gguf")
+    assert targets == [(disk / "mici" / "Gemma").resolve()] and "folderul" in what
+
+
+def test_delete_plan_only_files_when_folder_shared(disk):
+    gguf(disk / "mici" / "Gemma" / "gemma-12b-it-Q4_K_M.gguf")
+    targets, _, _ = library.delete_plan(disk / "mici" / "Gemma" / "gemma-12b-it-Q8_0.gguf")
+    assert [t.name for t in targets] == ["gemma-12b-it-Q8_0.gguf"]
+
+
+def test_delete_plan_includes_all_shards(disk):
+    gguf(disk / "general" / "Big" / "other-Q8_0.gguf")
+    targets, _, _ = library.delete_plan(disk / "general" / "Big" / "big-Q4_K_M-00001-of-00002.gguf")
+    assert len(targets) == 2
+
+
+def test_delete_refuses_outside_and_roots(disk, tmp_path):
+    outside = gguf(tmp_path / "elsewhere" / "x.gguf")
+    with pytest.raises(ValueError):
+        library.delete_plan(outside)
+    with pytest.raises(ValueError):
+        library.delete_plan(tmp_path / "HDD")
+    library.add_library(disk)
+    with pytest.raises(ValueError):
+        library.delete_plan(disk)
+
+
+def test_delete_model_removes(disk):
+    p = disk / "mici" / "Gemma" / "gemma-12b-it-Q8_0.gguf"
+    library.delete_model(p)
+    assert not (disk / "mici" / "Gemma").exists()
+
+
+# ----------------------------------------------------------------------------- copie + integritate
+def test_copy_model_keeps_folder_and_mmproj(disk, tmp_path):
+    dest = tmp_path / "ssd"
+    dest.mkdir()
+    new = library.copy_model(disk / "mici" / "Gemma" / "gemma-12b-it-Q8_0.gguf", dest)
+    assert Path(new) == dest / "Gemma" / "gemma-12b-it-Q8_0.gguf"
+    assert (dest / "Gemma" / "mmproj-F16.gguf").exists()
+
+
+def test_verify_with_sha256sums(disk):
+    folder = disk / "mici" / "Gemma"
+    f = folder / "gemma-12b-it-Q8_0.gguf"
+    (folder / "SHA256SUMS.txt").write_text(f"{hashlib.sha256(f.read_bytes()).hexdigest()}  {f.name}\n")
+    ok, rows, src = library.verify_model(f)
+    assert ok and src == "SHA256SUMS.txt"
+    f.write_bytes(b"GGUF" + b"\1" * 100)  # stricat
+    ok, rows, _ = library.verify_model(f)
+    assert not ok and any("diferit" in r[2] for r in rows)
+
+
+def test_verify_detects_missing_shard(disk):
+    (disk / "general" / "Big" / "big-Q4_K_M-00002-of-00002.gguf").unlink()
+    ok, rows, _ = library.verify_model(disk / "general" / "Big" / "big-Q4_K_M-00001-of-00002.gguf")
+    assert not ok and any("lipsesc" in r[2] for r in rows)
+
+
+# ----------------------------------------------------------------------------- căutare / formate
+def info(files, library_name=None, pipeline="text-generation"):
+    return SimpleNamespace(id="org/m", library_name=library_name, pipeline_tag=pipeline,
+                           siblings=[SimpleNamespace(rfilename=n, size=s) for n, s in files.items()])
+
+
+def test_formats_for_custom_repo():
+    i = info({"a.strata": 2e10, "m-Q4.gguf": 1e10, "m-Q8_0.gguf": 2e10, "README.md": 10, "x.safetensors": 1.4e8})
+    assert set(search.library_label(i).split(" + ")) == {"strata", "gguf", "safetensors"}
+    assert "programul propriu" in search.format_note(i)
+    assert search.format_ok(search.file_formats(i), "runnable")
+    assert not search.format_ok(search.file_formats(i), "nocustom")
+
+
+def test_download_plan_prefers_q4_k_m_then_q4():
+    i = info({"m-Q8_0.gguf": 8e9, "m-Q4_K_M.gguf": 4e9, "m-Q2_K.gguf": 2e9})
+    assert search.download_plan(i)[0][0] == "m-Q4_K_M.gguf"
+    i = info({"m-Q8_0.gguf": 8e9, "m-PLE-Q4.gguf": 4e9})
+    assert search.download_plan(i)[0][0] == "m-PLE-Q4.gguf"
+
+
+def test_download_plan_takes_all_shards():
+    i = info({"m-Q4_K_M-00001-of-00002.gguf": 4e9, "m-Q4_K_M-00002-of-00002.gguf": 4e9, "m-Q8_0.gguf": 9e9})
+    files = search.download_plan(i)[0]
+    assert {"m-Q4_K_M-00001-of-00002.gguf", "m-Q4_K_M-00002-of-00002.gguf"} <= set(files)
+
+
+# ----------------------------------------------------------------------------- descărcări: coadă
+def test_download_queue(monkeypatch):
+    monkeypatch.setitem(downloads.DL, "status", "running")
+    monkeypatch.setitem(downloads.DL, "repo", "a/one")
+    monkeypatch.setitem(downloads.DL, "queue", [])
+    assert "coadă" in downloads.start_download("b/two", [])
+    assert "deja" in downloads.start_download("b/two", [])
+    assert len(downloads.DL["queue"]) == 1
+    downloads.clear_queue()
+    assert downloads.DL["queue"] == []
+
+
+# ----------------------------------------------------------------------------- motor / nume
+def test_short_name():
+    assert engine.short_name("Qwen__Qwen2.5-1.5B-Instruct-GGUF/qwen2.5-1.5b-instruct-q4_k_m.gguf") == \
+        "qwen2.5-1.5b-instruct-q4_k_m"
+    assert engine.short_name("/media/x/Big/big-Q4_K_M-00001-of-00002.gguf") == "big-Q4_K_M"
+    assert engine.short_name("_ssd_cache/G/gemma-Q8_0.gguf") == "⚡ gemma-Q8_0"
+    assert engine.short_name("stabilityai__sd-turbo") == "stabilityai/sd-turbo"
+
+
+def test_llamacpp_command_uses_options(monkeypatch, disk):
+    monkeypatch.setattr(app_manager, "_llamacpp_find", lambda: "/opt/llama/llama-server")
+    monkeypatch.setattr(app_manager, "_llamacpp_best_device", lambda exe, env: "Vulkan1")
+    monkeypatch.setattr(app_manager, "LLAMA_OPTS", {"ctx": 8192, "ngl": 20, "numa": True, "threads": 6,
+                                                    "port": 8080})
+    cmd, _ = app_manager._llamacpp_start(str(disk / "mici" / "Gemma" / "gemma-12b-it-Q8_0.gguf"))
+    s = " ".join(cmd)
+    for part in ("-c 8192", "-ngl 20", "-t 6", "--numa distribute", "--mmproj", "--device Vulkan1"):
+        assert part in s
+    monkeypatch.setattr(app_manager, "LLAMA_OPTS", {"ctx": 0, "ngl": -1, "numa": False, "threads": 0,
+                                                    "port": 8080})
+    s = " ".join(app_manager._llamacpp_start(str(disk / "general" / "Big" / "big-Q4_K_M-00001-of-00002.gguf"))[0])
+    assert "-ngl" not in s and " -c " not in s and "--mmproj" not in s  # automat (--fit)
+
+
+# ----------------------------------------------------------------------------- chat: istoric
+def test_chat_history_save_open_export(tmp_path, monkeypatch):
+    monkeypatch.setattr(chat, "CHATS_DIR", tmp_path)
+    hist = [{"role": "user", "content": "Salut, ce faci?"},
+            {"role": "assistant", "content": "gândesc", "metadata": {"title": "💭 Gândire"}},
+            {"role": "assistant", "content": "Bine!"}]
+    cid = chat.save_chat(None, hist, "sys")
+    assert (tmp_path / f"{cid}.json").exists() and "salut" in cid
+    assert chat.chat_list()[0][1] == cid
+    h, api, system, cid2, _ = chat.chat_open(cid)
+    assert system == "sys" and cid2 == cid
+    assert api == [{"role": "user", "content": "Salut, ce faci?"}, {"role": "assistant", "content": "Bine!"}]
+    f, _ = chat.chat_export(cid, hist, "sys")
+    md = Path(f["value"]).read_text()
+    assert "**Tu:** Salut" in md and "<details>" in md
+
+
+def test_image_data_uri(tmp_path):
+    from PIL import Image
+    p = tmp_path / "x.png"
+    Image.new("RGB", (3000, 1000), "red").save(p)
+    uri = chat.image_data_uri(p)
+    assert uri.startswith("data:image/jpeg;base64,")
+
+
+# ----------------------------------------------------------------------------- benchmark
+def test_bench_file_roundtrip(tmp_path, monkeypatch):
+    monkeypatch.setattr(tools, "BENCH_FILE", tmp_path / "b.jsonl")
+    row = dict(zip(tools.BENCH_HEADERS, ["2026-01-01", "m", "dev", "SSD", 1.0, 1, 10, 0.1, 42.0, "-", "1 GB"]))
+    (tmp_path / "b.jsonl").write_text(json.dumps(row) + "\n")
+    rows = tools.bench_load()
+    assert rows[0][1] == "m"
+    assert float(tools.bench_chart(rows)["viteza"][0]) == 42.0
+
+
+# ----------------------------------------------------------------------------- interfața
+def test_ui_builds():
+    from hflab.ui import build_ui
+    assert build_ui() is not None
