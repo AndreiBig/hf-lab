@@ -44,7 +44,7 @@ def _bar(frac):
 
 
 def _item(icon, text, title=""):
-    return f"<span class='sb-item' title='{html.escape(title, quote=True)}'>{icon} {text}</span>"
+    return f"<span class='sb-item' title='{html.escape(title, quote=True)}'>{text}</span>"
 
 
 def status_html():
@@ -63,9 +63,9 @@ def status_html():
     g = gpu_mem()
     if g:
         used, total = g
-        items.append(_item("🎮", f"{_bar(used / total)} {used / 2 ** 30:.1f}/{total / 2 ** 30:.0f} GB", "memorie placă video"))
+        items.append(_item("🎮", f"{_bar(used / total)} VRAM {used / 2 ** 30:.1f}/{total / 2 ** 30:.0f} GB", "memorie placă video"))
     vm = psutil.virtual_memory()
-    items.append(_item("🧠", f"{_bar(vm.percent / 100)} {(vm.total - vm.available) / 2 ** 30:.0f}/{vm.total / 2 ** 30:.0f} GB",
+    items.append(_item("🧠", f"{_bar(vm.percent / 100)} RAM {(vm.total - vm.available) / 2 ** 30:.0f}/{vm.total / 2 ** 30:.0f} GB",
                        "memorie RAM"))
     # Ollama ține modele pe placă
     om = ollama_loaded()

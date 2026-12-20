@@ -82,7 +82,7 @@ def draft_choices():
     out = [("fără (normal)", ""), ("automat: cel mai mic model din aceeași familie", "auto")]
     for label, v in _local.local_choices():
         if v.endswith(".gguf") and not library.SHARD.search(v):
-            out.append((f"{short_name(v)} · {human(model_size(MODELS_DIR / v))}", v))
+            out.append((f"{short_name(v).replace('⚡ ', 'SSD · ')} · {human(model_size(MODELS_DIR / v))}", v))
     return out
 
 
@@ -347,7 +347,7 @@ def image_defaults():
 
 
 def task_visibility(task):
-    is_chat = task in CHAT_TASKS
+    is_chat = task is None or task in CHAT_TASKS
     kind = GENERIC_TASKS.get(task)
     return (gr.update(visible=is_chat), gr.update(visible=kind is not None),
             gr.update(visible=kind == "text"), gr.update(visible=kind == "image"),
@@ -368,8 +368,9 @@ def stream_generate(messages, max_new, temperature, top_p, info=None, model=None
         srv = M["obj"]
         for delta, usage, think in hf_apps.stream_chat(srv["url"], srv["model"], messages, max_new, temperature,
                                                        top_p, srv.get("key")):
-            if usage:
-                usage_n = usage.get("completion_tokens")
+            if usage and usage.get("completion_tokens") is not None:
+                usage_n = usage["completion_tokens"]
+                info["completion_tokens"] = usage_n
             if think:
                 if ttft is None:
                     ttft = time.time() - t0

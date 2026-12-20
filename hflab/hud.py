@@ -1,0 +1,120 @@
+"""Telemetrie locală și prezentarea bibliotecii."""
+from pathlib import Path
+from html import escape
+import json
+import re
+import subprocess
+import psutil
+import gradio as gr
+import library
+from . import local, engine, chat
+from .core import MODELS_DIR, MODEL, human
+
+WEB = Path(__file__).with_name("web")
+CSS = "\n".join((WEB / f).read_text() for f in ("themes.css", "lab.css", "library.css", "catalog.css", "studio.css", "comparison.css"))
+JS = (WEB / "lab.js").read_text().replace("// ICONS", (WEB / "icons.js").read_text())
+JS = JS.replace("// COMPARISON", (WEB / "comparison.js").read_text())
+
+
+def telemetry():
+    gpu = vram = temp = watts = None
+    try:
+        row = subprocess.check_output([
+            "nvidia-smi", "--id=0", "--query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw",
+            "--format=csv,noheader,nounits"], text=True, timeout=2)
+        gpu, used, total, temp, watts = [
+            float(x) if re.fullmatch(r'\d+(?:\.\d+)?', x.strip()) else None for x in row.split(",")]
+        if total and used is not None:
+            vram = round(100 * used / total, 1)
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        pass
+    cpu = psutil.cpu_times()
+    data = dict(total=sum(cpu[:8]), idle=cpu.idle + getattr(cpu, "iowait", 0),
+                RAM=psutil.virtual_memory().percent, GPU=gpu, VRAM=vram, temp=temp, watts=watts,
+                model=engine.short_name(MODEL["name"]) if MODEL.get("kind") else None,
+                speed=chat.last_rate, busy=bool(chat.generating),
+                count=sum(local._first_shard_only(n) and not local.missing_weights(MODELS_DIR / n) for n in local.list_local_models()))
+    return f'<span id="sample">{escape(json.dumps(data))}</span>'
+
+
+def card_value(evt: gr.EventData):
+    if evt.model not in {v for _, v in local.local_choices()}:
+        raise gr.Error("Modelul nu mai este disponibil.")
+    return evt.model
+
+
+def glyph(name):
+    paths = {
+        "chat": "M3 4h18v13H10l-6 4z M7 9h10M7 13h6",
+        "code": "M7 6l-6 6 6 6m10-12 6 6-6 6M14 3l-4 18",
+        "image": "M12 1Q11 11 2 12q9 1 10 11 1-10 10-11Q13 11 12 1M19 2v5m-2.5-2.5h5",
+        "text": "M3 5h18M3 10h14M3 15h18M3 20h10",
+        "vision": "M1 12Q12-4 23 12 12 28 1 12M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0",
+        "bench": "M3 20h18M6 16v-5M12 16V4M18 16V8",
+        "compare": "M12 3v18M2 6h6v12H2zM16 6h6v12h-6z",
+        "search": "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6",
+        "play": "M6 3l14 9-14 9z",
+        "refresh": "M21 10a9 9 0 1 0-2 8M21 4v6h-6",
+    }
+    return f'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="{paths[name]}"/></svg>'
+
+
+def model_card(value):
+    path = MODELS_DIR / value
+    external = Path(value).is_absolute()
+    gguf = path.suffix.lower() == ".gguf"
+    missing = local.missing_weights(path) or not path.exists()
+    size = engine.model_size(path)
+    name = engine.short_name(value).replace("⚡ ", "").split("/")[-1]
+    quant = library.QUANT.search(name) if gguf else None
+    if quant:
+        name = name[:quant.start()].rstrip("-_. ")
+    title = re.sub(r"(?i)^qwen", "Qwen", name)
+    title = re.sub(r"(?i)^gemma", "Gemma", title)
+    title = re.sub(r"(?i)-instruct$", "", title).replace("-finetuned-sst-2-english", " · SST-2")
+    title = re.sub(r"(?<=\d)b\b", "B", title)
+    title = title.replace("-", " ").replace("sd turbo", "SD Turbo").replace("coder", "Coder")
+    task = "text-generation" if gguf else local.detect_task(path)
+    vision = bool(gguf and library.mmproj_for(str(path)))
+    kind = ("code" if "coder" in name.lower() else "vision" if vision else "image"
+            if task == "text-to-image" else "chat" if task == "text-generation" else "text")
+    category = dict(code="Cod", vision="Multimodal", image="Imagine", chat="Conversație", text="Text")[kind]
+    fmt = quant[0].upper() if quant else "GGUF" if gguf else "Diffusers" if kind == "image" else "Transformers"
+    state = "Incomplet" if missing else "Activ" if MODEL.get("path") == str(path) else "Instalat"
+    badge = local.fit_badge(size)
+    fit = {"🟢": "Încape pe GPU", "🟡": "GPU + RAM" if local.mem_totals()[0] else "RAM", "🔴": "Memorie insuficientă"}[badge[0]]
+    details = f'<span>{escape(fmt)}</span><span>{human(size)}</span>'
+    actions = f'<button data-op="runmodel">{glyph("play")} Testează</button>'
+    if task == "text-generation":
+        actions += f'<button data-op="measure" aria-label="Benchmark" title="Benchmark">{glyph("bench")}</button>'
+    if gguf:
+        actions += f'<button data-op="pairmodel" aria-label="Compară" title="Compară">{glyph("compare")}</button>'
+    if missing:
+        actions = '<button data-op="findmodel">Caută modelul</button>'
+    return f"""<article class="unit {kind}" data-model="{escape(str(value))}" data-size="{size}"
+        data-place="{'external' if external else 'local'}" data-name="{escape(title)}"
+        data-missing="{int(missing)}">
+        <div class="art"><div class="sigil">{glyph(kind)}</div><span>{category}</span>
+        <small>{'HDD' if external else 'LOCAL'}</small></div>
+        <div class="unitBody"><div class="availability"><i></i>{state}</div>
+        <div class="unitTitle" title="{escape(str(value))}">{escape(title)}</div>
+        <div class="specs">{details}</div>
+        <div class="memory"><span>{'Lipsesc fișiere' if missing else 'Memorie estimată'}</span>
+        <b>{'' if missing else human(size * 1.15)}</b></div>
+        <div class="fit">{'Verifică descărcarea' if missing else fit}</div>
+        <div class="commands">{actions}</div></div></article>"""
+
+
+def cards():
+    items = [model_card(v) for _, v in local.local_choices()]
+    return f"""<section class="vault">
+        <div class="vaultHead"><div><small>HF LAB &nbsp; / &nbsp; BIBLIOTECĂ</small>
+        <h1>Modele instalate</h1></div>
+        <label>{glyph("search")}<input type="search" placeholder="Caută în bibliotecă" aria-label="Caută în bibliotecă"></label>
+        <button data-op="rescan" title="Reîmprospătează" aria-label="Reîmprospătează">{glyph("refresh")}</button></div>
+        <div class="vaultBar"><button data-filter="all" aria-pressed="true">Toate</button>
+        <button data-filter="local">Locale</button><button data-filter="external">HDD extern</button>
+        <select aria-label="Sortare"><option value="default">Recomandate</option>
+        <option value="alpha">Nume A–Z</option><option value="size">Mărime ↓</option></select></div>
+        <div class="units">{''.join(items)}</div><div class="noResults" hidden>Nu există modele pentru această selecție.</div>
+        </section>"""

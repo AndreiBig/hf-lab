@@ -1,0 +1,43 @@
+<div class="portrait">
+  <svg viewBox="0 0 260 210" role="img" aria-label="Avatar holografic al asistentului AI">
+    <defs>
+      <linearGradient id="aiPlate" x1="0" x2="1" y1="0" y2=".6">
+        <stop stop-color="var(--a)" stop-opacity=".85"/><stop offset=".45" stop-color="var(--b)" stop-opacity=".4"/>
+        <stop offset="1" stop-color="var(--a)" stop-opacity=".12"/>
+      </linearGradient>
+      <linearGradient id="aiJaw" x1="0" x2=".8" y1="1" y2=".2">
+        <stop stop-color="var(--b)"/><stop offset="1" stop-color="var(--a)" stop-opacity=".14"/>
+      </linearGradient>
+      <pattern id="aiLines" width="3" height="4" patternUnits="userSpaceOnUse"><path d="M0 0h3" stroke="var(--a)" opacity=".26"/></pattern>
+      <g id="aiHalf" stroke-linejoin="round" stroke-width=".75" stroke="var(--a)">
+        <path d="M130 42L109 45 90 61 85 77 91 113 99 139 121 162 130 164" fill="var(--void)"/>
+        <path d="M130 42L109 45 90 61 99 73 123 82 130 69" fill="url(#aiPlate)"/>
+        <path d="M130 49L111 51 98 62 119 58 130 69" fill="var(--a)" fill-opacity=".08"/>
+        <path d="M90 61L84 77 90 102 97 91 99 73Z" fill="url(#aiJaw)"/>
+        <path d="M99 73L97 91 122 101 130 91 130 69 123 82Z" fill="url(#aiPlate)"/>
+        <path d="M97 91L90 102 102 118 119 109 122 101Z" fill="#020b1a"/>
+        <path d="M97 97L120 104 112 106 103 104Z" fill="var(--a)" class="optic"/>
+        <path d="M90 102L91 117 101 139 113 147 103 123 116 116 119 109 102 118Z" fill="url(#aiPlate)"/>
+        <path d="M119 109L130 91 130 124 123 120Z" fill="url(#aiJaw)"/>
+        <path d="M103 123L116 116 123 120 130 124 119 132 113 147Z" fill="var(--a)" fill-opacity=".13"/>
+        <path d="M113 147L119 132 130 129 130 150 122 156Z" fill="url(#aiJaw)"/>
+        <path d="M119 136L130 138M120 144L130 146M115 53L121 59M94 111L99 115" fill="none"/>
+        <path d="M83 88L78 94 82 113 88 117Z" fill="var(--b)"/>
+        <path d="M91 80L77 66H53L40 53H21M87 119L68 138H32L20 150M114 158L108 182 74 197" fill="none" opacity=".56"/>
+        <circle cx="21" cy="53" r="2" fill="var(--a)"/><circle cx="20" cy="150" r="2" fill="var(--a)"/>
+      </g>
+    </defs>
+    <g fill="none" stroke="var(--a)">
+      <circle cx="130" cy="104" r="93" opacity=".42" stroke-dasharray="1 4" stroke-width="4"/>
+      <circle class="orbitA" cx="130" cy="104" r="86" stroke-width="2" stroke-dasharray="82 14 2 7 11 64"/>
+      <circle class="orbitB" cx="130" cy="104" r="78" stroke="var(--b)" stroke-width="5" stroke-dasharray="38 44 2 14"/>
+      <circle cx="130" cy="104" r="70" stroke-width=".6" opacity=".45"/>
+    </g>
+    <g class="facet"><use href="#aiHalf"/><use href="#aiHalf" transform="translate(260 0) scale(-1 1)"/>
+      <path d="M130 42L109 45 90 61 85 77 91 113 99 139 121 162 130 164 139 162 161 139 169 113 175 77 170 61 151 45Z" fill="url(#aiLines)"/>
+      <path d="M130 65l4 7-4 9-4-9Z" fill="var(--a)"/>
+    </g>
+  </svg>
+  <div class="aiSignal" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <span id="studioPhase" role="status">În așteptare</span>
+</div>

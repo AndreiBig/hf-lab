@@ -74,7 +74,7 @@ def is_diffusers_t2i(m):
 def quant_tag(filepath):
     """'qwen2.5-0.5b-instruct-q4_k_m.gguf' → 'Q4_K_M'."""
     if filepath:
-        m = re.search(r"(?i)(?:^|[-_.])((?:UD-)?I?Q\d[A-Z0-9_]*|BF16|F16|F32|MXFP4)(?=[-_.]|\.gguf$)", filepath)
+        m = re.search(r"(?i)(?:^|[-_.])((?:UD-)?I?Q\d[A-Z0-9_]*|BF16|F16|F32|MXFP4)(?=[-_.]|\.gguf$)", filepath.rsplit("/", 1)[-1])
         if m:
             return m.group(1).upper()
     return DEFAULT_QUANT

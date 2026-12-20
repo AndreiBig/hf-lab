@@ -1,0 +1,79 @@
+#studioHead{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:6px 0}
+#studioHead small{color:var(--a);font:600 10px var(--mono);letter-spacing:2px}
+#studioHead h1{font:650 clamp(25px,3vw,34px)/1.2 system-ui;letter-spacing:-1px;margin:6px 0 0;color:#f2f8ff}
+#studioModel{font:12px var(--mono);color:#bfcede;padding:9px 14px;border:1px solid var(--line);border-radius:24px;overflow-wrap:anywhere;max-width:100%;background:var(--glass)}
+#studioModel:before{content:"";display:inline-block;width:7px;height:7px;margin:0 10px 1px 0;border-radius:50%;background:#73879c}
+#studioModel[data-active=true]:before{background:#45f5b0;box-shadow:0 0 10px #45f5b0}
+#studio{--edge:#95caff24;--base:color-mix(in srgb,var(--void) 92%,#4579a8);gap:18px;align-items:flex-start}
+#studio .form{border:0!important;background:transparent!important;box-shadow:none!important;gap:10px}
+#studio .block{border-radius:12px;box-shadow:none;min-width:0}
+#studio .block:focus-within{border-color:var(--line)}
+#modelRail,#studioDesk{padding:16px;border:1px solid var(--edge);background:linear-gradient(145deg,#ffffff06,transparent 58%),var(--base);box-shadow:0 14px 40px #0003;border-radius:19px;gap:10px;min-width:0}
+#studioDesk{padding:18px}
+#studio button.secondary,#studio button.primary{font:550 13px system-ui;border-radius:10px;min-height:38px;border:1px solid var(--edge);background:var(--glass);color:#d5e6f4}
+#studio button.primary{background:linear-gradient(112deg,var(--a),color-mix(in srgb,var(--b),white 33%));color:#020c18;font-weight:700;min-height:44px}
+#studio button.secondary:hover{color:var(--a);background:var(--line)}
+#modelRail .row{gap:7px}
+#studio #avatarPanel{background:transparent!important;border:none!important;padding:0!important;overflow:hidden}
+.portrait{display:flex;flex-direction:column;align-items:center;position:relative;isolation:isolate;border-radius:14px;border:1px solid var(--line);padding:4px 0 16px;overflow:hidden;background:radial-gradient(ellipse at 50% 40%,color-mix(in srgb,var(--b) 30%,transparent),transparent 65%),var(--void)}
+.portrait:before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(var(--a) .7px,transparent 1px) 0 0/10px 10px;opacity:.13}
+.portrait svg{display:block;width:min(100%,276px);max-height:210px}
+.portrait .orbitA,.portrait .orbitB{transform-origin:130px 104px;animation:spin 30s linear infinite}
+.portrait .orbitB{animation:spin 17s linear infinite reverse}
+.portrait .facet{animation:levitate 5s ease-in-out infinite}
+.portrait .optic{filter:drop-shadow(0 0 4px var(--a))}
+@keyframes levitate{50%{transform:translateY(-4px)}}
+.aiSignal{display:flex;align-items:center;height:20px;gap:4px;margin:0 0 7px}
+.aiSignal i{width:3px;height:5px;border-radius:2px;background:var(--a);box-shadow:0 0 6px var(--a)}
+.aiSignal i:nth-child(even){height:11px;animation-delay:-.4s!important}
+.aiSignal i:nth-child(3n){height:8px;animation-delay:-.2s!important}
+.aiSignal i:nth-child(4){height:17px}
+#studioPhase{color:var(--a);font:600 11px var(--mono);letter-spacing:1.6px;text-transform:uppercase}
+#studio[data-stream=true] .aiSignal i{animation:speak .62s ease-in-out infinite alternate}
+#studio[data-stream=true] .orbitA{stroke-width:4;filter:drop-shadow(0 0 5px var(--a))}
+@keyframes speak{0%{transform:scaleY(.35)}100%{transform:scaleY(1.7)}}
+#studio #studioLoadInfo,#studio #replyStats{background:transparent;border:none;padding:0;overflow-wrap:anywhere}
+#studioLoadInfo p,#replyStats p{font-size:12px;color:#afc5da}
+#conversation,#imageStudio,#mediaStudio{gap:12px}
+#chatTools,#chatActions{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.modeHead{font:630 18px system-ui;color:#e6f4ff;display:flex;align-items:center;gap:10px;letter-spacing:-.3px}
+.modeHead svg{width:21px;height:21px;stroke:var(--a);fill:none;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}
+#studio #dialog{border:1px solid var(--edge);border-radius:15px;background:radial-gradient(ellipse at 50% 0%,color-mix(in srgb,var(--b) 10%,transparent),transparent 72%),var(--void);--background-fill-primary:transparent;--background-fill-secondary:transparent}
+#dialog .studioWelcome{padding:12px;text-align:center;max-width:390px}
+#dialog .studioWelcome:before{content:"";display:block;width:40px;height:40px;margin:0 auto 28px;border:1px solid var(--a);box-shadow:inset 0 0 15px var(--line),0 0 24px var(--line);transform:rotate(45deg);border-radius:10px;background:radial-gradient(circle,var(--a) 10%,transparent 14% 34%,var(--line) 36% 40%,transparent 43%)}
+#dialog .studioWelcome strong{font:620 23px system-ui;letter-spacing:-.7px;color:#eaf6ff}
+#dialog .studioWelcome p{font:14px/1.6 system-ui;color:#a6bad1;margin-top:8px}
+#dialog .message{border:1px solid var(--edge);border-radius:4px 16px 16px;background:var(--base);line-height:1.6}
+#dialog .message.user,#dialog .user .message{background:color-mix(in srgb,var(--b) 16%,var(--void));border-color:var(--line);border-radius:16px 4px 16px 16px}
+#dialog pre{border:1px solid var(--line);background:#040916;border-radius:10px;overflow:auto}
+#studio #composer{border:1px solid var(--line);border-radius:15px;box-shadow:inset 0 0 22px #0002;background:var(--void);padding:6px}
+#studio #composer:focus-within{border-color:var(--a);box-shadow:0 0 18px var(--line)}
+#composer textarea{background:transparent!important;border:none!important;font:15px/1.5 system-ui;color:#eef8ff}
+#studio #composer button{color:var(--a)}
+#studio #composer button[aria-label=Submit]{background:var(--a);color:var(--void)}
+#studio #chatActions{min-height:36px}
+#studio #chatActions button,#studio #chatTools button{background:transparent;color:var(--a);border:1px solid var(--line);min-height:33px;padding:6px 11px}
+#imageStudio,#mediaStudio{min-width:0}
+#imageStudio .row,#mediaStudio .row{gap:10px}
+#studio #studioLoadInfo,#studio #replyStats{border-width:0!important;padding:0 4px!important}
+#studio #studioLoadInfo:not(:has(p)),#studio #replyStats:not(:has(p)){min-height:0}
+#studio #studioLoadInfo p,#studio #replyStats p{font-size:12px;line-height:1.55}
+#studio #composer{border-width:1px!important;border-radius:14px!important}
+#studio #composer textarea{font-size:15px!important}
+#studio #chatTools button{min-width:152px!important;white-space:nowrap}
+#studio #dialog .message>.message{background:transparent!important;border:none!important;padding:5px 8px}
+#studio #dialog .bot.message{border-left:2px solid var(--a);background:linear-gradient(110deg,var(--line),transparent 90%),var(--base);padding:8px 10px}
+#studio #dialog .bot.message:before{content:"HF  /  AI";display:block;width:max-content;color:var(--a);font:600 10px var(--mono);letter-spacing:1px;margin:3px 8px 0}
+#studio #dialog .user.message{padding:7px 10px}
+#studio #dialog .message p{font-size:15px;line-height:1.65}
+#studio #dialog .message pre{max-width:100%;overflow-x:auto}
+#studio #dialog{border-width:1px!important}
+#studio #modelRail .block:not(.gr-accordion){border-width:0!important}
+#studio #imageStudio .block,#studio #mediaStudio .block{border-width:1px!important;border-color:var(--edge)}
+#studio #imageStudio .modeHead,#studio #mediaStudio .modeHead{padding:6px}
+#studio #studioPick input{font-size:13px}
+#studio #studioPick{border-radius:11px!important}
+#studio .modeHead{white-space:nowrap}
+#studio #chatTools .block{padding:0!important;border:none!important;background:transparent!important}
+
+#studio #chatActions button{min-width:192px!important;white-space:nowrap}

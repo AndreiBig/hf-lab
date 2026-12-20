@@ -55,6 +55,13 @@ def detect_task(path: Path):
     return "feature-extraction"
 
 
+def missing_weights(path):
+    return (path.is_dir() and (path / "config.json").exists()
+            and not any((path / pattern).exists() for pattern in ("model.safetensors", "pytorch_model.bin"))
+            and not any(path.glob("*.safetensors")) and not any(path.glob("*.bin"))
+            and not any(path.glob("*.gguf")) and not (path / "model_index.json").exists())
+
+
 def list_local_models():
     out = []
     for d in sorted(MODELS_DIR.iterdir()):
@@ -128,7 +135,8 @@ def local_choices():
                 for m in library.library_models()]
     except Exception:
         pass
-    return out
+    return [(re.sub("[🟢🟡🔴] ", "", label.replace("💽 ", "HDD · ").replace("⚡ ", "SSD · ")), value)
+            for label, value in out]
 
 
 def local_table():

@@ -101,14 +101,14 @@ def dest_choices():
             return human(shutil.disk_usage(p).free) + " liber"
         except OSError:
             return "?"
-    out = [(f"📁 models/ pe acest calculator · {free(MODELS_DIR)}", "")]
+    out = [(f"models/ pe acest calculator · {free(MODELS_DIR)}", "")]
     for lib in library.libraries():
         if not Path(lib).is_dir():
             continue
         f = free(lib)
-        out.append((f"💽 {lib} · {f}", lib))
+        out.append((f"HDD · {lib} · {f}", lib))
         for sub in library.subfolders(lib):
-            out.append((f"💽 {lib}/{sub} · {f}", str(Path(lib) / sub)))
+            out.append((f"HDD · {lib}/{sub} · {f}", str(Path(lib) / sub)))
     return out
 
 

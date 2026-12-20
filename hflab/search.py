@@ -36,7 +36,7 @@ def on_category(cat):
 
 FORMAT_FILTERS = [("Orice format", ""), ("GGUF (llama.cpp, Ollama, LM Studio)", "gguf"),
                   ("safetensors (Transformers)", "safetensors"), ("MLX (doar Mac)", "mlx"), ("ONNX", "onnx"),
-                  ("✅ doar ce poate rula HF Lab", "runnable"), ("🚫 ascunde formatele proprii (.strata etc.)", "nocustom")]
+                  ("Doar ce poate rula HF Lab", "runnable"), ("Ascunde formatele proprii (.strata etc.)", "nocustom")]
 RUN_FORMATS = {"gguf", "safetensors", "pytorch"}
 
 
@@ -73,7 +73,7 @@ def search_models(query, task, fmt, limit, app="", cat=None, diffusers_only=Fals
         post = fmt in ("runnable", "nocustom")
         if not bounds and not post:
             rows = [r for r, _, _ in enrich_rows(list(api().list_models(**kwargs)))]
-            return rows, f"{len(rows)} rezultate. Click pe un rând ca să vezi fișierele."
+            return rows, f"{len(rows)} rezultate. Pentru alte variante, deschide Detalii."
         bounds = bounds or (0, float("inf"))
         # cu filtru de mărime: verificăm candidații pe loturi până strângem destule rezultate
         from itertools import islice
@@ -90,7 +90,7 @@ def search_models(query, task, fmt, limit, app="", cat=None, diffusers_only=Fals
                      if b is not None and bounds[0] <= b <= bounds[1] and format_ok(f, fmt)]
         rows = rows[:target]
         return rows, (f"{len(rows)} rezultate cu filtrele alese (din {scanned} modele verificate). "
-                      "Click pe un rând ca să vezi fișierele.")
+                      "Pentru alte variante, deschide Detalii.")
     except Exception as e:
         return [], f"❌ {friendly_error(e)}"
 
@@ -174,7 +174,7 @@ def repo_details(repo_id):
         if len(files) > 40:
             lines.append(f"| … încă {len(files) - 40} fișiere | |")
         choice_labels = [f for f in ggufs]
-        default = [g for g in ggufs if "q4_k_m" in g.lower()][:1]
+        default = default_gguf({name: size for name, size in files})
         INFO_CACHE[repo_id] = info
         return "\n".join(lines), gr.update(choices=choice_labels, value=default), hf_apps.apps_markdown(info, default[0] if default else None)
     except Exception as e:
@@ -213,6 +213,19 @@ SKIP_DIRS = ("onnx/", "openvino/", "coreml/", "original/", "flax/", "tf/")
 SKIP_EXT = (".gguf", ".onnx", ".onnx_data", ".msgpack", ".h5", ".ot", ".tflite")
 
 
+def default_gguf(sizes):
+    """Nu confunda proiectorul vizual sau modelul auxiliar cu ponderile principale."""
+    options = [name for name in sizes if name.endswith(".gguf") and "mmproj" not in name.lower()
+               and not re.search(r"(?i)(?:^|[/_.-])(?:mtp|dflash|draft)(?:[/_.-]|$)", name)]
+    if not options:
+        return []
+    ordered = sorted(options, key=lambda g: (sizes[g], g))
+    preferred = next((g for g in options if "q4_k_m" in g.lower()), None)
+    if not preferred:
+        preferred = next((g for g in ordered if "q4" in g.lower()), ordered[len(ordered) // 2])
+    return [preferred]
+
+
 def download_plan(info, gguf_files=None):
     """Ce fișiere se descarcă efectiv. Returnează (fișiere, variant, notă)."""
     sizes = {s.rfilename: (s.size or 0) for s in (info.siblings or [])}
@@ -222,15 +235,19 @@ def download_plan(info, gguf_files=None):
         return files, variant, "diffusers" + (" fp16" if variant else "")
     ggufs = [n for n in names if n.endswith(".gguf") and "mmproj" not in n.lower()]
     if ggufs:
-        picks = list(gguf_files or [])
+        picks = list(gguf_files or default_gguf(sizes))
         if not picks:
-            pick = next((g for g in ggufs if "q4_k_m" in g.lower()), None) or \
-                next((g for g in sorted(ggufs, key=lambda g: sizes[g]) if re.search(r"q4", g, re.I)), None)
-            picks = [pick or sorted(ggufs, key=lambda g: sizes[g])[len(ggufs) // 2]]
+            raise ValueError("Repo fără model GGUF principal. Alege manual fișierele din Detalii.")
         files = []
-        for pick in picks:  # include toate părțile unui GGUF împărțit (…-00001-of-00003.gguf)
-            files += ([g for g in ggufs if g.split("-0000")[0] == pick.split("-0000")[0]]
-                      if "-0000" in pick else [pick])
+        for pick in picks:
+            if pick not in names or not pick.endswith(".gguf"):
+                raise ValueError("Selecția nu aparține modelului curent. Redeschide Detalii.")
+            shard = library.SHARD.search(pick)
+            if shard:
+                files.extend(g for g in ggufs if library.SHARD.search(g)
+                             and library.SHARD.sub("", g) == library.SHARD.sub("", pick))
+            else:
+                files.append(pick)
         small = [n for n in names if not n.endswith(SKIP_EXT) and sizes[n] < 5 * 1024 ** 2 and "/" not in n]
         return sorted(set(files)) + small, None, "GGUF " + ", ".join(hf_apps.quant_tag(p) for p in picks)
     files = [n for n in names if not n.startswith(SKIP_DIRS) and not n.endswith(SKIP_EXT)]
@@ -317,8 +334,8 @@ def size_filter_choices():
     ch = [("Orice mărime", "")]
     if cuda_ok():
         vram = torch_mod().cuda.get_device_properties(0).total_memory
-        ch.append((f"🎮 Încape în placa video ({vram / GB:.0f} GB)", "vram"))
-    ch.append((f"🧠 Încape în RAM ({psutil.virtual_memory().total / GB:.0f} GB)", "ram"))
+        ch.append((f"Încape în placa video ({vram / GB:.0f} GB)", "vram"))
+    ch.append((f"Încape în RAM ({psutil.virtual_memory().total / GB:.0f} GB)", "ram"))
     ch += [("< 1 GB", "0-1"), ("1–4 GB", "1-4"), ("4–8 GB", "4-8"), ("8–16 GB", "8-16"),
            ("16–32 GB", "16-32"), ("32–64 GB", "32-64"), ("> 64 GB", "64-")]
     return ch

@@ -311,3 +311,130 @@ def test_status_bar_renders(monkeypatch):
     monkeypatch.setattr(status, "ollama_loaded", lambda: [("qwen2.5-coder:7b", 4 * 2 ** 30)])
     h = status.status_html()
     assert "4.0/8 GB" in h and "qwen2.5-coder:7b" in h and "hf-status" in h
+
+
+def test_gradio_history_round_trip_and_unique_branches(tmp_path, monkeypatch):
+    from hflab import chat
+    from PIL import Image
+    import gradio as gr
+
+    monkeypatch.setattr(chat, "CHATS_DIR", tmp_path)
+    image = tmp_path / "figure.png"
+    Image.new("RGB", (20, 20), "blue").save(image)
+    box = gr.Chatbot()
+    messages = [{"role": "user", "content": {"path": str(image)}},
+                {"role": "user", "content": "Descrie forma."},
+                {"role": "assistant", "content": "Pătrat albastru."}]
+    returned = box.preprocess(box.postprocess(messages))
+    first = chat.save_chat(None, returned, "")
+    second = chat.save_chat(None, returned, "")
+    assert first != second
+    history, api, *_ = chat.chat_open(first)
+    assert history[0]["content"]["path"] == str(image)
+    assert api == messages[1:]
+    export, _ = chat.chat_export(first, returned, "")
+    assert "figure.png" in Path(export["value"]).read_text()
+
+
+def test_catalog_default_skips_draft_and_counts_main_shards():
+    source = info({"MTP/dflash-Q4_K_M.gguf": 100, "main-Q4_K_M-00001-of-00002.gguf": 2000,
+                   "main-Q4_K_M-00002-of-00002.gguf": 1000, "mmproj-F16.gguf": 200})
+    assert search.estimate_download(source)[0] == 3000
+    assert search.estimate_download(source, "MTP/dflash-Q4_K_M.gguf")[0] == 100
+
+
+def test_catalog_direct_download_uses_clicked_repo_and_destination(monkeypatch):
+    from hflab import catalog
+    monkeypatch.setattr(catalog.downloads, "start_download", lambda *args: args)
+    assert catalog.download(["org/a", "org/b"], "/tmp", SimpleNamespace(repo="org/b")) == ("org/b", [], "/tmp")
+    html = catalog.card(["org/<test>", "text-generation", "GGUF", "", "2 GB", 2, 1])
+    assert "<test>" not in html and 'data-op="fetchmodel"' in html
+
+
+def test_catalog_quantization_uses_filename():
+    import hf_apps
+    assert hf_apps.quant_tag("UD-Q4_K_M/Qwen4-35B-UD-Q4_K_M-00001-of-00002.gguf") == "UD-Q4_K_M"
+
+
+def test_studio_switches_multimedia_panels():
+    from hflab import engine
+    for task, expected in [(None, [0]), ("image-text-to-text", [0]), ("text-to-image", [5]),
+                           ("image-classification", [1, 3]), ("automatic-speech-recognition", [1, 4]),
+                           ("text-classification", [1, 2])]:
+        visible = engine.task_visibility(task)
+        assert [i for i, update in enumerate(visible) if update["visible"]] == expected
+
+
+def test_studio_image_stream(monkeypatch, tmp_path):
+    from PIL import Image
+    from hflab import chat, engine
+    monkeypatch.setattr(chat, "CHATS_DIR", tmp_path)
+    monkeypatch.setattr(chat, "last_rate", None)
+    for key, value in dict(task="text-generation", kind="openai", vision=True).items():
+        monkeypatch.setitem(chat.MODEL, key, value)
+
+    def fake_stream(messages, *args):
+        parts = messages[-1]["content"]
+        assert parts[0]["text"] == "Descrie"
+        assert parts[1]["image_url"]["url"].startswith("data:image/jpeg;base64,")
+        yield "Imagine", 2, 0.1
+
+    monkeypatch.setattr(engine, "stream_generate", fake_stream)
+    p = tmp_path / "input.png"
+    Image.new("RGB", (20, 20), "blue").save(p)
+    replies = chat.chat_fn({"text": "Descrie", "files": [str(p)]}, [], [], None, "", 64, .3, .9)
+    assert next(replies)[2].startswith("Pregătesc")
+    assert chat.generating == 1
+    final = list(replies)[-1]
+    assert chat.generating == 0 and final[4]
+    assert final[0][-1]["content"] == "Imagine"
+
+
+def test_comparison_streams_independent_gradio_histories(monkeypatch):
+    from hflab import compare, engine
+    seen = []
+    for side in "AB":
+        monkeypatch.setitem(compare.CMP, side, {"name": side, "kind": "openai"})
+
+    def stream(messages, limit, temp, top_p, info, model):
+        seen.append((model["name"], messages))
+        yield "Salut", 1, .01
+        if model["name"] == "A":
+            info["completion_tokens"] = 3
+        yield "Salut!", 2, .01
+
+    monkeypatch.setattr(engine, "stream_generate", stream)
+    def prior(side):
+        return [{"role": "assistant", "content": [{"type": "text", "text": side}]}]
+    frames = list(compare.cmp_run("Întrebare", prior("A"), prior("B"), "Comun", 32, .5))
+    assert "Procesează" in frames[0][2] and "În așteptare" in frames[0][3]
+    assert [s for s, _ in seen] == ["A", "B"]
+    for s, messages in seen:
+        assert [m["content"] for m in messages] == ["Comun", s, "Întrebare"]
+    a, b, sa, sb, _ = frames[-1]
+    assert a[-1]["content"] == b[-1]["content"] == "Salut!"
+    assert "Tokeni</span><b>3" in sa and "Tokeni</span><b>N/A" in sb
+    assert 'data-length="6"' in sa and "Finalizat" in sb
+
+
+def test_comparison_failure_does_not_block_second_model(monkeypatch):
+    from hflab import compare, engine
+    for side in "AB":
+        monkeypatch.setitem(compare.CMP, side, {"name": side})
+
+    def stream(*args, model):
+        if model["name"] == "A":
+            raise ValueError("<server indisponibil>")
+        yield "OK", 1, .1
+
+    monkeypatch.setattr(engine, "stream_generate", stream)
+    a, b, sa, sb, _ = list(compare.cmp_run("Test", [], [], "", 16, .2))[-1]
+    assert "Eroare" in sa and "<server indisponibil>" not in sa
+    assert b[-1]["content"] == "OK" and "Finalizat" in sb
+    assert a[-1]["role"] == "user"
+
+
+def test_comparison_measurements():
+    from hflab.compare import metrics
+    assert 'data-rate="10.0"' in metrics("A", "Finalizat", 3, 1, 21, 100)
+    assert 'data-rate=""' in metrics("B", "Finalizat", 3, 1, None, 100)

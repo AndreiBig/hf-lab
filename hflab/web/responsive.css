@@ -1,0 +1,92 @@
+@media(max-width:1050px){.console{grid-template-columns:1fr}.orb{width:210px}.strip{grid-template-columns:1fr 1fr}}
+@media(max-width:760px){:root,html.compact{--rail:0px}html:not(.compact) #sections .tab-wrapper{visibility:hidden}.compact #sections [role=tablist]{width:224px!important;max-width:224px}.compact #sections [role=tab]{font-size:14px}#mast time{font-size:11px}#mast{font-size:16px;gap:8px}.metrics article{padding:10px}.hf-status{font-size:12px}.sb-item{white-space:normal;overflow-wrap:anywhere}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+@container(max-width:620px){
+ .vaultHead>div{width:100%;margin-bottom:10px}
+ #library .vaultHead label{flex:1}
+ #library .vaultBar button{padding:0 6px;gap:5px}
+ .vaultBar select{width:100%;margin-top:5px}
+ .unitTitle{min-height:0}
+}
+@media(max-width:760px){
+html body .gradio-container{padding:10px 0 36px!important;--rail:0px}
+html body .gradio-container .main{padding:0!important}
+html body .gradio-container .contain{padding:0 12px!important}
+#mast time{letter-spacing:0}
+#mast b{white-space:nowrap}
+.hf-status{padding:10px;gap:5px 12px}
+.sb-item{min-width:0;max-width:100%}
+}
+.vault .sigil,.vault .sigil svg,.vault .art>span{color:var(--tone)}
+#library .vaultBar select{appearance:auto}
+#library .unitTitle{min-height:0}
+#library .unitBody .specs{margin-bottom:16px}
+#library .fit{display:flex;align-items:center;gap:6px}
+#library .fit:before{content:"";width:12px;height:7px;border-radius:2px;border:1px solid currentColor;box-shadow:inset 0 0 4px currentColor}
+
+@media(max-width:760px){
+html:not(.compact) #sections [role=tablist]{visibility:hidden!important}
+html.compact #sections [role=tablist]{width:224px!important;max-width:224px!important}
+html.compact #sections [role=tab]{font-size:14px!important}
+html.compact #mast button{position:fixed;left:230px;top:15px;z-index:51;background:var(--void);padding:10px}
+#library .vaultHead label{width:auto;flex:1}
+#library .vaultBar select{width:100%}
+}
+@media(max-width:760px){
+#categories label{padding:6px 9px!important}
+#categories label span{font-size:12px}
+#transferBar{padding:8px}
+#queryBar textarea{font-size:14px;padding:12px!important}
+#catalog .commands button{padding:0 8px;gap:5px}
+}
+@media(max-width:1100px){
+ #studio{flex-direction:column}
+ #studio #modelRail,#studio #studioDesk{width:100%;min-width:0!important;flex:auto!important}
+ #studio #avatarPanel .portrait{flex-direction:row;padding:0 14px;gap:14px}
+ #studio #avatarPanel .portrait svg{width:124px}
+ #studio #avatarPanel .aiSignal{margin:0}
+}
+@media(max-width:760px){
+ #studio #studioDesk,#studio #modelRail{padding:10px}
+ #studio #avatarPanel .portrait{gap:10px;padding:0 7px}
+ #studio #avatarPanel .portrait svg{width:96px}
+ #studio #avatarPanel #studioPhase{font-size:10px;letter-spacing:1px}
+ #studio .modeHead{font-size:15px}
+ #studio #chatTools button{min-width:100px!important;font-size:12px}
+ #studio #chatTools .block{min-width:108px!important;padding:0}
+ #studio #chatActions{flex-wrap:wrap}
+ #studioHead h1{font-size:25px}
+ #studio #dialog .studioWelcome strong{font-size:19px}
+ #studio #dialog .studioWelcome p{font-size:13px}
+}
+@media(max-width:480px){
+ #studio #chatTools button{min-width:116px!important;padding:5px!important;font-size:12px}
+ #studio #chatTools .modeHead{gap:5px;font-size:14px}
+ #studio #chatActions button{width:100%;flex:1!important}
+ #studio #dialog .message p{font-size:14px}
+}
+@container(max-width:365px){
+ #pairLab .pairNumbers{grid-template-columns:1fr 1fr;row-gap:12px}
+ #pairLab .pairIdentity{grid-template-columns:82px minmax(0,1fr);gap:8px}
+ #pairLab .pairNumbers div:nth-child(even){border:0}
+}
+@media(min-width:761px){
+ #pairLab #pairGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:1100px){
+ #pairLab #pairHeading .block{flex-basis:100%!important}
+ #pairLab #pairHeading button{flex:1!important;min-width:90px!important}
+}
+@media(max-width:760px){
+ #pairLab #pairGrid{display:grid;grid-template-columns:minmax(0,1fr)}
+ #pairLab #pairCompose{grid-template-columns:1fr}
+ #pairLab #pairHeading button{font-size:12px;padding:5px;min-width:76px!important}
+ #pairLab .pairSide{padding:10px}
+ #pairLab .pairAxis{font-size:11px}
+ #pairLab .pairAxis strong{font-size:11px}
+ #pairLab #pairVote{gap:6px}
+}
+@media(max-width:600px){
+ #pairLab .pairAxis{grid-template-columns:1fr 1fr}
+ #pairLab .pairAxis [role=group]{grid-column:1/-1;grid-row:1;justify-self:center}
+}
