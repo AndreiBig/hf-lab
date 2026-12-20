@@ -42,7 +42,8 @@ def build_ui():
     chatbot_kw = {"type": "messages"} if GRADIO_MAJOR < 6 else {}
     phys = psutil.cpu_count(logical=False) or 4
 
-    _engine.SPEED.update(kv=_prefs.get("kv"), draft=_prefs.get("draft"))
+    _engine.SPEED.update(kv=_prefs.get("kv"), draft=_prefs.get("draft"), free_ollama=_prefs.get("free_ollama", True),
+                         gpus=_prefs.get("gpus", "auto"), split=_prefs.get("split", ""))
     with gr.Blocks(title="HF Lab — testare modele") as demo:
         gr.HTML('<header id="mast"><b>HF LAB</b><time></time></header>')
         sample = gr.HTML(elem_id="feed")
@@ -246,6 +247,20 @@ def build_ui():
                             kv_pick.change(lambda v: _engine.SPEED.update(kv=v or "f16"), kv_pick, None)
                             draft_pick.change(lambda v: _engine.SPEED.update(draft=v or ""), draft_pick, None)
                             draft_pick.focus(lambda v: gr.update(choices=_engine.draft_choices(), value=v), draft_pick, draft_pick)
+                            draft_dl = gr.Button("Descarcă ajutătorul potrivit pentru modelul ales", size="sm")
+                            profile = gr.Radio(_engine.PROFILE_CHOICES, value=_prefs.get("profile", "custom"),
+                                               label="Profil")
+                            with gr.Row():
+                                free_oll = gr.Checkbox(value=_prefs.get("free_ollama", True),
+                                                       label="Eliberează automat placa de Ollama când modelul nu încape")
+                                free_now = gr.Button("Eliberează acum placa de Ollama", size="sm")
+                            _devs = app_manager.llamacpp_devices()
+                            with gr.Row(visible=len(_devs) > 1):
+                                gpu_pick = gr.Dropdown([("toate plăcile (modelul se împarte între ele)", "auto")] +
+                                                       [(f"{n} · {d}", n) for n, d in _devs],
+                                                       value=_prefs.get("gpus", "auto"), label="Plăci video")
+                                split_in = gr.Textbox(value=_prefs.get("split", ""), label="Împărțire între plăci",
+                                                      placeholder="ex. 3,1 (gol = după memoria fiecăreia)")
                     with gr.Column(scale=7, min_width=350, elem_id="studioDesk"):
                         with gr.Column(elem_id="conversation") as chat_box:
                             with gr.Row(elem_id="chatTools"):
@@ -340,6 +355,38 @@ def build_ui():
                         lambda: _engine.image_defaults() if MODEL["kind"] == "diffusers" else
                         (gr.update(), gr.update(), ""), None, [ig_steps, ig_guid, ig_hint])
                 chain_load(load_btn.click(lambda: None, None, None))
+
+                def apply_profile(p):
+                    v = _engine.PROFILES.get(p)
+                    if not v:
+                        return (gr.update(),) * 4
+                    return v["nctx"], v["ngl"], v["kv"], gr.update(choices=_engine.draft_choices(), value=v["draft"])
+                profile.input(apply_profile, profile, [nctx, ngl, kv_pick, draft_pick])
+                profile.change(_prefs.saver("profile"), profile, None, show_progress="hidden")
+                for comp in (nctx, ngl, kv_pick, draft_pick):  # o modificare manuală trece pe „Personalizat”
+                    comp.input(lambda: "custom", None, profile, show_progress="hidden")
+                draft_dl.click(_engine.draft_download, local_pick, load_msg)
+
+                def set_free(v):
+                    _engine.SPEED["free_ollama"] = bool(v)
+                    _prefs.put("free_ollama", bool(v))
+                free_oll.change(set_free, free_oll, None, show_progress="hidden")
+
+                def free_ollama_now():
+                    import hflab.ollama as _oll
+                    held = _oll.loaded()
+                    if not held:
+                        return "Ollama nu ține niciun model în memorie."
+                    names = _oll.unload()
+                    return f"✅ Ollama a eliberat {sum(v for _, v in held) / 2 ** 30:.1f} GB ({', '.join(names)})."
+                free_now.click(free_ollama_now, None, load_msg)
+
+                def set_gpus(g, sp):
+                    _engine.SPEED.update(gpus=g or "auto", split=(sp or "").replace(" ", ""))
+                    _prefs.put("gpus", g or "auto")
+                    _prefs.put("split", (sp or "").replace(" ", ""))
+                gpu_pick.change(set_gpus, [gpu_pick, split_in], None, show_progress="hidden")
+                split_in.change(set_gpus, [gpu_pick, split_in], None, show_progress="hidden")
                 unload_btn.click(_engine.unload_model, None, load_msg).then(lambda: _engine.task_visibility(None), None, vis)
                 ref_btn.click(lambda: gr.update(choices=_local.local_choices()), None, local_pick)
 

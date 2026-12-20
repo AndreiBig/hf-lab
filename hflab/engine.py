@@ -64,7 +64,7 @@ def ensure_llamacpp(progress=None):
 
 
 # setări de viteză din 🧪 Testare → Setări avansate (valabile pentru următoarea încărcare)
-SPEED = {"kv": "q8_0", "draft": ""}
+SPEED = {"kv": "q8_0", "draft": "", "free_ollama": True, "gpus": "auto", "split": ""}
 KV_CHOICES = [("q8_0 — jumătate din memorie, practic fără pierderi (recomandat)", "q8_0"),
               ("f16 — precizie maximă, memorie dublă", "f16"),
               ("q4_0 — un sfert din memorie, mică pierdere de calitate", "q4_0")]
@@ -73,8 +73,68 @@ KV_CHOICES = [("q8_0 — jumătate din memorie, practic fără pierderi (recoman
 def gguf_family(name):
     """Familia modelului din numele fișierului (ex. qwen2.5, gemma-4, llama-3.2): același tokenizer."""
     n = Path(str(name)).name.lower()
+    n = re.sub(r"^(meta-|hf-|unsloth-)", "", n)
     m = re.match(r"([a-z]+(?:[-_]?\d+(?:\.\d+)?)?)", n)
     return m.group(1).replace("_", "-") if m else n
+
+
+# familii cu același tokenizer (ajutătorul poate fi din oricare)
+FAMILY_ALIAS = {"llama-3.1": "llama-3", "llama-3.2": "llama-3", "llama-3.3": "llama-3", "llama-3": "llama-3",
+                "qwen2": "qwen2.5", "qwen2.5": "qwen2.5"}
+
+# ajutătoare mici recomandate, verificate pe Hugging Face: familie → (repo, fișier)
+DRAFTS = {
+    "qwen2.5": ("Qwen/Qwen2.5-0.5B-Instruct-GGUF", "qwen2.5-0.5b-instruct-q8_0.gguf"),
+    "qwen2.5-coder": ("Qwen/Qwen2.5-Coder-0.5B-Instruct-GGUF", "qwen2.5-coder-0.5b-instruct-q8_0.gguf"),
+    "qwen3": ("Qwen/Qwen3-0.6B-GGUF", "Qwen3-0.6B-Q8_0.gguf"),
+    "qwen3.5": ("unsloth/Qwen3.5-0.8B-GGUF", "Qwen3.5-0.8B-Q8_0.gguf"),
+    "llama-3": ("bartowski/Llama-3.2-1B-Instruct-GGUF", "Llama-3.2-1B-Instruct-Q4_K_M.gguf"),
+    "gemma-3": ("ggml-org/gemma-3-1b-it-GGUF", "gemma-3-1b-it-Q8_0.gguf"),
+    "gemma-4": ("unsloth/gemma-4-E2B-it-GGUF", "gemma-4-E2B-it-Q8_0.gguf"),
+}
+
+
+def same_family(a, b):
+    fa, fb = gguf_family(a), gguf_family(b)
+    return FAMILY_ALIAS.get(fa, fa) == FAMILY_ALIAS.get(fb, fb)
+
+
+def draft_for(main):
+    """(repo, fișier) ajutătorul recomandat pentru modelul `main`, sau None."""
+    fam = gguf_family(main)
+    fam = FAMILY_ALIAS.get(fam, fam)
+    if "coder" in Path(str(main)).name.lower() and fam + "-coder" in DRAFTS:
+        return DRAFTS[fam + "-coder"]
+    return DRAFTS.get(fam)
+
+
+def draft_download(main):
+    """Pune în coada de descărcare ajutătorul potrivit pentru modelul ales (în models/)."""
+    import hflab.downloads as _downloads
+    if not main or not str(main).lower().endswith(".gguf"):
+        return "⚠️ Alege întâi un model GGUF (ajutătorul merge doar cu llama.cpp)."
+    rec = draft_for(main)
+    if not rec:
+        return f"⚠️ Nu am un ajutător recomandat pentru familia `{gguf_family(main)}`."
+    repo, fname = rec
+    if (MODELS_DIR / repo.replace("/", "__") / fname).exists():
+        SPEED["draft"] = "auto"
+        return f"✅ Ajutătorul `{fname}` e deja descărcat; „automat” îl va folosi."
+    SPEED["draft"] = "auto"
+    return _downloads.start_download(repo, [fname], "") + f"\n\nAjutător pentru `{short_name(main)}`; " \
+        "după descărcare, „Model ajutător: automat” îl folosește singur."
+
+
+# profiluri: setări gata făcute pentru llama.cpp (valorile exacte rămân modificabile)
+PROFILES = {
+    "rapid": {"nctx": 4096, "ngl": -1, "kv": "q8_0", "draft": "auto"},
+    "echilibrat": {"nctx": 16384, "ngl": -1, "kv": "q8_0", "draft": ""},
+    "context": {"nctx": 0, "ngl": -1, "kv": "q4_0", "draft": ""},
+}
+PROFILE_CHOICES = [("Rapid — context scurt, totul pe placă, cu ajutător", "rapid"),
+                   ("Echilibrat — 16k context, memorie context q8_0", "echilibrat"),
+                   ("Context lung — cât încape, memorie context q4_0", "context"),
+                   ("Personalizat — setările de mai jos", "custom")]
 
 
 def draft_choices():
@@ -93,16 +153,17 @@ def pick_draft(main, choice):
     main = Path(main)
     if choice != "auto":
         d = MODELS_DIR / choice
-        if gguf_family(d) != gguf_family(main):
+        if not same_family(d, main):
             return None, f"ajutătorul `{short_name(choice)}` e din altă familie decât modelul (tokenizer diferit)"
         return str(d), ""
     size = model_size(main)
     cands = [MODELS_DIR / v for _, v in _local.local_choices()
-             if v.endswith(".gguf") and not library.SHARD.search(v) and gguf_family(v) == gguf_family(main)]
+             if v.endswith(".gguf") and not library.SHARD.search(v) and same_family(v, main)]
     cands = [c for c in cands if c.resolve() != main.resolve() and model_size(c) < size / 3]
     if not cands:
         return None, f"nu am găsit un model mic din familia `{gguf_family(main)}` (de cel puțin 3× mai mic)"
-    return str(min(cands, key=model_size)), ""
+    coder = "coder" in main.name.lower()  # un ajutător „coder” pentru un model „coder”
+    return str(min(cands, key=lambda c: (("coder" in c.name.lower()) != coder, model_size(c)))), ""
 
 
 def start_llama_server(path, ngl, nctx, threads, numa, progress=None, port=8080):
@@ -114,9 +175,12 @@ def start_llama_server(path, ngl, nctx, threads, numa, progress=None, port=8080)
     if port == 8080 and app_manager.server_running(key):
         app_manager.stop(key)
         time.sleep(1)
+    import hflab.ollama as _ollama
+    SPEED["freed"] = _ollama.make_room(model_size(path), SPEED.get("free_ollama", True))
     draft, why = pick_draft(path, SPEED["draft"]) if port == 8080 else (None, "")
     SPEED["last_draft"], SPEED["why"] = draft, why
-    app_manager.LLAMA_OPTS.update(kv=SPEED["kv"], draft=draft or "")
+    app_manager.LLAMA_OPTS.update(kv=SPEED["kv"], draft=draft or "", gpus=SPEED.get("gpus") or "auto",
+                                  split=SPEED.get("split") or "")
     app_manager.LLAMA_OPTS.update(ctx=int(nctx or 0), ngl=int(ngl if ngl is not None else -1),
                                   threads=int(threads or 0), numa=bool(numa), port=port)
     if port == 8080:
@@ -140,6 +204,15 @@ def start_llama_server(path, ngl, nctx, threads, numa, progress=None, port=8080)
         if proc is not None and proc.poll() is not None:
             logname = f"{key}.log" if port == 8080 else f"{key}-{port}.log"
             tail = (app_manager.APPS_DIR / logname).read_text(errors="replace").strip().splitlines()[-6:]
+            if draft and port == 8080:  # ajutătorul nu se potrivește (alt vocabular): pornim fără el
+                saved = SPEED["draft"]
+                SPEED["draft"] = ""
+                try:
+                    res = start_llama_server(path, ngl, nctx, threads, numa, progress, port)
+                finally:
+                    SPEED["draft"] = saved
+                SPEED["why"] = f"llama.cpp a refuzat ajutătorul `{short_name(draft)}` (vocabular diferit)"
+                return res
             raise RuntimeError("llama.cpp s-a oprit la încărcare:\n" + "\n".join(tail))
         try:
             if httpx.get(f"http://127.0.0.1:{port}/health", timeout=1).status_code == 200:
@@ -253,6 +326,9 @@ def load_model(name, task, device, n_gpu_layers, n_threads, n_ctx, engine=None, 
         MODEL["path"] = str(path)
         if MODEL.get("owned") and SPEED.get("why"):
             MODEL["device"] += f" · ⚠️ fără ajutător: {SPEED['why']}"
+        if MODEL.get("owned") and SPEED.get("freed"):
+            MODEL["device"] += f" · 🦙 {SPEED['freed']}"
+            SPEED["freed"] = ""
         msg = f"✅ **{MODEL['name']}** încărcat în {time.time() - t0:.1f}s · {MODEL['device']}"
         if cuda_ok() and MODEL["kind"] in ("hf-chat", "hf-pipe", "diffusers"):
             msg += f" · VRAM folosit: {human(torch_mod().cuda.memory_allocated())}"

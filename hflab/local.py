@@ -63,6 +63,11 @@ def missing_weights(path):
 
 
 def list_local_models():
+    try:
+        import hflab.ollama as _ollama
+        _ollama.sync_links()  # modelele lui Ollama apar aici prin legături (fără copiere)
+    except Exception:
+        pass
     out = []
     for d in sorted(MODELS_DIR.iterdir()):
         if not d.is_dir():
@@ -107,7 +112,8 @@ def pretty_label(value, size=None, lib=None):
     """„qwen2.5-coder-1.5b-instruct · Q4_K_M · 1.0 GB · 🟢 încape pe placă” în loc de calea completă."""
     p = Path(str(value))
     size = _engine.model_size(p if p.is_absolute() else MODELS_DIR / value) if size is None else size
-    prefix = "💽 " if lib else ("⚡ " if str(value).startswith(SSD_CACHE + "/") else "")
+    prefix = "💽 " if lib else ("⚡ " if str(value).startswith(SSD_CACHE + "/") else
+                                "🦙 " if str(value).startswith("_ollama/") else "")
     if p.suffix.lower() == ".gguf":
         stem = library.SHARD.sub("", p.name).removesuffix(".gguf").removesuffix(".GGUF")
         q = library.QUANT.search(stem)
@@ -142,6 +148,11 @@ def local_choices():
 def local_table():
     rows = []
     for d in sorted(MODELS_DIR.iterdir()):
+        if d.is_dir() and d.name == "_ollama":  # legături către modelele lui Ollama: câte un rând pe model
+            for m in sorted(x for x in d.iterdir() if x.is_dir()):
+                size = sum(p.stat().st_size for p in m.glob("*.gguf") if p.exists())
+                rows.append([f"🦙 Ollama/{m.name}", "text-generation", "GGUF (din Ollama, fără copie)", human(size)])
+            continue
         if d.is_dir():
             size = sum(p.stat().st_size for p in d.rglob("*") if p.is_file())
             fmt = "GGUF" if list(d.rglob("*.gguf")) else "Transformers"
@@ -153,6 +164,8 @@ def local_table():
 def delete_local(name):
     if not name:
         return "Scrie numele (repo) de șters.", *local_table()
+    if name.strip().startswith(("🦙", "_ollama")):
+        return "Modelele din Ollama se șterg din Ollama (`ollama rm <model>`); aici sunt doar legături.", *local_table()
     d = local_dir_for(name.strip())
     if not d.exists() or MODELS_DIR not in d.resolve().parents:
         return f"Nu găsesc `{name}` local.", *local_table()

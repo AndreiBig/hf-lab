@@ -167,7 +167,7 @@ def test_short_name():
 
 def test_llamacpp_command_uses_options(monkeypatch, disk):
     monkeypatch.setattr(app_manager, "_llamacpp_find", lambda: "/opt/llama/llama-server")
-    monkeypatch.setattr(app_manager, "_llamacpp_best_device", lambda exe, env: "Vulkan1")
+    monkeypatch.setattr(app_manager, "_llamacpp_best_device", lambda exe, env, gpus="auto": "Vulkan1")
     monkeypatch.setattr(app_manager, "LLAMA_OPTS", {"ctx": 8192, "ngl": 20, "numa": True, "threads": 6,
                                                     "port": 8080})
     cmd, _ = app_manager._llamacpp_start(str(disk / "mici" / "Gemma" / "gemma-12b-it-Q8_0.gguf"))
@@ -255,7 +255,7 @@ def test_quality_code_sandbox_blocks_runaway():
 
 def test_llamacpp_command_kv_and_draft(monkeypatch, disk):
     monkeypatch.setattr(app_manager, "_llamacpp_find", lambda: "/opt/llama/llama-server")
-    monkeypatch.setattr(app_manager, "_llamacpp_best_device", lambda exe, env: None)
+    monkeypatch.setattr(app_manager, "_llamacpp_best_device", lambda exe, env, gpus="auto": None)
     monkeypatch.setattr(app_manager, "LLAMA_OPTS", {"ctx": 0, "ngl": -1, "numa": False, "threads": 0, "port": 8080,
                                                     "kv": "q8_0", "draft": "/m/small.gguf"})
     s = " ".join(app_manager._llamacpp_start(str(disk / "general" / "Big" / "big-Q4_K_M-00001-of-00002.gguf"))[0])

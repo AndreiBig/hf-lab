@@ -217,7 +217,8 @@ def numa_nodes():
 
 
 # setări pentru următoarea pornire llama.cpp (din UI): ctx 0 / ngl -1 = automat (--fit)
-LLAMA_OPTS = {"ctx": 0, "ngl": -1, "numa": numa_nodes() > 1, "threads": 0, "port": 8080, "kv": "f16", "draft": ""}
+LLAMA_OPTS = {"ctx": 0, "ngl": -1, "numa": numa_nodes() > 1, "threads": 0, "port": 8080, "kv": "f16", "draft": "",
+              "gpus": "auto", "split": ""}
 
 
 def _llamacpp_start(model, port=None):
@@ -247,23 +248,46 @@ def _llamacpp_start(model, port=None):
     mm = library.mmproj_for(model)
     if mm:
         cmd += ["--mmproj", mm]
-    dev = _llamacpp_best_device(exe, env)
+    dev = _llamacpp_best_device(exe, env, o.get("gpus", "auto"))
     if dev:
         cmd += ["--device", dev]
+    if o.get("split") and dev and "," in dev:  # mai multe plăci: cât din model pe fiecare (ex. 3,1)
+        cmd += ["--split-mode", "layer", "-ts", str(o["split"])]
     return cmd, env
 
 
-def _llamacpp_best_device(exe, env):
-    """Alege placa video dedicată (NVIDIA/AMD/Arc), nu pe cea integrată sau emularea software."""
+_DEVS = {}
+
+
+def llamacpp_devices(exe=None, env=None):
+    """[(nume, descriere)] plăcile pe care le vede llama.cpp (memorat, rularea durează ~1 s)."""
     import re
-    try:
-        out = subprocess.run([exe, "--list-devices"], capture_output=True, text=True, env=env, timeout=30).stdout
-    except Exception:
-        return None
-    devs = re.findall(r"^\s+(\w+\d+): (.+?) \(", out, re.M)
-    for name, desc in devs:
-        if re.search(r"NVIDIA|Radeon RX|Radeon Pro|Arc|Quadro|Tesla", desc):
-            return name
+    exe = exe or _llamacpp_find()
+    if not exe:
+        return []
+    if exe not in _DEVS:
+        if env is None:
+            libdirs = [str(Path(exe).parent)] + glob.glob(str(APPS_DIR / "llama.cpp" / "cudart-*"))
+            env = dict(os.environ, LD_LIBRARY_PATH=":".join(libdirs))
+        try:
+            out = subprocess.run([exe, "--list-devices"], capture_output=True, text=True, env=env, timeout=30).stdout
+        except Exception:
+            return []
+        _DEVS[exe] = re.findall(r"^\s+(\w+\d+): (.+?) \(", out, re.M)
+    return _DEVS[exe]
+
+
+def _llamacpp_best_device(exe, env, gpus="auto"):
+    """Plăcile dedicate (NVIDIA/AMD/Arc), nu cea integrată sau emularea software.
+
+    gpus: "auto" = toate plăcile dedicate (modelul se împarte între ele), sau numele uneia (ex. CUDA1)."""
+    import re
+    devs = llamacpp_devices(exe, env)
+    dedicated = [n for n, d in devs if re.search(r"NVIDIA|GeForce|Radeon RX|Radeon Pro|Arc|Quadro|Tesla|RTX", d)]
+    if gpus and gpus != "auto":
+        return gpus if gpus in [n for n, _ in devs] else (dedicated[0] if dedicated else None)
+    if dedicated:
+        return ",".join(dedicated)
     good = [n for n, d in devs if "llvmpipe" not in d]
     return good[0] if good else None
 
