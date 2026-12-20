@@ -165,3 +165,21 @@ def download_progress(seen=0):
     if seen != DL["seq"]:
         refresh = gr.update(choices=_local.local_choices())
     return html, refresh, DL["seq"]
+
+
+def last_download_value():
+    """Valoarea din lista de modele (Testare) pentru ultimul repo descărcat; GGUF are prioritate."""
+    if not DL.get("repo"):
+        return None
+    d = local_dir_for(DL["repo"], DL.get("dest") or "").resolve()
+    hits = []
+    for _, v in _local.local_choices():
+        p = Path(v) if Path(v).is_absolute() else MODELS_DIR / v
+        try:
+            p = p.resolve()
+        except OSError:
+            continue
+        if p == d or d in p.parents:
+            hits.append(v)
+    hits.sort(key=lambda v: (not str(v).lower().endswith(".gguf"), str(v)))
+    return hits[0] if hits else None

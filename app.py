@@ -6,11 +6,11 @@ Pornire:  ./start.sh   (sau: .venv/bin/python app.py)
 
 import os
 
-from hflab import account, chat, compare, core, downloads, engine, hdd, local, quality, search, servers, tools, ui  # noqa: F401
+from hflab import account, chat, compare, core, downloads, engine, hdd, local, quality, search, servers, status, tools, ui  # noqa: F401
 from hflab.ui import build_ui
 
 # compatibilitate: `import app; app.load_model(...)` merge în continuare
-for _m in (account, chat, compare, core, downloads, engine, hdd, local, quality, search, servers, tools, ui):
+for _m in (account, chat, compare, core, downloads, engine, hdd, local, quality, search, servers, status, tools, ui):
     globals().update({k: v for k, v in vars(_m).items() if not k.startswith('__')})
 
 
@@ -31,4 +31,4 @@ if __name__ == "__main__":
     signal.signal(signal.SIGTERM, lambda *a: (_cleanup(), os._exit(0)))
     host = os.environ.get("HFLAB_HOST", "127.0.0.1")
     port = int(os.environ.get("HFLAB_PORT", "7860"))
-    build_ui().queue().launch(server_name=host, server_port=port, inbrowser=False, css=ui.CSS)
+    build_ui().queue().launch(server_name=host, server_port=port, inbrowser=False, css=ui.CSS + status.CSS)

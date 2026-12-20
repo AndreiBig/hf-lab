@@ -68,11 +68,64 @@ def list_local_models():
     return out
 
 
+_MEM = {}
+
+
+def mem_totals():
+    """(VRAM, RAM) totale, în octeți; citite o singură dată."""
+    if not _MEM:
+        vram = 0
+        try:
+            out = subprocess.run(["nvidia-smi", "--query-gpu=memory.total", "--format=csv,noheader,nounits"],
+                                 capture_output=True, text=True, timeout=5).stdout.split("\n")[0]
+            vram = float(out) * 1024 ** 2
+        except Exception:
+            pass
+        _MEM.update(vram=vram, ram=psutil.virtual_memory().total)
+    return _MEM["vram"], _MEM["ram"]
+
+
+def fit_badge(size):
+    """Cât de bine încape modelul (fișierul + ~15% pentru context)."""
+    vram, ram = mem_totals()
+    need = size * 1.15
+    if vram and need < vram * 0.9:
+        return "🟢 încape pe placă"
+    if need < vram * 0.9 + ram * 0.7:
+        return "🟡 placă + RAM" if vram else "🟡 în RAM"
+    return "🔴 prea mare"
+
+
+def pretty_label(value, size=None, lib=None):
+    """„qwen2.5-coder-1.5b-instruct · Q4_K_M · 1.0 GB · 🟢 încape pe placă” în loc de calea completă."""
+    p = Path(str(value))
+    size = _engine.model_size(p if p.is_absolute() else MODELS_DIR / value) if size is None else size
+    prefix = "💽 " if lib else ("⚡ " if str(value).startswith(SSD_CACHE + "/") else "")
+    if p.suffix.lower() == ".gguf":
+        stem = library.SHARD.sub("", p.name).removesuffix(".gguf").removesuffix(".GGUF")
+        q = library.QUANT.search(stem)
+        quant = q.group(0).upper() if q else ""
+        name = (stem[:q.start()] + stem[q.end():]).strip("-_. ") if q else stem
+        parts = [name or stem, quant]
+    else:
+        parts = [p.name if p.is_absolute() else str(value).replace("__", "/")]
+    parts += [human(size), fit_badge(size)]
+    if lib:
+        parts.append(f"{Path(lib).parent.name}/{Path(lib).name}")
+    return prefix + " · ".join(x for x in parts if x)
+
+
+def _first_shard_only(v):
+    m = library.SHARD.search(str(v))
+    return not m or m.group(1) == "00001"
+
+
 def local_choices():
     """Alegeri pentru dropdown-uri: modelele din models/ + cele din bibliotecile salvate (HDD extern etc.)."""
-    out = [(n.replace(SSD_CACHE + "/", "⚡ copie SSD/"), n) for n in list_local_models()]
+    out = [(pretty_label(n), n) for n in list_local_models() if _first_shard_only(n)]
     try:
-        out += [(library.label(m), m["path"]) for m in library.library_models()]
+        out += [(pretty_label(m["path"], m["size"], m.get("library") or m["folder"]), m["path"])
+                for m in library.library_models()]
     except Exception:
         pass
     return out

@@ -277,3 +277,37 @@ def test_prefs_roundtrip(tmp_path, monkeypatch):
     prefs.put("model", "a/b.gguf")
     assert prefs.get("nctx") == 8192 and prefs.get("model") == "a/b.gguf"
     assert library.load_config()["ui"]["model"] == "a/b.gguf"
+
+
+# ----------------------------------------------------------------------------- etichete, stare, „Testează acum”
+def test_pretty_label_and_fit(monkeypatch):
+    from hflab import local
+    monkeypatch.setattr(local, "_MEM", {"vram": 8 * 2 ** 30, "ram": 32 * 2 ** 30})
+    lab = local.pretty_label("Qwen__X-GGUF/qwen2.5-coder-1.5b-instruct-q4_k_m.gguf", 2 ** 30)
+    assert lab.startswith("qwen2.5-coder-1.5b-instruct · Q4_K_M · 1.0 GB · 🟢")
+    assert "🟡" in local.pretty_label("/m/HDD/modele/g/gemma-4-12b-it-Q8_0.gguf", 12 * 2 ** 30, "/m/HDD/modele")
+    assert local.pretty_label("/m/HDD/modele/g/gemma-4-12b-it-Q8_0.gguf", 12 * 2 ** 30, "/m/HDD/modele").startswith("💽 ")
+    assert "🔴" in local.fit_badge(60 * 2 ** 30)
+    assert not local._first_shard_only("a/big-00002-of-00003.gguf") and local._first_shard_only("a/big-00001-of-00003.gguf")
+
+
+def test_last_download_value(tmp_path, monkeypatch):
+    from hflab import local
+    d = tmp_path / "Org__Model-GGUF"
+    d.mkdir()
+    from hflab import core
+    monkeypatch.setattr(downloads, "MODELS_DIR", tmp_path)
+    monkeypatch.setattr(core, "MODELS_DIR", tmp_path)  # folosit de local_dir_for
+    monkeypatch.setattr(local, "local_choices", lambda: [("x", "Other__M/x.gguf"), ("a", "Org__Model-GGUF"),
+                                                         ("b", "Org__Model-GGUF/m-q4_k_m.gguf")])
+    monkeypatch.setitem(downloads.DL, "repo", "Org/Model-GGUF")
+    monkeypatch.setitem(downloads.DL, "dest", "")
+    assert downloads.last_download_value() == "Org__Model-GGUF/m-q4_k_m.gguf"
+
+
+def test_status_bar_renders(monkeypatch):
+    from hflab import status
+    monkeypatch.setattr(status, "gpu_mem", lambda: (4 * 2 ** 30, 8 * 2 ** 30))
+    monkeypatch.setattr(status, "ollama_loaded", lambda: [("qwen2.5-coder:7b", 4 * 2 ** 30)])
+    h = status.status_html()
+    assert "4.0/8 GB" in h and "qwen2.5-coder:7b" in h and "hf-status" in h

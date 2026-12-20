@@ -39,6 +39,13 @@ Definițiile aplicațiilor sunt în `hf_apps.py`, managerul în `app_manager.py`
 
 ## Testare, comparații și benchmark
 
+- **Bara de stare** (sus, pe toate paginile): modelul încărcat, memoria plăcii video și RAM, descărcarea în curs
+  și modelele pe care Ollama le ține în memorie (ocupă placa video ~5 minute după ultima folosire).
+- **📦 Modele → Model**: alegi un model și apeși **🧪 Testează** (se încarcă direct), **⏱️ Benchmark** sau
+  **⚖️ Compară**. Lângă fiecare model: mărimea și 🟢 încape pe placă · 🟡 placă + RAM · 🔴 prea mare.
+- După o descărcare apare **🧪 Testează acum modelul descărcat**.
+- Setările (context, straturi, memorie context, ajutător, filtre de căutare, ultimul model) rămân după repornire.
+
 - **🧪 Testare → Motor GGUF**: implicit **🦙 llama.cpp pe placa video**, instalat singur prima dată. Pe plăci NVIDIA
   se ia varianta **CUDA** (~680 MB, include bibliotecile CUDA; nu trebuie instalat CUDA în sistem), altfel Vulkan
   sau CPU. Varianta se poate alege în 🔌 Servere locale; pentru Quadro vechi (sub RTX 20xx) alegeți CUDA 12.8.
@@ -71,7 +78,7 @@ Definițiile aplicațiilor sunt în `hf_apps.py`, managerul în `app_manager.py`
 
 - `app.py` — pornire; `hflab/` — modulele: `core` (configurare), `account`, `search`, `downloads`, `local`, `hdd`,
   `engine` (încărcare + generare), `chat`, `compare`, `servers`, `tools` (benchmark, sistem), `quality` (test de
-  calitate), `ui` (interfața).
+  calitate), `prefs` (setări păstrate, notificări), `status` (bara de stare), `ui` (interfața).
 - `hf_apps.py` (aplicațiile HF), `app_manager.py` (instalare aplicații), `library.py` (HDD / biblioteci).
 - Teste: `.venv/bin/python -m pip install -r requirements-dev.txt` apoi `.venv/bin/python -m pytest -q`
   (rapide, fără internet și fără GPU).
