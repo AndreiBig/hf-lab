@@ -1,22 +1,11 @@
 """Task-uri generice, benchmark și informații de sistem."""
-import gc
 import json
-import os
 import platform
-import re
 import shutil
 import subprocess
-import threading
 import time
-from pathlib import Path
 import gradio as gr
-import httpx
 import psutil
-from huggingface_hub import HfApi, hf_hub_download
-import app_manager
-import library
-import hf_apps
-from huggingface_hub.utils import GatedRepoError, RepositoryNotFoundError, HfHubHTTPError
 
 from hflab.core import *  # noqa: F401,F403
 import hflab.engine as _engine

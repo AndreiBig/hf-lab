@@ -157,6 +157,8 @@ def pick_draft(main, choice):
             return None, f"ajutătorul `{short_name(choice)}` e din altă familie decât modelul (tokenizer diferit)"
         return str(d), ""
     size = model_size(main)
+    if size < 2.5e9:  # modelele mici sunt deja rapide: nu e nevoie de ajutător (și nici de avertisment)
+        return None, ""
     cands = [MODELS_DIR / v for _, v in _local.local_choices()
              if v.endswith(".gguf") and not library.SHARD.search(v) and same_family(v, main)]
     cands = [c for c in cands if c.resolve() != main.resolve() and model_size(c) < size / 3]
