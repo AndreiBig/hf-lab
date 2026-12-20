@@ -267,3 +267,13 @@ def test_gguf_family():
     assert engine.gguf_family("qwen2.5-coder-1.5b-instruct-q4_k_m.gguf") == "qwen2.5"
     assert engine.gguf_family("gemma-4-12b-it-Q8_0.gguf") == "gemma-4"
     assert engine.gguf_family("Llama-3.2-1B-Instruct-Q4_K_M.gguf") == "llama-3.2"
+
+
+def test_prefs_roundtrip(tmp_path, monkeypatch):
+    from hflab import prefs
+    monkeypatch.setattr(library, "CONFIG", tmp_path / "cfg.json")
+    assert prefs.get("kv") == "q8_0" and prefs.get("model") is None
+    prefs.saver("nctx", int)(8192.0)
+    prefs.put("model", "a/b.gguf")
+    assert prefs.get("nctx") == 8192 and prefs.get("model") == "a/b.gguf"
+    assert library.load_config()["ui"]["model"] == "a/b.gguf"

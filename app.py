@@ -31,4 +31,4 @@ if __name__ == "__main__":
     signal.signal(signal.SIGTERM, lambda *a: (_cleanup(), os._exit(0)))
     host = os.environ.get("HFLAB_HOST", "127.0.0.1")
     port = int(os.environ.get("HFLAB_PORT", "7860"))
-    build_ui().queue().launch(server_name=host, server_port=port, inbrowser=False)
+    build_ui().queue().launch(server_name=host, server_port=port, inbrowser=False, css=ui.CSS)

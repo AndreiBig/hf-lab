@@ -30,13 +30,22 @@ import hflab.search as _search
 import hflab.servers as _servers
 import hflab.tools as _tools
 import hflab.quality as _quality
+import hflab.prefs as _prefs
 
 
 # ----------------------------------------------------------------------------- UI
+CSS = """
+/* taburi compacte: toate încap pe un rând, fără meniul „⋯” */
+/* (și butoanele ascunse cu care Gradio măsoară câte taburi încap) */
+.tab-wrapper .tab-container button { padding-left: 8px !important; padding-right: 8px !important; }
+.tab-wrapper .tab-container { gap: 0 !important; }
+"""
+
 def build_ui():
     chatbot_kw = {"type": "messages"} if GRADIO_MAJOR < 6 else {}
     phys = psutil.cpu_count(logical=False) or 4
 
+    _engine.SPEED.update(kv=_prefs.get("kv"), draft=_prefs.get("draft"))
     with gr.Blocks(title="HF Lab — testare modele") as demo:
         gr.Markdown("# 🧪 HF Lab — caută, descarcă și testează modele Hugging Face")
 
@@ -50,7 +59,7 @@ def build_ui():
             gr.Markdown("Token-ul se creează la huggingface.co → Settings → Access Tokens (tip *Read*).")
 
         # --- Căutare & descărcare
-        with gr.Tab("🔎 Caută & descarcă"):
+        with gr.Tab("🔎 Caută"):
             cat_f = gr.Radio(list(CATEGORIES), value="🔎 Toate", label="Categorie", show_label=False)
             cat_note = gr.Markdown()
             with gr.Row():
@@ -103,7 +112,7 @@ def build_ui():
             send_btn.click(_search.send_to_app, [repo, gguf_pick, send_app], send_msg)
 
         # --- Modele locale
-        with gr.Tab("📦 Modele locale"):
+        with gr.Tab("📦 Modele"):
             local_info = gr.Markdown()
             local_df = gr.Dataframe(headers=["model", "task", "format", "mărime"], interactive=False)
             with gr.Row():
@@ -160,8 +169,8 @@ def build_ui():
         # --- Testare
         with gr.Tab("🧪 Testare"):
             with gr.Row():
-                local_pick = gr.Dropdown(_local.local_choices(), label="Model local (💽 = de pe HDD extern / bibliotecă)",
-                                         scale=3)
+                local_pick = gr.Dropdown(_local.local_choices(), value=None, allow_custom_value=True,
+                                         label="Model local (💽 = de pe HDD extern / bibliotecă)", scale=3)
                 task_pick = gr.Dropdown(CHAT_TASKS + IMAGE_GEN_TASKS + list(GENERIC_TASKS), value="text-generation",
                                         label="Task", scale=2)
                 dev_pick = gr.Radio(["auto", "cuda", "cpu"], value="auto", label="Device", scale=2)
@@ -264,13 +273,14 @@ def build_ui():
             local_pick.change(_engine.on_pick_local, local_pick, task_pick)
             load_btn.click(_engine.load_model, [local_pick, task_pick, dev_pick, ngl, threads, nctx, engine, numa],
                            [load_msg] + vis).then(
+                lambda m: _prefs.put("model", m) if MODEL["kind"] else None, local_pick, None).then(
                 lambda: _engine.image_defaults() if MODEL["kind"] == "diffusers" else (gr.update(), gr.update(), ""),
                 None, [ig_steps, ig_guid, ig_hint])
             unload_btn.click(_engine.unload_model, None, load_msg).then(lambda: _engine.task_visibility(None), None, vis)
             ref_btn.click(lambda: gr.update(choices=_local.local_choices()), None, local_pick)
 
         # --- Două modele
-        with gr.Tab("⚖️ Două modele"):
+        with gr.Tab("⚖️ Compară"):
             gr.Markdown("Aceeași întrebare la două modele, unul lângă altul. Modelele GGUF pornesc în llama.cpp pe "
                         "porturile 8081/8082 (setările din 🧪 Testare → Setări avansate); poți alege și modele din "
                         "Ollama sau alte servere pornite. Răspund pe rând, ca vitezele să fie comparabile.")
@@ -312,7 +322,7 @@ def build_ui():
             cmp_clear.click(lambda: ([], [], "", ""), None, [cmp_chat_a, cmp_chat_b, cmp_st_a, cmp_st_b])
 
         # --- Benchmark
-        with gr.Tab("🔌 Servere locale"):
+        with gr.Tab("🔌 Servere"):
             gr.Markdown("Testează modele care rulează în **Ollama, LM Studio, Jan, llama.cpp, vLLM, SGLang, "
                         "Docker Model Runner, Lemonade** – prin API-ul lor compatibil OpenAI. "
                         "După conectare, chat-ul din 🧪 Testare și ⏱️ Benchmark folosesc serverul ales, "
@@ -441,6 +451,28 @@ def build_ui():
         dl_seen = gr.State(0)
         dl_timer.tick(_downloads.download_progress, dl_seen, [dl_bar, local_pick, dl_seen])
         local_pick.change(_local.local_table, None, [local_df, local_info])
+
+        # setări păstrate între reporniri
+        for comp, key, cast in [(engine, "engine", None), (nctx, "nctx", int), (ngl, "ngl", int), (threads, "threads", int),
+                                (numa, "numa", bool), (kv_pick, "kv", None), (draft_pick, "draft", None),
+                                (gguf_f, "fmt", None), (size_f, "size", None), (lim, "limit", int)]:
+            comp.change(_prefs.saver(key, cast), comp, None, show_progress="hidden")
+
+        def restore():
+            choices = _local.local_choices()
+            last = _prefs.get("model")
+            ok = last in [v for _, v in choices]
+            return (gr.update(choices=choices, value=last if ok else None),
+                    _prefs.get("engine", ENGINES[0]) if _prefs.get("engine") in ENGINES else ENGINES[0],
+                    _prefs.get("nctx"), _prefs.get("ngl"), _prefs.get("threads", phys),
+                    _prefs.get("numa", app_manager.numa_nodes() > 1), _prefs.get("kv"),
+                    gr.update(choices=_engine.draft_choices(), value=_prefs.get("draft")),
+                    _prefs.get("fmt"), _prefs.get("size"), _prefs.get("limit"))
+        demo.load(restore, None, [local_pick, engine, nctx, ngl, threads, numa, kv_pick, draft_pick, gguf_f, size_f, lim])
+
+        # rezultatele și erorile apar și ca notificare în colț (mesajele de sub butoane pot fi în afara ecranului)
+        for i, comp in enumerate([load_msg, dl_msg, send_msg, del_msg, hdd_act, cmp_msg, srv_msg, mgr_msg, b_msg, q_msg]):
+            comp.change(_prefs.toast(i), comp, None, show_progress="hidden")
 
         demo.load(_account.try_saved_token, None, login_status)
         demo.load(_local.local_table, None, [local_df, local_info])
