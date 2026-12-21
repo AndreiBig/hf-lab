@@ -67,7 +67,7 @@ def chat_fn(message, history, api_hist, chat_id, system_prompt, max_new, tempera
     history, api_hist = normalize_history(history), list(api_hist or [])
     if isinstance(message, str):
         message = {"text": message, "files": []}
-    text = (message or {}).get("text", "").strip()
+    text = ((message or {}).get("text") or "").strip()
     files = [f if isinstance(f, str) else f.get("path") for f in (message or {}).get("files") or []]
     empty = {"text": "", "files": []}
     if MODEL["task"] not in CHAT_TASKS:
@@ -79,6 +79,9 @@ def chat_fn(message, history, api_hist, chat_id, system_prompt, max_new, tempera
     note = ""
     if files and MODEL["kind"] != "openai":
         note = " · ⚠️ imaginile sunt ignorate: modelul încărcat nu primește imagini (folosește motorul llama.cpp)"
+        if not text:
+            yield history, message, "Modelul nu acceptă imagini. Alege un model cu suport vizual.", api_hist, chat_id
+            return
         files = []
     elif files and not MODEL.get("vision") and MODEL.get("owned"):
         note = " · ⚠️ modelul nu are proiector de imagine (mmproj) în folder: probabil va ignora imaginea"
@@ -162,8 +165,11 @@ def chat_list():
 def chat_open(chat_id):
     """Încarcă o conversație salvată (doar textul ajunge înapoi la model)."""
     if not chat_id:
-        return gr.update(), gr.update(), gr.update(), None, "Alege o conversație."
-    d = json.loads((CHATS_DIR / f"{chat_id}.json").read_text())
+        raise gr.Error("Alege o conversație.")
+    try:
+        d = json.loads((CHATS_DIR / f"{chat_id}.json").read_text())
+    except (OSError, ValueError):
+        raise gr.Error("Conversația nu mai este disponibilă. Actualizează lista.") from None
     for msg in d["messages"]:
         if (msg.get("metadata") or {}).get("title") == "💭 Gândire":
             msg["metadata"]["title"] = "Gândire"
@@ -190,6 +196,14 @@ def chat_export(chat_id, history, system_prompt):
     out = CHATS_DIR / f"{chat_id}.md"
     out.write_text("\n".join(lines))
     return gr.update(value=str(out), visible=True), f"📤 Exportat `{out.name}`"
+
+
+def delete_from_archive(selected, active):
+    if not selected:
+        raise gr.Error("Alege conversația pe care vrei să o ștergi.")
+    pick, status = chat_delete(selected)
+    reset = ([], [], None) if selected == active else (gr.skip(), gr.skip(), active)
+    return pick, status, *reset, gr.update(value=None, visible=False)
 
 
 def chat_delete(chat_id):

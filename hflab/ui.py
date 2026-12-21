@@ -37,7 +37,7 @@ import hflab.recommend as _recommend
 
 
 # ----------------------------------------------------------------------------- UI
-from . import hud, catalog
+from . import hud, catalog, console as ops
 CSS = hud.CSS
 
 def build_ui():
@@ -56,23 +56,29 @@ def build_ui():
 
         with gr.Tabs(elem_id="sections") as tabs:
             with gr.Tab("Dashboard", id="dashboard"):
-                gr.HTML((hud.WEB / "dashboard.html").read_text())
-                services = gr.HTML()
-                def service_panel():
-                    from html import escape
-                    return '<div class="services">' + ''.join(
-                        f'<span>{escape(name)} <b>{"online" if "pornit" in state else "N/A"}</b></span>'
-                        for name, _, state, _ in hf_apps.scan_servers()) + '</div>'
-                demo.load(service_panel, None, services)
-                gr.Timer(20).tick(service_panel, None, services, show_progress="hidden")
+                gr.HTML((hud.WEB / "dashboard.html").read_text(), js_on_load=(hud.WEB / "dashboard.js").read_text())
+                services = gr.HTML(js_on_load=(hud.WEB / "docks.js").read_text())
+                gr.Button("Administrează serverele", elem_id="toNodes").click(
+                    lambda: gr.Tabs(selected="servere"), None, tabs)
             # --- Cont
             with gr.Tab("Cont", id="cont"):
-                login_status = gr.Markdown()
-                token_in = gr.Textbox(label="Token Hugging Face (opțional, pentru modele gated/private)",
-                                      type="password", placeholder="hf_…")
-                save_tok = gr.Checkbox(label="Salvează token-ul pe acest calculator", value=False)
-                gr.Button("Conectează").click(_account.do_login, [token_in, save_tok], login_status)
-                gr.Markdown("Token-ul se creează la huggingface.co → Settings → Access Tokens (tip *Read*).")
+                gr.HTML(ops.heading("profile", "IDENTITATE", "Cont Hugging Face"))
+                with gr.Row(elem_classes=["opsArea"]):
+                    with gr.Column(elem_classes=["opsPanel"]):
+                        gr.HTML('<h3>Autentificare</h3>')
+                        login_status = gr.Markdown()
+                        token_in = gr.Textbox(label="Token Hugging Face (opțional, pentru modele gated/private)",
+                                              type="password", placeholder="hf_…")
+                        save_tok = gr.Checkbox(label="Salvează token-ul pe acest calculator", value=False)
+                        gr.Button("Conectează").click(_account.do_login, [token_in, save_tok], login_status)
+                        gr.Markdown("Token-ul se creează la huggingface.co → Settings → Access Tokens (tip *Read*).")
+
+                    with gr.Column(elem_classes=["opsPanel", "identityInfo"]):
+                        gr.HTML('<div class="opsIcon">' + ops.icon("profile") + '</div><h3>Acces la modele</h3>'
+                                '<p>Poți căuta și descărca modele publice fără token. Pentru modele private sau '
+                                'cu acces restricționat, conectează contul autorizat.</p>'
+                                '<a href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener noreferrer">'
+                                'Gestionează tokenurile pe Hugging Face ↗</a>')
 
             # --- Căutare & descărcare
             with gr.Tab("Caută modele", id="cauta"):
@@ -154,6 +160,8 @@ def build_ui():
                 results.inspectmodel(catalog.inspect_model, ids, [repo, file_panel, gguf_pick, details, apps_md]).success(
                     _search.repo_details, repo, [details, gguf_pick, apps_md])
                 results.fetchmodel(catalog.download, [ids, dl_dest], dl_msg, concurrency_id="download", concurrency_limit=1)
+                repo.input(lambda: (gr.update(choices=[], value=[]), "", "", ""),
+                           None, [gguf_pick, details, apps_md, send_msg], show_progress="hidden")
                 details_btn.click(_search.repo_details, repo, [details, gguf_pick, apps_md])
                 gguf_pick.input(_search.apps_for_pick, [repo, gguf_pick], apps_md)
                 send_btn.click(_search.send_to_app, [repo, gguf_pick, send_app], send_msg)
@@ -230,7 +238,8 @@ def build_ui():
                         '<h1>Testare / Chat AI</h1></div><div id="studioModel">Niciun model încărcat</div></div>')
                 with gr.Row(elem_id="studio", equal_height=False):
                     with gr.Column(scale=3, min_width=265, elem_id="modelRail"):
-                        gr.HTML((hud.WEB / "avatar.html").read_text(), elem_id="avatarPanel")
+                        gr.HTML((hud.WEB / "chat-avatar.html").read_text(), elem_id="avatarPanel",
+                                js_on_load=(hud.WEB / "chat-avatar.js").read_text())
                         local_pick = gr.Dropdown(_local.local_choices(), value=None, allow_custom_value=True,
                                                  label="Model local", elem_id="studioPick")
                         load_btn = gr.Button("Încarcă modelul", variant="primary", elem_id="studioLoad")
@@ -309,7 +318,9 @@ def build_ui():
                                     max_new = gr.Slider(16, 4096, value=512, step=16, label="Tokeni noi")
                                     temp = gr.Slider(0, 2, value=0.7, step=0.05, label="Temperatură")
                                     top_p = gr.Slider(0.05, 1, value=0.95, step=0.05, label="Top P")
-                            new_chat.click(lambda: ([], [], None, ""), None, [chatbot, api_hist, chat_id, chat_stats])
+                            new_chat.click(lambda: ([], [], None, "", None, gr.update(value=None, visible=False),
+                                                    gr.update(value=None)), None,
+                                           [chatbot, api_hist, chat_id, chat_stats, msg, hist_file, hist_pick])
                             retry.click(
                                 _chat.regenerate, [chatbot, api_hist, sys_p, max_new, temp, top_p],
                                 [chatbot, msg, chat_stats, api_hist, chat_id], show_progress="hidden").then(
@@ -320,7 +331,8 @@ def build_ui():
                             hist_pick.focus(lambda v: gr.update(choices=_chat.chat_list(), value=v), hist_pick, hist_pick)
                             hist_open.click(_chat.chat_open, hist_pick, [chatbot, api_hist, sys_p, chat_id, chat_stats])
                             hist_exp.click(_chat.chat_export, [chat_id, chatbot, sys_p], [hist_file, chat_stats])
-                            hist_del.click(_chat.chat_delete, hist_pick, [hist_pick, chat_stats])
+                            hist_del.click(_chat.delete_from_archive, [hist_pick, chat_id],
+                                           [hist_pick, chat_stats, chatbot, api_hist, chat_id, hist_file])
 
                         with gr.Column(visible=False, elem_id="imageStudio") as imggen_box:
                             gr.HTML('<div class="modeHead">' + hud.glyph("image") + 'Generare de imagini</div>')
@@ -469,22 +481,19 @@ def build_ui():
                 cmp_unload.click(_compare.stop_pair, None, [cmp_msg, cmp_st_a, cmp_st_b, cmp_score_md], **pair_queue)
                 cmp_ref.click(lambda: (gr.update(choices=_compare.cmp_choices()),) * 2, None, [cmp_a, cmp_b])
                 gr.on([cmp_q.submit, cmp_send.click], _compare.cmp_run,
-                      [cmp_q, cmp_chat_a, cmp_chat_b, cmp_sys, cmp_max, cmp_temp],
+                      [cmp_q, cmp_chat_a, cmp_chat_b, cmp_sys, cmp_max, cmp_temp, cmp_a, cmp_b],
                       [*pair_outputs, cmp_q], show_progress="hidden", **pair_queue)
                 for btn, v in ((v_a, "A"), (v_t, "="), (v_b, "B")):
-                    btn.click(lambda h, v=v: _compare.cmp_vote(v, h), cmp_chat_a, cmp_score_md, **pair_queue)
+                    btn.click(lambda a, b, v=v: _compare.cmp_vote(v, a, b), [cmp_chat_a, cmp_chat_b], cmp_score_md, **pair_queue)
                 cmp_clear.click(_compare.reset_pair, None, [*pair_outputs, cmp_score_md], **pair_queue)
                 demo.load(_compare.reset_pair, None, [*pair_outputs, cmp_score_md], show_progress="hidden")
 
             # --- Documente: model care răspunde doar din documentele tale
             with gr.Tab("Documente", id="documente"):
-                gr.HTML('<div class="vault vaultHead"><div><small>HF LAB &nbsp; / &nbsp; DOCUMENTE</small>'
-                        '<h1>Asistent pe documentele tale</h1></div></div>')
-                gr.Markdown("Alege un model și o bază de documente: modelul răspunde **doar** din ele și arată de unde a "
-                            "luat fiecare informație. Dacă nu găsește, spune că nu găsește, fără să inventeze. "
-                            "Totul rămâne pe acest calculator.")
-                with gr.Row(equal_height=False):
-                    with gr.Column(scale=3, min_width=280):
+                gr.HTML(ops.heading("book", "DOCUMENTE", "Asistent pe documente"))
+                with gr.Row(equal_height=False, elem_classes=["opsArea"]):
+                    with gr.Column(scale=3, min_width=280, elem_classes=["opsPanel"]):
+                        gr.HTML('<h3>Surse locale</h3>')
                         with gr.Row():
                             rag_model = gr.Dropdown(_rag.chat_models(), value=None, allow_custom_value=True,
                                                     label="Model", scale=4)
@@ -503,11 +512,12 @@ def build_ui():
                         kb_add = gr.Button("Adaugă în bază", variant="primary")
                         kb_msg = gr.Markdown()
                         with gr.Accordion("Documentele din bază", open=False):
-                            kb_df = gr.Dataframe(value=_rag.docs_rows(_kbs[0] if _kbs else None),
+                            docs = _rag.docs_rows(_kbs[0] if _kbs else None)
+                            kb_df = gr.Dataframe(value=docs,
                                                  headers=["document", "pagini", "fragmente", "mărime", "adăugat"],
                                                  interactive=False, wrap=True, max_height=300)
                             with gr.Row():
-                                kb_doc = gr.Dropdown([], label="Document", scale=3, allow_custom_value=True)
+                                kb_doc = gr.Dropdown([row[0] for row in docs], value=None, label="Document", scale=3)
                                 kb_rm = gr.Button("Scoate", scale=1, min_width=80)
                             kb_del = gr.Button("Șterge toată baza", variant="stop", size="sm")
                         with gr.Accordion("Reguli de răspuns", open=False):
@@ -515,8 +525,9 @@ def build_ui():
                                                                        "relevante (altfel „Nu găsesc…”)")
                             rag_k = gr.Slider(2, 12, value=6, step=1, label="Câte fragmente primește modelul")
                             rag_max = gr.Slider(128, 4096, value=1024, step=64, label="Lungime maximă a răspunsului (tokeni)")
-                    with gr.Column(scale=7, min_width=350):
-                        rag_chat = gr.Chatbot(height="clamp(320px, 50vh, 640px)", label="Întrebări", show_label=False,
+                    with gr.Column(scale=7, min_width=320, elem_classes=["opsPanel"]):
+                        gr.HTML('<h3>Conversație cu surse</h3><p>În modul strict, modelul caută răspunsul în baza selectată.</p>')
+                        rag_chat = gr.Chatbot(elem_id="docChat", height="clamp(320px, 50vh, 640px)", label="Întrebări", show_label=False,
                                               buttons=["copy", "copy_all"],
                                               placeholder='<div class="studioWelcome"><strong>Întreabă documentele</strong>'
                                               '<p>Răspunsurile vin doar din documentele bazei alese, cu sursele [1], [2]…'
@@ -536,7 +547,7 @@ def build_ui():
                                               progress=progress)[0]
                 rag_load.click(rag_load_model, [rag_model, ngl, threads, nctx, engine, numa], rag_load_msg)
                 rag_model.focus(lambda v: gr.update(choices=_rag.chat_models(), value=v), rag_model, rag_model)
-                kb_pick.change(_rag.kb_refresh, kb_pick, kb_outs, show_progress="hidden")
+                kb_pick.input(_rag.kb_refresh, kb_pick, kb_outs, show_progress="hidden")
                 kb_create.click(_rag.ui_create, kb_new, [*kb_outs, kb_new, kb_msg])
                 kb_add.click(_rag.ui_add, [kb_pick, kb_files, kb_folder], [*kb_outs, kb_files, kb_folder, kb_msg],
                              concurrency_id="rag_index", concurrency_limit=1)
@@ -546,135 +557,176 @@ def build_ui():
                       [rag_chat, rag_q], show_progress="hidden")
                 rag_clear.click(lambda: [], None, rag_chat)
 
-            # --- Benchmark
+            # --- Servere
             with gr.Tab("Servere", id="servere"):
-                gr.Markdown("Testează modele care rulează în **Ollama, LM Studio, Jan, llama.cpp, vLLM, SGLang, "
-                            "Docker Model Runner, Lemonade** – prin API-ul lor compatibil OpenAI. "
-                            "După conectare, chat-ul din 🧪 Testare și ⏱️ Benchmark folosesc serverul ales, "
-                            "așa că poți compara viteza aplicațiilor între ele.")
-                scan_btn = gr.Button("Detectează serverele pornite")
-                scan_df = gr.Dataframe(headers=["aplicație", "URL", "stare", "modele"], interactive=False, wrap=True)
-                with gr.Row():
-                    srv_preset = gr.Dropdown(list(hf_apps.SERVER_PRESETS), value="Ollama", label="Aplicație", scale=2)
-                    srv_url = gr.Textbox(value=hf_apps.SERVER_PRESETS["Ollama"], label="URL API (/v1)", scale=3)
-                    srv_key = gr.Textbox(label="Cheie API (de obicei goală)", type="password", scale=2)
-                with gr.Row():
-                    srv_models_btn = gr.Button("Listează modelele", scale=1)
-                    srv_model = gr.Dropdown([], label="Model", allow_custom_value=True, scale=3)
-                    srv_connect = gr.Button("Folosește pentru testare", variant="primary", scale=1)
-                srv_msg = gr.Markdown()
-                gr.Markdown("### 🧩 Instalează / dezinstalează aplicații")
-                gr.Markdown("Bifează aplicațiile, apoi apasă un buton. Lângă fiecare nume vezi starea live "
-                            "(✅ instalat / ⬜ neinstalat · 🟢 pornit / ⚪ oprit); se actualizează singură la câteva secunde.")
-                mgr_pick = gr.CheckboxGroup(choices=app_manager.checkbox_choices(), value=[], label="Aplicații",
-                                            show_label=False)
-                with gr.Accordion("Detalii despre aplicații", open=False):
-                    mgr_df = gr.Dataframe(headers=["aplicație", "instalat", "server", "instalare", "mărime", "detalii"],
-                                          value=app_manager.status_rows(), interactive=False, wrap=True,
-                                          column_widths=["13%", "14%", "17%", "11%", "8%", "37%"])
-                with gr.Row():
-                    mgr_model = gr.Dropdown(_servers.mgr_model_choices(), value=None, label="Model pentru server (llama.cpp: GGUF – gol = "
-                                            "primul GGUF local · vLLM/SGLang: folder local sau org/model)",
-                                            allow_custom_value=True, scale=3)
-                    mgr_purge = gr.Checkbox(label="la dezinstalare, șterge și datele/modelele aplicației", value=False,
-                                            scale=2)
-                    mgr_variant = gr.Dropdown([("automat (recomandat: CUDA pe NVIDIA)", "auto"), ("NVIDIA CUDA 13.5", "cuda-13.5"),
-                                               ("NVIDIA CUDA 12.8 (plăci mai vechi)", "cuda-12.8"), ("Vulkan", "vulkan"),
-                                               ("doar CPU", "cpu")], value="auto", label="Variantă llama.cpp (la instalare / actualizare)",
-                                              scale=2)
-                with gr.Row():
-                    mgr_inst = gr.Button("Instalează", variant="primary")
-                    mgr_upd = gr.Button("Actualizează")
-                    mgr_uninst = gr.Button("Dezinstalează", variant="stop")
-                    mgr_start = gr.Button("Pornește")
-                    mgr_stop = gr.Button("Oprește")
-                    mgr_cancel = gr.Button("Anulează acțiunea")
-                    mgr_refresh = gr.Button("Reîmprospătează")
+                gr.HTML(ops.heading("server", "INFRASTRUCTURĂ", "Servere"))
+                node_saved = gr.State({})
+                with gr.Row(elem_id="nodeToolbar", elem_classes=["opsArea"]):
+                    gr.Markdown("Starea API-urilor locale · Pornirea și oprirea folosesc serviciile instalate.")
+                    scan_btn = gr.Button("Actualizează", scale=0, min_width=135)
+                with gr.Accordion("Configurare și conectare API", open=False, elem_id="nodeConfig") as node_panel:
+                    node_help = gr.Markdown(app_manager.APPS["ollama"]["note"])
+                    with gr.Row():
+                        srv_preset = gr.Dropdown(list(hf_apps.SERVER_PRESETS), value="Ollama", label="Aplicație", scale=2)
+                        srv_url = gr.Textbox(value=hf_apps.SERVER_PRESETS["Ollama"], label="URL API (/v1)", scale=3)
+                        srv_key = gr.Textbox(label="Cheie API opțională", type="password", scale=2)
+                    node_model = gr.Dropdown([], label="Model pentru pornirea serverului", visible=False,
+                                             allow_custom_value=True, interactive=True)
+                    gr.Markdown("URL-ul este folosit la conectare. Comenzile și monitorizarea vizează serviciul local. "
+                                "Modelul pentru pornire se aplică la următoarea pornire. Cheia nu se salvează.")
+                    with gr.Row():
+                        node_apply = gr.Button("Salvează în sesiune", variant="primary")
+                        srv_models_btn = gr.Button("Listează modelele")
+                        srv_model = gr.Dropdown([], label="Model pentru testare", allow_custom_value=True, scale=2)
+                        srv_connect = gr.Button("Folosește pentru testare")
+                    srv_msg = gr.Markdown()
+                node_feedback = gr.Markdown(elem_id="nodeFeedback")
+                node_cards = gr.HTML('<div class="nodeSummary">Se verifică serviciile…</div>', elem_id="nodes",
+                                     js_on_load=(hud.WEB / "servers.js").read_text())
+                with gr.Accordion("Inventar API și modele disponibile", open=False):
+                    scan_df = gr.Dataframe(headers=["aplicație", "URL", "stare", "modele"], interactive=False, wrap=True)
                 mgr_msg = gr.Markdown()
                 mgr_bar = gr.HTML()
-                mgr_log = gr.Textbox(label="Jurnal", lines=10, max_lines=20, autoscroll=True, interactive=False)
+                with gr.Accordion("Manager de aplicații", open=False, elem_id="nodeAdmin"):
+                    gr.Markdown("Selectează aplicațiile pe care vrei să le administrezi. Acțiunile de mai jos se aplică tuturor celor bifate.")
+                    mgr_pick = gr.CheckboxGroup(choices=app_manager.checkbox_choices(), value=[], label="Aplicații",
+                                                show_label=False)
+                    with gr.Accordion("Detalii despre aplicații", open=False):
+                        mgr_df = gr.Dataframe(headers=["aplicație", "instalat", "server", "instalare", "mărime", "detalii"],
+                                              value=app_manager.status_rows(), interactive=False, wrap=True,
+                                              column_widths=["13%", "14%", "17%", "11%", "8%", "37%"])
+                    with gr.Row():
+                        mgr_model = gr.Dropdown(_servers.mgr_model_choices(), value=None, label="Model pentru server (llama.cpp: GGUF – gol = "
+                                                "primul GGUF local · vLLM/SGLang: folder local sau org/model)",
+                                                allow_custom_value=True, scale=3)
+                        mgr_purge = gr.Checkbox(label="la dezinstalare, șterge și datele/modelele aplicației", value=False,
+                                                scale=2)
+                        mgr_variant = gr.Dropdown([("automat (recomandat: CUDA pe NVIDIA)", "auto"), ("NVIDIA CUDA 13.5", "cuda-13.5"),
+                                                   ("NVIDIA CUDA 12.8 (plăci mai vechi)", "cuda-12.8"), ("Vulkan", "vulkan"),
+                                                   ("doar CPU", "cpu")], value="auto", label="Variantă llama.cpp (la instalare / actualizare)",
+                                                  scale=2)
+                    with gr.Row():
+                        mgr_inst = gr.Button("Instalează", variant="primary")
+                        mgr_upd = gr.Button("Actualizează")
+                        mgr_uninst = gr.Button("Dezinstalează", variant="stop")
+                        mgr_start = gr.Button("Pornește")
+                        mgr_stop = gr.Button("Oprește")
+                        mgr_cancel = gr.Button("Anulează acțiunea")
+                        mgr_refresh = gr.Button("Reîmprospătează")
+                    mgr_log = gr.Textbox(label="Jurnal", lines=10, max_lines=20, autoscroll=True, interactive=False)
+                node_out = [node_cards, scan_df, services]
+                config_out = [srv_url, srv_key, srv_model, node_model, node_help, srv_msg]
+                def open_dock(saved, evt: gr.EventData):
+                    return gr.Tabs(selected="servere"), *ops.configure(saved, evt)
+
+                services.opendock(open_dock, node_saved, [tabs, node_panel, srv_preset, *config_out],
+                                  show_progress="hidden").success(None, js="""() => {
+                    requestAnimationFrame(() => document.querySelector('#nodeConfig')?.scrollIntoView({block:'start'}))
+                }""")
+                node_cards.configure(ops.configure, node_saved, [node_panel, srv_preset, *config_out], show_progress="hidden")
+                node_cards.control(ops.control, node_saved, node_feedback, concurrency_id="node-action",
+                                   concurrency_limit=1).then(ops.monitor, None, node_out, show_progress="hidden")
+                srv_preset.input(ops.configuration, [srv_preset, node_saved], config_out)
+                node_apply.click(ops.save_config, [srv_preset, srv_url, node_model, node_saved], [node_saved, srv_msg])
                 mgr_timer = gr.Timer(1.0)
-                mgr_in = [mgr_pick, mgr_model, mgr_purge, mgr_variant]
+                mgr_in = [mgr_pick, mgr_model, mgr_purge, mgr_variant, gr.State({})]
                 for btn, act in [(mgr_inst, "install"), (mgr_upd, "update"), (mgr_uninst, "uninstall"), (mgr_start, "start"),
                                  (mgr_stop, "stop"), (mgr_cancel, "cancel")]:
-                    btn.click(lambda k, m, p, v, act=act: _servers.mgr_action(act, k, m, p, v), mgr_in, mgr_msg).then(
-                        _servers.mgr_refresh_all, mgr_pick, [mgr_pick, mgr_df]).then(hf_apps.scan_servers, None, scan_df)
+                    btn.click(lambda k, m, p, v, session, act=act: _servers.mgr_action(act, k, m, p, v, session), mgr_in, mgr_msg).then(
+                        _servers.mgr_refresh_all, mgr_pick, [mgr_pick, mgr_df]).then(ops.monitor, None, node_out, show_progress="hidden")
                 mgr_refresh.click(_servers.mgr_refresh_all, mgr_pick, [mgr_pick, mgr_df]).then(
-                    lambda: gr.update(choices=_servers.mgr_model_choices()), None, mgr_model).then(hf_apps.scan_servers, None, scan_df)
+                    lambda: gr.update(choices=_servers.mgr_model_choices()), None, mgr_model).then(ops.monitor, None, node_out, show_progress="hidden")
                 mgr_seen, mgr_ticks = gr.State(-1), gr.State(0)
                 mgr_timer.tick(_servers.mgr_poll, [mgr_pick, mgr_seen, mgr_ticks],
                                [mgr_bar, mgr_log, mgr_pick, mgr_df, mgr_seen, mgr_ticks])
                 scan_timer = gr.Timer(5.0)
-                scan_timer.tick(hf_apps.scan_servers, None, scan_df)
-                scan_btn.click(hf_apps.scan_servers, None, scan_df)
-                srv_preset.change(_servers.preset_url, srv_preset, srv_url)
+                scan_timer.tick(ops.monitor, None, node_out, show_progress="hidden")
+                scan_btn.click(ops.monitor, None, node_out, show_progress="hidden")
+                srv_url.input(lambda: gr.update(choices=[], value=None), None, srv_model, show_progress="hidden")
                 srv_models_btn.click(_servers.server_list_models, srv_url, [srv_model, srv_msg])
                 srv_connect.click(_servers.server_connect, [srv_url, srv_model, srv_key], [srv_msg] + vis)
 
             with gr.Tab("Benchmark", id="benchmark"):
-                gr.Markdown("Rulează un prompt fix pe modelul încărcat (greedy) și compară viteza între modele / setări.")
-                b_prompt = gr.Textbox(label="Prompt", value=_tools.BENCH_PROMPT)
-                with gr.Row():
-                    b_tokens = gr.Slider(32, 1024, value=256, step=32, label="Tokeni generați")
-                    b_runs = gr.Slider(1, 5, value=2, step=1, label="Rulări")
-                b_models = gr.Dropdown(_local.local_choices(), multiselect=True,
-                                       label="Compară mai multe modele (se încarcă pe rând, cu setările din 🧪 Testare)")
-                with gr.Row():
-                    b_cmp = gr.Button("Compară modelele bifate", variant="primary")
-                    b_btn = gr.Button("Doar modelul încărcat acum")
-                b_msg = gr.Markdown()
-                _rows = _tools.bench_load()
-                b_chart = gr.BarPlot(_tools.bench_chart(_rows), x="model", y="viteza", y_title="tok/s", y_lim=_tools.chart_ylim(_rows), title="Viteză (ultimul rezultat per model)",
-                                     height=280)
-                b_df = gr.Dataframe(value=_rows, headers=_tools.BENCH_HEADERS, interactive=False, wrap=False, max_height=360)
-                with gr.Row():
-                    b_exp = gr.Button("Exportă CSV")
-                    b_clear = gr.Button("Șterge istoricul", variant="stop")
-                    b_file = gr.File(label="CSV")
-                b_btn.click(_tools.run_benchmark, [b_prompt, b_tokens, b_runs], [b_df, b_chart, b_msg])
-                b_cmp.click(_tools.run_compare, [b_models, b_prompt, b_tokens, b_runs, engine, ngl, nctx, threads, numa],
-                            [b_df, b_chart, b_msg])
-                b_models.focus(lambda v: gr.update(choices=_local.local_choices(), value=v), b_models, b_models)
-                b_exp.click(_tools.export_bench, None, b_file)
-                b_clear.click(_tools.bench_clear, None, [b_df, b_chart, b_msg])
+                gr.HTML(ops.heading("speed", "PERFORMANȚĂ", "Benchmark"))
+                bench_summary = gr.HTML(ops.bench_summary())
+                with gr.Column(elem_classes=["opsPanel", "opsArea"]):
+                    gr.HTML('<h3>Test de viteză</h3><p>Modelele rulează succesiv cu același prompt și aceiași parametri.</p>')
+                    b_prompt = gr.Textbox(label="Prompt", value=_tools.BENCH_PROMPT)
+                    with gr.Row():
+                        b_tokens = gr.Slider(32, 1024, value=256, step=32, label="Tokeni generați")
+                        b_runs = gr.Slider(1, 5, value=2, step=1, label="Rulări")
+                    b_models = gr.Dropdown(_local.local_choices(), multiselect=True,
+                                           label="Compară mai multe modele (se încarcă pe rând, cu setările din 🧪 Testare)")
+                    with gr.Row():
+                        b_cmp = gr.Button("Compară modelele bifate", variant="primary")
+                        b_btn = gr.Button("Doar modelul încărcat acum")
+                    b_msg = gr.Markdown()
+                with gr.Column(elem_classes=["opsPanel", "opsArea"]):
+                    gr.HTML('<h3>Rezultate și istoric</h3>')
+                    _rows = _tools.bench_load()
+                    b_chart = gr.BarPlot(_tools.bench_chart(_rows), x="model", y="viteza", y_title="tok/s", y_lim=_tools.chart_ylim(_rows), title="Viteză (ultimul rezultat per model)",
+                                         height=280)
+                    b_df = gr.Dataframe(value=_rows, headers=_tools.BENCH_HEADERS, interactive=False, wrap=False, max_height=360)
+                    with gr.Row():
+                        b_exp = gr.Button("Exportă CSV")
+                        b_clear = gr.Button("Șterge istoricul", variant="stop")
+                        b_file = gr.File(label="CSV")
+                    b_btn.click(_tools.run_benchmark, [b_prompt, b_tokens, b_runs], [b_df, b_chart, b_msg])
+                    b_cmp.click(_tools.run_compare, [b_models, b_prompt, b_tokens, b_runs, engine, ngl, nctx, threads, numa],
+                                [b_df, b_chart, b_msg])
+                    b_models.focus(lambda v: gr.update(choices=_local.local_choices(), value=v), b_models, b_models)
+                    b_exp.click(_tools.export_bench, None, b_file)
+                    b_clear.click(_tools.bench_clear, None, [b_df, b_chart, b_msg])
 
-                gr.Markdown("### 🎯 Test de calitate\n"
-                            f"{len(_quality.QUESTIONS)} întrebări cu răspuns cunoscut (matematică, logică, cunoștințe, română, "
-                            "respectarea instrucțiunilor, cod), notate automat. Codul generat rulează într-un proces "
-                            "separat, cu timp și memorie limitate. Folosește modelele bifate mai sus sau modelul încărcat.")
-                with gr.Row():
-                    q_cmp = gr.Button("Notează modelele bifate", variant="primary")
-                    q_cur = gr.Button("Doar modelul încărcat acum")
-                    q_clear = gr.Button("Șterge scorurile", variant="stop")
-                q_msg = gr.Markdown()
-                q_df = gr.Dataframe(value=_quality.quality_rows(), headers=_quality.HEADERS, interactive=False,
-                                    wrap=False, max_height=320, label="Scoruri")
-                with gr.Accordion("Răspunsurile ultimului model", open=False):
-                    q_det = gr.Dataframe(headers=["categorie", "întrebare", "răspuns", "corect"], interactive=False,
-                                         wrap=True, max_height=420)
-                with gr.Accordion("Întrebări proprii", open=False):
-                    gr.Markdown(_quality.CUSTOM_HELP)
-                    q_custom = gr.Button("Creează / verifică fișierul cu întrebări proprii")
-                    q_custom_md = gr.Markdown()
-                    q_custom.click(_quality.create_custom_file, None, q_custom_md)
-                q_plot = gr.ScatterPlot(_quality.quality_speed(), x="viteza", y="scor", color="model",
-                                        x_title="viteză (tok/s)", y_title="scor calitate (%)", height=300,
-                                        title="Calitate × viteză (sus-dreapta = cel mai bun compromis)")
-                q_cur.click(_quality.ui_quality_current, None, [q_df, q_det, q_msg]).then(
-                    _quality.quality_speed, None, q_plot)
-                q_cmp.click(_quality.ui_quality_compare, [b_models, engine, ngl, nctx, threads, numa], [q_df, q_det, q_msg]).then(
-                    _quality.quality_speed, None, q_plot)
-                q_clear.click(_quality.quality_clear, None, [q_df, q_det, q_msg]).then(_quality.quality_speed, None, q_plot)
-                b_df.change(_quality.quality_speed, None, q_plot, show_progress="hidden")
+                b_df.change(ops.bench_summary, None, bench_summary, show_progress="hidden")
+                with gr.Column(elem_classes=["opsPanel", "opsArea"]):
+                    gr.Markdown("### 🎯 Test de calitate\n"
+                                f"{len(_quality.QUESTIONS)} întrebări cu răspuns cunoscut (matematică, logică, cunoștințe, română, "
+                                "respectarea instrucțiunilor, cod), notate automat. Codul generat rulează într-un proces "
+                                "separat, cu timp și memorie limitate. Folosește modelele bifate mai sus sau modelul încărcat.")
+                    with gr.Row():
+                        q_cmp = gr.Button("Notează modelele bifate", variant="primary")
+                        q_cur = gr.Button("Doar modelul încărcat acum")
+                        q_clear = gr.Button("Șterge scorurile", variant="stop")
+                    q_msg = gr.Markdown()
+                    q_df = gr.Dataframe(value=_quality.quality_rows(), headers=_quality.HEADERS, interactive=False,
+                                        wrap=False, max_height=320, label="Scoruri")
+                    with gr.Accordion("Răspunsurile ultimului model", open=False):
+                        q_det = gr.Dataframe(headers=["categorie", "întrebare", "răspuns", "corect"], interactive=False,
+                                             wrap=True, max_height=420)
+                    with gr.Accordion("Întrebări proprii", open=False):
+                        gr.Markdown(_quality.CUSTOM_HELP)
+                        q_custom = gr.Button("Creează / verifică fișierul cu întrebări proprii")
+                        q_custom_md = gr.Markdown()
+                        q_custom.click(_quality.create_custom_file, None, q_custom_md)
+                    q_plot = gr.ScatterPlot(_quality.quality_speed(), x="viteza", y="scor", color="model",
+                                            x_title="viteză (tok/s)", y_title="scor calitate (%)", height=300,
+                                            title="Calitate × viteză (sus-dreapta = cel mai bun compromis)")
+                    q_cur.click(_quality.ui_quality_current, None, [q_df, q_det, q_msg]).then(
+                        _quality.quality_speed, None, q_plot)
+                    q_cmp.click(_quality.ui_quality_compare, [b_models, engine, ngl, nctx, threads, numa], [q_df, q_det, q_msg]).then(
+                        _quality.quality_speed, None, q_plot)
+                    q_clear.click(_quality.quality_clear, None, [q_df, q_det, q_msg]).then(_quality.quality_speed, None, q_plot)
+                    b_df.change(_quality.quality_speed, None, q_plot, show_progress="hidden")
 
             # --- Sistem
             with gr.Tab("Sistem", id="sistem"):
-                sys_md = gr.Markdown()
-                gr.Button("Reîmprospătează").click(_tools.system_info, None, sys_md)
+                gr.HTML(ops.heading("chip", "TELEMETRIE", "Sistem"))
+                gr.HTML('<div id="systemLive" class="opsTiles">' + ''.join(
+                    f'<article><small>{key}</small><b id="live{key}">N/A</b><meter min="0" max="100" '
+                    f'aria-label="{key}" hidden></meter></article>' for key in ("CPU", "GPU", "RAM", "VRAM")) + '</div>')
+                sys_tiles = gr.HTML()
+                sys_refresh = gr.Button("Actualizează configurația", variant="primary")
+                with gr.Accordion("Raport complet și recomandări", open=False):
+                    sys_md = gr.Markdown()
+                sys_refresh.click(ops.system_report, None, [sys_tiles, sys_md])
 
             with gr.Tab("Setări", id="settings"):
+                gr.HTML(ops.heading("settings", "PREFERINȚE", "Setări"))
                 gr.HTML('<div id="options"></div>')
+
             with gr.Tab("Personalizare", id="themes"):
+                gr.HTML(ops.heading("theme", "ASPECT", "Personalizare"))
                 gr.HTML('<div id="themes"></div>')
 
         dl_btn.click(_downloads.start_download, [repo, gguf_pick, dl_dest], dl_msg, concurrency_id="download", concurrency_limit=1)
@@ -773,6 +825,6 @@ def build_ui():
         demo.load(lambda: _engine.task_visibility(MODEL.get("task")), None, vis, show_progress="hidden")
         demo.load(_account.try_saved_token, None, login_status)
         demo.load(_local.local_table, None, [local_df, local_info])
-        demo.load(_tools.system_info, None, sys_md)
-        demo.load(hf_apps.scan_servers, None, scan_df)
+        demo.load(ops.system_report, None, [sys_tiles, sys_md])
+        demo.load(ops.monitor, None, node_out, show_progress="hidden")
     return demo

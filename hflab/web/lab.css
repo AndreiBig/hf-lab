@@ -1,7 +1,6 @@
 :root{--rail:224px;--line:color-mix(in srgb,var(--a) 25%,transparent);--glass:color-mix(in srgb,var(--void) 83%,transparent);--mono:"JetBrains Mono","DejaVu Sans Mono",monospace;color-scheme:dark}
 html.compact{--rail:68px}
-html body{background:var(--sky),var(--void)!important;background-attachment:fixed!important}
-body:before{content:"";position:fixed;inset:-60px;pointer-events:none;background:linear-gradient(var(--a) 1px,transparent 1px) 0 0/54px 54px,linear-gradient(90deg,var(--a) 1px,transparent 1px) 0 0/54px 54px,radial-gradient(var(--a) 1px,transparent 2px) 0 0/119px 79px;opacity:.07;animation:rain var(--period) linear infinite}
+body:before{content:"";position:fixed;inset:-60px;pointer-events:none;background:radial-gradient(var(--a) 1px,transparent 2px) 0 0/119px 79px;opacity:.07;animation:rain var(--period) linear infinite}
 @keyframes rain{to{transform:translateY(54px)}}
 @keyframes spin{to{transform:rotate(360deg)}}
 @keyframes pulse{to{box-shadow:0 0 40px var(--a)}}

@@ -77,3 +77,17 @@
 #studio #chatTools .block{padding:0!important;border:none!important;background:transparent!important}
 
 #studio #chatActions button{min-width:192px!important;white-space:nowrap}
+
+#avatarPanel [data-avatar=milo] .lyra,#avatarPanel [data-avatar=lyra] .milo{display:none}
+#avatarPanel .portrait:before{display:none}
+#avatarPanel .avatarChoice{display:flex;width:min(86%,232px);padding:3px;margin-top:14px;border:1px solid var(--line);border-radius:12px;background:#02071599}
+#avatarPanel .avatarChoice button{flex:1;padding:7px 0;border-radius:9px;color:#c4d6eb;font:600 13px system-ui;cursor:pointer}
+#avatarPanel .avatarChoice button:hover{color:var(--a)}
+#avatarPanel .avatarChoice button[aria-pressed=true]{color:var(--a);background:color-mix(in srgb,var(--a) 14%,transparent);box-shadow:inset 0 0 0 1px var(--line)}
+.miloBlink{transform-origin:130px 100px;animation:miloBlink 5s infinite}
+.miloGaze{animation:miloLook 10s ease-in-out infinite}
+.lyraPulse{transform-origin:130px 104px;animation:lyraGlow 4s ease-in-out infinite alternate;filter:drop-shadow(0 0 10px var(--a))}
+#studio[data-stream=true] .lyraPulse{animation-duration:.65s}
+@keyframes lyraGlow{to{transform:scale(1.13);filter:drop-shadow(0 0 18px var(--a))}}
+@keyframes miloBlink{0%,44%,49%,100%{transform:scaleY(1)}46%{transform:scaleY(.08)}}
+@keyframes miloLook{0%,25%,45%,72%,100%{transform:translate(0)}30%,39%{transform:translate(4px,-2px)}78%,87%{transform:translate(-3px,1px)}}

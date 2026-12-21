@@ -1,0 +1,103 @@
+.opsHead,.opsIcon,.nodeTop,.nodeMeta,.nodeActions,.nodeActions button,.nodeSummary,.prefCard,.skinName{display:flex;align-items:center;gap:12px}
+.opsHead{padding:7px 0 11px;gap:17px}
+.opsHead small,.opsTiles small{color:var(--a);font:600 10px var(--mono);letter-spacing:1.6px;text-transform:uppercase}
+#sections .opsHead h1{font:650 clamp(25px,3vw,34px)/1.2 system-ui;letter-spacing:-1px;margin:6px 0 0;color:#f2f8ff}
+.opsIcon{flex:none;width:52px;height:52px;border-radius:16px;justify-content:center;color:var(--accent,var(--a));border:1px solid currentColor;background:color-mix(in srgb,currentColor 10%,var(--void));box-shadow:0 0 24px color-mix(in srgb,currentColor 15%,transparent),inset 0 0 14px #ffffff0f}
+.opsIcon svg,.nodeActions svg,.prefCard svg{width:26px;height:26px;stroke:currentColor;fill:none;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+.opsPanel,.opsTiles article,.nodeCard,#nodeAdmin,#nodeConfig,#options .prefCard,#themes .skin{background:linear-gradient(145deg,#ffffff06,transparent 58%),color-mix(in srgb,var(--void) 92%,#4579a8)!important;box-shadow:0 12px 25px #0002;border:1px solid #95caff24!important;border-radius:17px!important;color:#eff8ff;padding:18px;min-width:0;overflow-wrap:anywhere}
+#sections .opsPanel h3,#sections .nodeCard h3{color:#f2f8ff;letter-spacing:-.3px;font:630 18px system-ui;margin:0}
+#sections .opsPanel p,#nodeToolbar p,#nodeConfig p{font:14px/1.6 system-ui;color:#b5cbe2}
+.opsPanel .form,#nodeConfig .form,#nodeAdmin .form{background:transparent!important;box-shadow:none!important;border:none!important;gap:10px}
+.opsPanel .block,#nodeConfig .block,#nodeAdmin .block{border-width:1px!important;border-radius:10px!important;border-color:#95caff24!important;min-width:0}
+#sections .opsPanel .hide-container,#nodeToolbar .block,#nodes,#nodeFeedback,#nodeAdmin .hide-container,#nodeConfig .hide-container{border:none!important;background:transparent!important;box-shadow:none!important}
+#sections .identityInfo{background:radial-gradient(ellipse at 90% 0%,var(--line),transparent 65%),var(--glass)!important;justify-content:center;gap:18px;padding:32px}
+.opsPanel button.primary,#nodeConfig button.primary,#nodeAdmin button.primary{background:linear-gradient(112deg,var(--a),color-mix(in srgb,var(--b),white 33%));color:#020c18;font-weight:700;border-radius:11px}
+.opsPanel button.secondary,#nodeConfig button.secondary,#nodeAdmin button.secondary,#nodeToolbar button.secondary{background:var(--glass);color:#d5e6f4;border:1px solid var(--line);border-radius:11px}
+#docChat{background:radial-gradient(ellipse at top,var(--line),transparent 68%),var(--void)!important;border-radius:14px!important}
+#docChat .studioWelcome{display:grid;gap:12px;text-align:center;padding:20px;max-width:420px;color:var(--a)}
+#docChat .studioWelcome strong{font:650 22px system-ui}
+#docChat .bot.message{background:var(--glass);border-left:2px solid var(--a);padding:10px 14px}
+#docChat .user.message{background:var(--line);border-radius:14px 4px 14px 14px;padding:10px 14px}
+.opsTiles,.nodeGrid,#themes,#options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(284px,100%),1fr));gap:15px}
+.opsTiles article{display:grid;align-content:center;gap:9px;border-left:2px solid var(--a)!important}
+.opsTiles b{font:550 16px/1.5 system-ui;color:#edfaff}
+#systemLive{grid-template-columns:repeat(4,minmax(0,1fr))}
+#systemLive article{border-left:1px solid var(--line)!important;background:linear-gradient(135deg,var(--line),transparent),var(--glass)!important}
+#systemLive b{font:600 23px var(--mono)}
+#systemLive meter{width:100%;height:12px;accent-color:var(--a);border:none}
+#systemLive meter::-webkit-meter-bar{background:#ffffff18;border:0}
+#systemLive meter::-webkit-meter-optimum-value{background:linear-gradient(90deg,var(--b),var(--a))}
+#nodeToolbar{align-items:center}
+#nodeToolbar .block,#nodes,#nodeFeedback{padding:0!important}
+#nodeConfig,#nodeAdmin{scroll-margin:20px;padding:6px 12px}
+#nodeFeedback{scroll-margin:20px}
+.nodeSummary{justify-content:space-between;font:12px var(--mono);color:#abbfd5;margin:0 0 16px}
+.nodeSummary b{font:600 15px system-ui;color:var(--a)}
+.nodeGrid .nodeCard{
+ --accent:var(--beam);--rim:color-mix(in srgb,var(--beam) 29%,#10182d);
+ position:relative;display:flex;flex-direction:column;overflow:hidden;padding:0;
+ background:radial-gradient(ellipse 75% 38% at 50% 25%,color-mix(in srgb,var(--beam) 15%,transparent),transparent),linear-gradient(145deg,#0d182a,#040915 75%)!important;
+ border-color:var(--rim)!important;transition:transform .25s,border-color .25s,box-shadow .25s
+}
+.nodeGrid .nodeCard:is(:hover,:focus-within){transform:translateY(-2px);border-color:var(--beam)!important;box-shadow:0 6px 26px #0005,inset 0 0 20px color-mix(in srgb,var(--beam) 10%,transparent)}
+.nodeTop{padding:16px 16px 6px;justify-content:space-between;flex-wrap:wrap;gap:6px}
+.nodeTop .nodeState{margin:0;padding:5px 8px;border:1px solid #ffffff1a;border-radius:20px;background:#03091199;font-size:11px}
+#nodes .nodeCard .hologram{height:112px}
+.nodeState{display:flex;align-items:center;gap:7px;font:12px var(--mono);color:#aec1d6;margin-top:6px}
+.nodeState:before{content:"";width:6px;height:6px;background:currentColor;border-radius:50%}
+[data-status=up] .nodeState,.services [data-up="1"]{color:#5dffbd}
+[data-status=up] .nodeState:before{box-shadow:0 0 9px currentColor;animation:nodePulse 2.4s ease-in-out infinite alternate}
+@keyframes nodePulse{to{opacity:.55}}
+[data-status=pending] .nodeState{color:#fcd483}
+.services [data-up="0"]{color:#93acc2}
+#nodes .nodeCard code{display:block;color:#cadff2;background:none;padding:0;font:12px/1.45 var(--mono);margin:15px 16px 10px;white-space:normal;word-break:break-all}
+.nodeMeta,.nodeNames{color:#a7bad1;font:12px system-ui;margin:0 16px 10px}
+.nodeMeta{justify-content:space-between;gap:6px}
+.nodeMeta b{color:var(--accent);white-space:nowrap;font-weight:550}
+.nodeNames{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:16px}
+.nodeActions{margin-top:auto;gap:8px;border-top:1px solid var(--rim);padding:14px;display:grid;grid-template-columns:1fr 1fr}
+#nodes .nodeActions button{
+ --key:var(--beam);position:relative;overflow:hidden;justify-content:center;gap:8px;color:var(--key);
+ font:600 13px system-ui;border-radius:10px;min-height:40px;
+ background:linear-gradient(115deg,color-mix(in srgb,var(--key) 16%,transparent),color-mix(in srgb,var(--key) 4%,transparent));
+ border:1px solid color-mix(in srgb,var(--key) 38%,transparent);transition:box-shadow .25s,transform .2s
+}
+#nodes .nodeActions button[data-op=settings]{grid-column:1/-1}
+#nodes button[data-op=start]{--key:#68fbc1}
+#nodes button[data-op=stop]{--key:#ff839b}
+#nodes .nodeActions button:disabled{--key:#8296ac;cursor:not-allowed;background:#ffffff03;box-shadow:none;border-color:#95caff20!important}
+#nodes .nodeActions button:enabled:is(:hover,:focus-visible){
+ border-color:var(--key)!important;box-shadow:inset 0 0 15px color-mix(in srgb,var(--key) 18%,transparent),0 0 13px color-mix(in srgb,var(--key) 13%,transparent)
+}
+#nodes .nodeActions button:enabled:active{transform:scale(.97)}
+.nodeActions svg{width:16px;height:16px}
+#nodes .nodeActions svg,#nodes .nodeActions path{color:inherit!important}
+#nodes .nodeActions button:enabled:hover svg{filter:drop-shadow(0 0 4px currentColor)}
+.nodeActions button:enabled:is(:hover,:focus-visible):before{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 30%,#ffffff22,transparent 70%);animation:nodeSweep .65s ease-out both}
+@keyframes nodeSweep{from{transform:translateX(-110%)}to{transform:translateX(110%)}}
+#options,#themes{background:none!important;padding:0!important;border:none!important}
+#options .prefCard,#themes button.skin{margin:0;cursor:pointer;text-align:left;position:relative}
+#options .prefCard{gap:16px;align-items:flex-start;display:flex;min-height:140px;padding:22px}
+#options .prefCard strong,#themes .skin strong{font:600 17px system-ui;color:#effaff}
+#options .prefCard span,#themes .skin span{display:block;font:14px/1.5 system-ui;color:#afc5da;margin:8px 0}
+#options .prefCard input{appearance:none;display:block;width:44px;height:24px;padding:3px;border-radius:14px;background:#233951;border:1px solid #84aec644;margin:14px 0 0;cursor:pointer}
+#options .prefCard input:before{content:"";display:block;width:16px;height:16px;border-radius:50%;background:#c9e6ff;transition:transform .2s}
+#options .prefCard input:checked{background:var(--a)}
+#options .prefCard input:checked:before{transform:translateX(19px);background:#09111c}
+#options .prefCard svg{flex:none;color:var(--a)}
+#themes button.skin{display:block;padding:0;overflow:hidden;--a:var(--swatch);--b:var(--shade)}
+#themes button.skin[aria-pressed=true]{border-color:var(--swatch)!important;box-shadow:0 0 18px color-mix(in srgb,var(--swatch) 15%,transparent)}
+#themes .skinPreview{height:130px;display:grid;place-items:center;background:radial-gradient(ellipse at center,color-mix(in srgb,var(--shade) 40%,transparent),transparent 75%),repeating-linear-gradient(90deg,#ffffff06 0 1px,transparent 1px 18px),#040817}
+.skinPreview i{display:block;width:84px;aspect-ratio:1;border:1px dashed var(--swatch);border-radius:50%;box-shadow:0 0 14px color-mix(in srgb,var(--swatch) 24%,transparent);background:repeating-radial-gradient(circle,transparent 0 9px,color-mix(in srgb,var(--swatch) 50%,transparent) 10px, transparent 11px)}
+.skinPreview i:before{content:"";display:block;margin:10px;border-radius:50%;height:58px;border:2px solid var(--shade);border-inline-color:transparent}
+.skin:hover i{animation:spin 12s linear infinite}
+#themes .skinBody{padding:17px 20px}
+#themes .skinName{justify-content:space-between}
+#themes .skinName b{color:var(--swatch);font:12px var(--mono);visibility:hidden}
+#themes [aria-pressed=true] .skinName b{visibility:visible}
+#sections #toNodes{border:1px solid var(--line);background:var(--glass);color:var(--a);border-radius:11px}
+#sections .services span{font-size:14px;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 18px}
+#sections .services b{font-size:11px;letter-spacing:0}
+#nodeFeedback p{color:var(--a);font-size:14px}
+#nodeConfig .block,#nodeAdmin .block{min-width:0}
+#nodeAdmin .block:not(.hide-container),#nodeConfig .block:not(.hide-container){padding:10px}

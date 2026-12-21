@@ -90,3 +90,66 @@ html.compact #mast button{position:fixed;left:230px;top:15px;z-index:51;backgrou
  #pairLab .pairAxis{grid-template-columns:1fr 1fr}
  #pairLab .pairAxis [role=group]{grid-column:1/-1;grid-row:1;justify-self:center}
 }
+@media(max-width:860px){
+ #systemLive{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .opsHead{gap:11px}
+ .opsHead .opsIcon{width:41px;height:41px}
+ #sections .opsHead h1{font-size:23px}
+ #sections .opsPanel{padding:12px;min-width:0!important;flex-basis:100%!important}
+ #sections .opsPanel .block{max-width:100%}
+ .nodeSummary{font-size:10px}
+}
+
+#sections button.label-wrap>span:first-child{min-width:0;white-space:normal;overflow-wrap:anywhere;text-align:left}
+#sections button:focus-visible,#mast button:focus-visible,#options input:focus-visible{outline:2px solid var(--a)!important;outline-offset:2px}
+html.eco body::before,html.eco * ,html.eco *::before,html.eco *::after{animation:none!important;transition:none!important}
+@media(prefers-reduced-motion:reduce){
+ body::before,#sections *,#sections *::before,#sections *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+}
+
+html[data-lab] body.dark{background:var(--sky),var(--void)!important;background-attachment:fixed!important}
+@media(max-width:1100px){
+ #studio #avatarPanel .portrait{justify-content:center;flex-wrap:wrap}
+ #studio #avatarPanel .avatarChoice{margin:0 0 0 auto}
+}
+@media(max-width:760px){
+ #studio #avatarPanel .portrait{display:grid;grid-template-columns: minmax(0,1fr) minmax(0,1fr);gap:4px;padding:8px;justify-items:center}
+ #studio #avatarPanel .portrait svg{width:148px;grid-row:1/4;grid-column:1}
+ #studio #avatarPanel .avatarChoice{margin:4px 0 0;width:100%}
+ #studio #avatarPanel #studioPhase{text-align:center}
+}
+@media(max-width:980px){
+ #flight .metrics{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ #flight .flightStats span{padding:0 9%!important}
+}
+@media(max-width:760px){
+ #flight .reactor{height:530px!important}
+ #flight .flightTop{inset:12px 5% auto!important}
+ #flight .flightTitle,#flight .flightModel{width:94%!important;left:3%!important;text-align:center!important}
+ #flight .flightTitle{top:56px!important}
+ #flight h1{font-size:31px!important;margin-bottom:3px!important}
+ #flight .flightModel{bottom:150px!important}
+ #flight .flightModel b{font-size:13px!important}
+ #flight .flightStats{grid-template-columns:1fr 1fr!important;gap:12px 0!important}
+ #flight .flightStats span{font-size:11px!important}
+ #flight .flightLabel span{font-size:9px!important}
+ #flight .metrics{gap:9px!important}
+ #flight .metrics article{height:110px!important;padding:12px!important}
+ #flight .metrics b{font-size:19px!important}
+ #flight .track{top:18px!important;right:10px!important}
+}
+@media(min-width:761px){
+ html.compact #sections [role=tablist] [role=tab]{font-size:0!important;justify-content:center;gap:0}
+ html.compact #sections [role=tablist]:before{content:""!important;width:40px!important;padding-inline:0!important}
+}
+@media(max-width:1110px){
+ #sections .services{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
+@media(max-width:540px){
+ #sections .services{gap:9px!important}
+ #sections .dock{padding:10px!important}
+ #sections .dock .name{font-size:13px!important}
+ #sections .dock .hologram{height:84px!important}
+ #sections .dock .state{font-size:11px!important}
+}
+html[data-effects=off] #sections :is(.dock,.nodeCard) *{animation:none!important}

@@ -71,6 +71,7 @@ def cmp_load(a, b, ngl, nctx, threads, numa, progress=gr.Progress()):
                 url, m, mm = _engine.start_llama_server(path, ngl, nctx, threads, numa, None, port=CMP_PORTS[side])
                 CMP[side] = {"kind": "openai", "obj": {"url": url, "model": m, "key": None}, "name": _engine.short_name(val),
                              "device": "llama.cpp" + (" · 👁️" if mm else ""), "tok": None}
+            CMP[side]["selection"] = val
             msgs.append(f"**{side}:** ✅ {CMP[side]['name']} ({CMP[side]['device']})")
         except Exception as e:
             msgs.append(f"**{side}:** ❌ {friendly_error(e)[:300]}")
@@ -78,11 +79,14 @@ def cmp_load(a, b, ngl, nctx, threads, numa, progress=gr.Progress()):
 
 
 def portrait(side):
-    """ID-uri SVG distincte pentru cele trei instanțe ale avatarului."""
-    svg = (Path(__file__).parent / "web" / "avatar.html").read_text()
-    svg = svg[svg.index("<svg"):svg.index("</svg>") + 6]
-    return (f'<div class="portrait face{side}">' +
-            svg.replace('id="ai', f'id="cmp{side}ai').replace('#ai', f'#cmp{side}ai') + '</div>')
+    """Folosește aceleași avatare ca în chat, cu referințe SVG proprii."""
+    name = {"A": "milo", "B": "lyra"}[side]
+    markup = (Path(__file__).parent / "web" / "chat-avatar.html").read_text()
+    start = markup.index(f'<svg class="{name}"')
+    svg = markup[start:markup.index("</svg>", start) + 6]
+    prefix = f"cmp{side}{name}"
+    svg = svg.replace(f'id="{name}', f'id="{prefix}').replace(f"#{name}", f"#{prefix}")
+    return f'<div class="portrait face{side}">{svg}</div>'
 
 
 def metrics(side, phase=None, elapsed=None, first=None, tokens=None, length=None, error=""):
@@ -124,12 +128,15 @@ def stop_pair():
     return "Modelele au fost deconectate.", metrics("A"), metrics("B"), cmp_score()
 
 
-def cmp_run(prompt, hist_a, hist_b, system_prompt, max_new, temperature):
+def cmp_run(prompt, hist_a, hist_b, system_prompt, max_new, temperature, a=None, b=None):
     """Interogări succesive, cu cronometru separat și istoric propriu."""
     if not (prompt or "").strip():
         raise gr.Error("Scrie o întrebare pentru cele două modele.")
     if not all(CMP.values()):
         raise gr.Error("Încarcă întâi ambele modele.")
+    if any("selection" in CMP[side] and CMP[side]["selection"] != selected
+           for side, selected in (("A", a), ("B", b))):
+        raise gr.Error("Selecția s-a schimbat. Apasă „Încarcă ambele” înainte să trimiți.")
     hists = {"A": normalize_history(hist_a), "B": normalize_history(hist_b)}
     stats = {side: metrics(side, "În așteptare") for side in CMP}
     question = {"role": "user", "content": prompt}
@@ -167,10 +174,14 @@ def cmp_run(prompt, hist_a, hist_b, system_prompt, max_new, temperature):
         yield frame()
 
 
-def cmp_vote(choice, hist_a):
-    if not CMP["A"] or not CMP["B"] or not hist_a:
-        return cmp_score()
-    q = next((m["content"] for m in reversed(normalize_history(hist_a)) if m["role"] == "user"), "")
+def cmp_vote(choice, hist_a, hist_b):
+    histories = [normalize_history(h or []) for h in (hist_a, hist_b)]
+    if not all(CMP.values()) or any(len(h) < 2 or h[-1]["role"] != "assistant"
+                                    or not h[-1]["content"] or h[-2]["role"] != "user" for h in histories):
+        raise gr.Error("Poți vota după ce ambele modele au răspuns.")
+    q = histories[0][-2]["content"]
+    if histories[1][-2]["content"] != q:
+        raise gr.Error("Ultimele răspunsuri nu corespund aceleiași întrebări.")
     with open(CMP_VOTES, "a") as f:
         f.write(json.dumps({"data": time.strftime("%Y-%m-%d %H:%M"), "A": CMP["A"]["name"], "B": CMP["B"]["name"],
                             "vot": choice, "intrebare": q[:200]}, ensure_ascii=False) + "\n")

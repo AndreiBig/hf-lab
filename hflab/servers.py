@@ -33,9 +33,6 @@ def server_connect(url, model, key):
             *_engine.task_visibility("text-generation"))
 
 
-MGR = {"confirm": (None, 0)}
-
-
 def mgr_model_choices():
     """Modele locale utile pentru servere: GGUF (llama.cpp) și foldere Transformers (vLLM/SGLang)."""
     out = []
@@ -46,7 +43,7 @@ def mgr_model_choices():
     return out
 
 
-def mgr_action(action, keys, model, purge, variant="auto"):
+def mgr_action(action, keys, model, purge, variant="auto", session=None):
     keys = list(keys or [])
     if action == "cancel":
         return app_manager.cancel_job()
@@ -75,12 +72,13 @@ def mgr_action(action, keys, model, purge, variant="auto"):
         if not todo:
             return "Niciuna dintre aplicațiile bifate nu e instalată."
         names = ", ".join(A[k]["label"] for k in todo)
-        ck, t = MGR["confirm"]
-        if ck != tuple(todo) or time.time() - t > 15:
-            MGR["confirm"] = (tuple(todo), time.time())
+        session = session if session is not None else {}
+        request = (tuple(todo), opts["purge"])
+        ck, t = session.pop("confirm", (None, 0))
+        if ck != request or time.monotonic() - t > 15:
+            session["confirm"] = (request, time.monotonic())
             extra = " împreună cu datele/modelele lor" if purge else ""
             return f"⚠️ Sigur dezinstalezi **{names}**{extra}? Apasă din nou 🗑️ Dezinstalează în 15 secunde ca să confirmi."
-        MGR["confirm"] = (None, 0)
         for k in todo:
             app_manager.stop(k)
         return app_manager.run_queue([(k, "Dezinstalare", (lambda k=k: A[k]["uninstall"](opts))) for k in todo])

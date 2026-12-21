@@ -1,0 +1,68 @@
+#sections [role=tablist]{
+ background:radial-gradient(ellipse 110% 28% at 20% 0%,color-mix(in srgb,var(--b) 23%,transparent),transparent),linear-gradient(165deg,#070e1df5,var(--void) 70%),var(--void);
+ border-right:1px solid var(--line);box-shadow:8px 0 42px #0003,inset -1px 0 18px #0004;
+ scrollbar-width:thin;scrollbar-color:var(--line) transparent;overflow-x:hidden!important;
+ padding:18px 10px!important;gap:clamp(3px,.7vh,9px)
+}
+#sections [role=tablist]:before{
+ content:"HF LAB";font:750 19px system-ui;letter-spacing:3px;color:#effaff;text-shadow:0 0 16px var(--a);
+ padding:8px 6px 21px 48px;margin:0 auto 10px;line-height:30px;
+ background:radial-gradient(circle at 20px 23px,#fff 0 2px,var(--a) 3px,transparent 9px),
+ radial-gradient(circle at 20px 23px,transparent 11px,var(--a) 12px,transparent 13px,transparent 16px,var(--b) 17px,transparent 18px)
+}
+#sections [role=tablist]:after{content:"";flex:0 0 22px;margin:auto 14px 0;background:linear-gradient(90deg,transparent,var(--a),transparent) center/100% 1px no-repeat,radial-gradient(ellipse,var(--line),transparent 70%)}
+#sections [role=tablist] [role=tab]{
+ position:relative;isolation:isolate;overflow:hidden;border-radius:12px;gap:10px;
+ color:#adc2d9;font-weight:520;font-size:13.5px;letter-spacing:-.15px;
+ flex:0 0 clamp(42px,5.6vh,52px)!important;height:auto!important;min-height:42px!important;
+ padding:5px 8px!important;transition:color .22s,border-color .22s,box-shadow .22s
+}
+#sections [role=tab] .navGlyph{box-sizing:border-box;flex:none;width:32px;height:32px;display:grid;place-items:center;position:relative;
+ border-radius:10px;background:linear-gradient(145deg,#b7eaff10,#669aff05);border:1px solid #aadfff19;color:color-mix(in srgb,var(--a) 38%,#bacde5)}
+#sections [role=tab] .navGlyph svg{width:18px;height:18px;stroke-linecap:round;stroke-linejoin:round;transition:transform .3s}
+#sections [role=tab] .navGlyph:after{content:"";position:absolute;inset:-2px;border-radius:50%;border:1px solid transparent;opacity:0}
+#sections [role=tablist] [role=tab]:is([aria-selected=true],:hover,:focus-visible){
+ color:white;border-color:color-mix(in srgb,var(--a) 42%,transparent)!important;
+ background:linear-gradient(108deg,color-mix(in srgb,var(--a) 17%,transparent),color-mix(in srgb,var(--b) 10%,transparent));
+ box-shadow:inset 0 1px 10px var(--line),0 0 18px #0002
+}
+#sections [role=tablist] [role=tab][aria-selected=true]:before{content:"";position:absolute;left:0;top:24%;height:52%;width:3px;background:var(--a);box-shadow:0 0 10px var(--a);border-radius:8px}
+#sections [role=tab]:is([aria-selected=true],:hover,:focus-visible) .navGlyph{
+ color:var(--a);background:var(--void);box-shadow:0 0 18px var(--line);border-color:var(--line)}
+#sections [role=tab]:is(:hover,:focus-visible) .navGlyph:after{opacity:1;border-top-color:var(--a);border-bottom-color:var(--b);animation:spin 2.8s linear infinite}
+#sections [role=tab]:is(:hover,:focus-visible) .navGlyph svg{filter:drop-shadow(0 0 4px var(--a));animation:navLift 1.8s ease-in-out infinite}
+#sections [role=tab]:is(:hover,:focus-visible) .navGlyph path{stroke-dasharray:160;animation:drawGlyph .72s ease-out}
+@keyframes drawGlyph{from{stroke-dashoffset:147}to{stroke-dashoffset:0}}
+@keyframes navLift{50%{transform:translateY(-1px) scale(1.13)}}
+#sections [role=tablist] [role=tab]:after,#sections :is(.dock,.nodeCard):after{
+ content:"";position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .3s;
+ background:radial-gradient(100px circle at var(--mx,30%) var(--my,50%),color-mix(in srgb,var(--beam,var(--a)) 25%,transparent),transparent)}
+#sections [role=tablist] [role=tab]:hover:after,#sections :is(.dock,.nodeCard):hover:after{opacity:1}
+#sections .services{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+#sections .dock{
+ position:relative;display:grid;grid-template-columns:1fr auto;align-items:center;text-align:left;
+ background:radial-gradient(ellipse at 50% 40%,color-mix(in srgb,var(--beam) 13%,transparent),transparent 70%),linear-gradient(140deg,#0c1729,#040914);
+ color:#e7f3ff;border:1px solid color-mix(in srgb,var(--beam) 26%,#11192b);border-radius:16px;
+ overflow:hidden;isolation:isolate;min-width:0;padding:14px 16px;cursor:pointer;transition:transform .26s,box-shadow .26s
+}
+#sections .dock:is(:hover,:focus-visible){transform:translateY(-3px);border-color:var(--beam)!important;box-shadow:inset 0 0 23px color-mix(in srgb,var(--beam) 15%,transparent),0 5px 22px #0006}
+#sections .dock .port{color:#afc2d9;font:11px var(--mono);letter-spacing:1px}
+#sections .dock .jump{width:17px;height:17px;color:var(--beam);justify-self:end}
+#sections :is(.dock,.nodeCard) .hologram{width:100%;height:106px;grid-column:1/-1;color:var(--beam);overflow:visible}
+#sections :is(.dock,.nodeCard) .crystal{filter:drop-shadow(0 0 5px currentColor);animation:levitate 4s ease-in-out infinite}
+#sections :is(.dock,.nodeCard):hover .crystal{animation:launch 1.7s ease-in-out infinite}
+@keyframes launch{50%{transform:translateY(-9px)}}
+#sections :is(.dock,.nodeCard) .relay{stroke-dasharray:16 56;animation:relayFlow 6s linear infinite}
+@keyframes relayFlow{to{stroke-dashoffset:-144}}
+#sections .dock .name{grid-column:1/-1;color:#eef6ff;font:620 16px/1.4 system-ui;letter-spacing:-.25px}
+#sections .dock .state{display:flex;align-items:center;gap:7px;grid-column:1/-1;margin-top:6px;color:#a6bad2;font:12px system-ui}
+#sections .dock .state:before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+#sections .dock[data-up="1"] .state{color:#57fbc1}
+#sections .dock[data-up="1"] .state:before{box-shadow:0 0 9px currentColor}
+#sections .dock[data-up="1"] .relay,#sections .nodeCard[data-status=up] .relay{animation-duration:2s}
+#sections .dock svg *,#sections .nodeCard .hologram *{color:var(--beam)!important}
+#sections .navGlyph svg,#sections .navGlyph path{color:inherit!important}
+#sections :is(.dock,.nodeCard) .crystal path{stroke:var(--beam);fill:var(--beam)}
+#sections .dock .name{grid-row:3}
+#sections .dock .state{grid-row:4}
+#sections .dock{grid-template-rows:auto auto 1fr auto}

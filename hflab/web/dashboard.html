@@ -1,7 +1,22 @@
-<div class="console">
-<div class="hero"><small>01 &nbsp; / &nbsp; NUCLEU AI</small>
-<div class="orb"><i></i><i></i><i></i><strong>HF</strong></div>
-<b id="model"></b><small id="phase"></small></div>
-<div class="metrics"></div>
-<div class="strip"><span>Modele din models/<b id="count"></b></span><span>Ultimul răspuns<b id="speed"></b></span><span>Temperatură GPU<b id="temp"></b></span><span>Consum GPU<b id="watts"></b></span></div>
-</div><h3>Servicii locale</h3>
+<div id="flight">
+  <div class="reactor">
+    <canvas aria-hidden="true"></canvas>
+    <div class="flightTop"><span><i></i> HF LAB &nbsp; / &nbsp; 01</span>
+      <button type="button" aria-pressed="false" title="Restrânge efectele luminoase">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M14 2 4 14h7l-1 8 10-13h-7z"/></svg>
+        <span>Efecte</span>
+      </button>
+    </div>
+    <div class="flightTitle"><h1>Nucleu AI</h1><span id="phase">ÎN AȘTEPTARE</span></div>
+    <div class="flightModel"><small>MODEL ACTIV</small><b id="model">Niciun model încărcat</b></div>
+    <div class="flightStats">
+      <span>Modele locale<b id="count">—</b></span>
+      <span>Ultimul răspuns<b id="speed">—</b></span>
+      <span>Temperatură GPU<b id="temp">—</b></span>
+      <span>Consum GPU<b id="watts">—</b></span>
+    </div>
+  </div>
+  <div class="flightLabel"><h3>Resurse sistem</h3><span>Actualizare la 3 s</span></div>
+  <div class="metrics"></div>
+  <div class="flightLabel"><h3>Servicii locale</h3></div>
+</div>
