@@ -128,6 +128,10 @@ Modelele nu se schimbă singure (fișierul GGUF rămâne același). „Învăța
 
 Discuțiile se salvează în `dialoguri/` și se pot exporta ca Markdown.
 
+**Internet**: implicit „🔒 Doar local”. Cu „🌐 Pot căuta pe internet”, subiectul se caută o dată la început
+(DuckDuckGo, fără cheie), iar modelele pot cere singure o căutare scriind `CAUTĂ: …`; tu poți căuta scriind
+`caută: …` ca moderator. Rezultatele (linkuri + textul primei pagini) le văd ambele modele.
+
 ## Structura codului
 
 - `app.py` — pornire; `hflab/` — modulele: `core` (configurare), `account`, `search`, `downloads`, `local`, `hdd`,

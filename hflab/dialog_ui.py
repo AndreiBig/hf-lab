@@ -49,6 +49,9 @@ def build():
             with gr.Row():
                 first = gr.Radio([("începe A", "A"), ("începe B", "B")], value="A", show_label=False)
                 temp = gr.Slider(0, 1.5, value=0.7, step=0.05, label="Temperatură")
+            web = gr.Radio([("🔒 Doar local", "local"), ("🌐 Pot căuta pe internet", "internet")], value="local",
+                           label="Internet", elem_id="dialogWeb",
+                           info="Cu internet, modelele pot cere singure o căutare (DuckDuckGo); întrebarea pleacă pe internet.")
             auto_learn = gr.Checkbox(True, label="La final, fiecare model își scrie în caiet ce a reținut")
             with gr.Row():
                 start = gr.Button("▶ Start", variant="primary", min_width=90)
@@ -63,7 +66,7 @@ def build():
                                           '<p>Apasă „Pregătește modelele”, apoi „▶ Start”. Pune 👍 / 👎 pe replici: '
                                           'cele bune devin date de antrenare.</p></div>')
             with gr.Row(elem_id="dialogModerate"):
-                mod_in = gr.Textbox(placeholder="Intervino în discuție (moderator)…", show_label=False, scale=5,
+                mod_in = gr.Textbox(placeholder="Intervino în discuție (moderator)… sau „caută: …” pentru o căutare pe internet", show_label=False, scale=5,
                                     container=False)
                 mod_send = gr.Button("Trimite", min_width=90, scale=0)
             with gr.Row():
@@ -103,22 +106,23 @@ def build():
     unload.click(D.unload_models, None, prep_msg)
 
     # --- discuția
-    def do_start(ra, pa, rb, pb, subj, gl, n, ln, fst, t):
+    def do_start(ra, pa, rb, pb, subj, gl, n, ln, fst, t, wb):
         if not (subj or "").strip():
             raise gr.Error("Scrie subiectul discuției.", print_exception=False)
         if not ra.strip() or not rb.strip() or ra.strip().lower() == rb.strip().lower():
             raise gr.Error("Dă celor două modele roluri diferite.", print_exception=False)
         cfg = {"A": {"role": ra.strip(), "persona": pa}, "B": {"role": rb.strip(), "persona": pb},
-               "subject": subj.strip(), "goal": gl, "length": ln, "first": fst}
+               "subject": subj.strip(), "goal": gl, "length": ln, "first": fst, "web": wb}
         d = D.new_dialog(cfg)
         for side in D.SIDES:
             if D.PART.get(side):
                 d[side]["model"] = D.PART[side]["name"]
         yield from D.run(d, n, D.LENGTHS[ln][0], t)
 
-    def do_cont(d, n, t):
+    def do_cont(d, n, t, wb):
         if not d:
             raise gr.Error("Pornește întâi o discuție.", print_exception=False)
+        d["web"] = wb  # se poate schimba între runde
         yield from D.run(d, n, D.LENGTHS.get(d.get("length"), D.LENGTHS["medie"])[0], t)
 
     def maybe_learn(d, on, cur):
@@ -129,12 +133,12 @@ def build():
     run_out = [chat, status, state]
     after = dict(fn=lambda: (gr.update(choices=D.dialog_choices()), gr.update(choices=D.notes_roles())),
                  inputs=None, outputs=[saved, nb_role])
-    start.click(do_start, [a_role, a_persona, b_role, b_persona, subject, goal, turns, length, first, temp],
+    start.click(do_start, [a_role, a_persona, b_role, b_persona, subject, goal, turns, length, first, temp, web],
                 run_out).then(maybe_learn, [state, auto_learn, status], status).then(**after)
-    cont.click(do_cont, [state, turns, temp], run_out).then(
+    cont.click(do_cont, [state, turns, temp, web], run_out).then(
         maybe_learn, [state, auto_learn, status], status).then(**after)
     stop.click(D.request_stop, None, status, queue=False)
-    gr.on([mod_send.click, mod_in.submit], D.moderate, [state, mod_in], [chat, mod_in, state])
+    gr.on([mod_send.click, mod_in.submit], D.moderate, [state, mod_in, web], [chat, mod_in, state])
 
     def on_like(d, evt: gr.LikeData):
         idx = evt.index if isinstance(evt.index, int) else (evt.index or [None])[0]
@@ -150,8 +154,8 @@ def build():
             raise gr.Error("Discuția nu mai există.", print_exception=False)
         return (D.to_chat(d), f"📂 {d['A']['role']} / {d['B']['role']} · {len(d['turns'])} replici", d,
                 d["A"]["role"], d["A"].get("persona", ""), d["B"]["role"], d["B"].get("persona", ""),
-                d.get("subject", ""), d.get("goal", ""))
-    open_btn.click(do_open, saved, [chat, status, state, a_role, a_persona, b_role, b_persona, subject, goal])
+                d.get("subject", ""), d.get("goal", ""), d.get("web", "local"))
+    open_btn.click(do_open, saved, [chat, status, state, a_role, a_persona, b_role, b_persona, subject, goal, web])
 
     # --- caiete și date
     nb_role.change(D.notes_table, nb_role, nb_df)

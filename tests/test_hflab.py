@@ -837,6 +837,28 @@ def test_dialog_messages_roles_and_dataset(tmp_path, monkeypatch):
     ex = [json.loads(x) for x in (tmp_path / "data/toate.jsonl").read_text().splitlines()]
     assert ex[0]["messages"][-1] == {"role": "assistant", "content": "Dar 3/4?"} and "Caiet" not in ex[0]["messages"][0]["content"]
     assert (tmp_path / "data/rol_profesor.jsonl").exists()
-    assert D.rate(d, 2, True)[1].startswith("Mesajele moderatorului")
+    assert D.rate(d, 2, True)[1].startswith("Se notează doar")
     chat = D.to_chat(d)
     assert chat[0]["role"] == chat[1]["role"] == "assistant" and chat[2]["role"] == "user" and "moderator" in chat[2]["content"]
+
+
+def test_dialog_web_search_turns(tmp_path, monkeypatch):
+    import hflab.websearch as W
+    monkeypatch.setattr(D, "DIALOG_DIR", tmp_path / "dlg")
+    monkeypatch.setattr(D, "NOTES_FILE", tmp_path / "notes.json")
+    assert W.asked("Bun.\nCAUTĂ: prețul RTX 5090\n", complete=True) == "prețul RTX 5090"
+    assert W.asked("a\nCaută: pre", complete=True) is None and W.asked("**CAUTĂ:** x y") == "x y"
+    monkeypatch.setattr(W, "research", lambda q: (f"Rezultate pentru {q}: psutil 7.2.2",
+                                                    [{"title": "psutil", "url": "https://psutil.io/", "snippet": ""}]))
+    base = {"A": {"role": "Reporter", "persona": ""}, "B": {"role": "Expert", "persona": ""},
+            "subject": "psutil", "goal": "", "length": "scurtă", "first": "A"}
+    d = D.new_dialog({**base, "web": "local"})
+    assert "Nu ai acces la internet" in D.system_for(d, "A")
+    with pytest.raises(D.gr.Error):
+        D.moderate(d, "caută: psutil")
+    chat, _, d = D.moderate(d, "caută: psutil", "internet")
+    assert d["turns"][-1]["who"] == "web" and "CAUTĂ:" in D.system_for(d, "A")
+    assert "Căutare" in chat[-1]["content"] and "psutil.io" in chat[-1]["content"]
+    m = D.messages_for(d, "A")
+    assert "[Căutare pe internet cerută de moderator]" in m[-1]["content"] and "7.2.2" in m[-1]["content"]
+    assert D.rate(d, 0, True)[1].startswith("Se notează doar")

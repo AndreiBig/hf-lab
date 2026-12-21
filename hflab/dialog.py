@@ -17,6 +17,7 @@ import hf_apps
 from hflab.core import BASE, MODELS_DIR, friendly_error
 import hflab.compare as _compare
 import hflab.engine as _engine
+import hflab.websearch as _web
 
 DIALOG_DIR = BASE / "dialoguri"
 NOTES_FILE = BASE / "caiete_roluri.json"
@@ -202,6 +203,18 @@ def parse_lines(text):
 
 
 # ----------------------------------------------------------------------------- discuția
+def speaker(d, t):
+    return {"user": "Moderator", "web": "Căutare pe internet"}.get(t["who"]) or d[t["who"]]["role"]
+
+
+def by_name(d, t):
+    return "moderator" if t.get("by") == "user" else d[t["by"]]["role"]
+
+
+def web_on(d):
+    return (d or {}).get("web") == "internet"
+
+
 def new_dialog(cfg):
     return {"id": time.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:8], "created": time.strftime("%Y-%m-%d %H:%M"),
             **cfg, "turns": []}
@@ -243,6 +256,8 @@ def system_for(d, side, with_notes=True):
              "și nu repeta ce s-a spus deja; du discuția mai departe."]
     if d.get("goal"):
         parts.append(f"Scopul comun: {d['goal'].strip()}")
+    parts.append(_web.INSTRUCTION if web_on(d) else
+                 "Nu ai acces la internet: folosește doar ce știi și ce s-a spus în discuție.")
     notes = notes_block(me["role"]) if with_notes else ""
     return "\n".join(parts) + (f"\n\n{notes}" if notes else "")
 
@@ -263,6 +278,8 @@ def messages_for(d, side, upto=None, with_notes=True):
             msgs.append({"role": "assistant", "content": t["text"]})
         elif t["who"] == "user":
             pending.append(f"[Moderator]: {t['text']}")
+        elif t["who"] == "web":
+            pending.append(f"[Căutare pe internet cerută de {by_name(d, t)}]\n{t['text']}")
         else:
             pending.append(f"{d[t['who']]['role']}: {t['text']}")
     if pending:
@@ -293,6 +310,10 @@ def to_chat(d, live=None):
     for t in items:
         if t["who"] == "user":
             out.append({"role": "user", "content": f"**Tu (moderator):** {t['text']}"})
+            continue
+        if t["who"] == "web":
+            links = "\n".join(f"- [{x['title']}]({x['url']})" for x in t.get("results", [])[:5]) or t["text"]
+            out.append({"role": "user", "content": f"🌐 **Căutare** pentru {by_name(d, t)}: „{t['query']}”\n\n{links}"})
             continue
         p = d[t["who"]]
         head = f"{'🔵' if t['who'] == 'A' else '🟣'} **{p['role']}** · {t.get('model', '')}"
@@ -327,28 +348,47 @@ def run(d, turns, max_tokens, temperature):
     RUN["stop"].clear()
     status = ""
     try:
+        if web_on(d) and not any(t["who"] == "web" for t in d["turns"]):
+            yield from web_turn(d, "user", d.get("subject", "")[:150])
         for i in range(int(turns)):
             if RUN["stop"].is_set():
                 status = "⏹ Oprit."
                 break
             side = next_side(d)
-            msgs = messages_for(d, side)
-            live = {"who": side, "text": "", "model": PART[side]["name"]}
-            t0, first, n = time.time(), None, 0
-            yield to_chat(d, live), f"Vorbește {d[side]['role']} ({i + 1} / {int(turns)})…", d
-            gen = _gen(side, msgs, max_tokens, temperature)
-            for delta, usage, _think in gen:
-                if RUN["stop"].is_set():
-                    gen.close()
-                    break
-                if usage and usage.get("completion_tokens"):
-                    n = usage["completion_tokens"]
-                if delta:
-                    first = first or time.time()
-                    live["text"] += delta
-                    n = max(n, len(live["text"]) // 4)
-                    yield to_chat(d, live), f"Vorbește {d[side]['role']} ({i + 1} / {int(turns)})…", d
-            text = clean_reply(live["text"], d, side)
+            label = f"Vorbește {d[side]['role']} ({i + 1} / {int(turns)})…"
+            searched = False
+            while True:
+                msgs = messages_for(d, side)
+                live = {"who": side, "text": "", "model": PART[side]["name"]}
+                t0, first, n = time.time(), None, 0
+                yield to_chat(d, live), label, d
+                gen = _gen(side, msgs, max_tokens, temperature)
+                query = None
+                for delta, usage, _think in gen:
+                    if RUN["stop"].is_set():
+                        gen.close()
+                        break
+                    if usage and usage.get("completion_tokens"):
+                        n = usage["completion_tokens"]
+                    if delta:
+                        first = first or time.time()
+                        live["text"] += delta
+                        n = max(n, len(live["text"]) // 4)
+                        # modelul cere o căutare: ne oprim la capătul rândului ca să nu inventeze rezultatele
+                        if web_on(d) and not searched:
+                            query = _web.asked(live["text"], complete=True)
+                            if query:
+                                gen.close()
+                                break
+                        yield to_chat(d, live), label, d
+                if web_on(d) and not searched and not RUN["stop"].is_set():
+                    query = query or _web.asked(live["text"])
+                if query:
+                    searched = True
+                    yield from web_turn(d, side, query)
+                    continue  # același model răspunde acum, cu rezultatele în față
+                break
+            text = clean_reply(_web.ASK.sub("", live["text"]) if web_on(d) else live["text"], d, side)
             if text:
                 gen_time = time.time() - (first or t0)
                 d["turns"].append({"who": side, "text": text, "model": PART[side]["name"], "rate": 0,
@@ -366,17 +406,41 @@ def run(d, turns, max_tokens, temperature):
     yield to_chat(d), status, d
 
 
+def web_turn(d, by, query):
+    """Caută pe internet și pune rezultatele în discuție (le văd ambele modele). by = A, B sau user."""
+    who = "moderator" if by == "user" else d[by]["role"]
+    yield to_chat(d), f"🌐 Caută pe internet pentru {who}: „{query}”…", d
+    try:
+        found, res = _web.research(query)
+    except RuntimeError as e:
+        found, res = f"Căutarea „{query}” nu a mers: {e}. Răspunde cu ce știi.", []
+    d["turns"].append({"who": "web", "by": by, "query": query, "text": found, "results": res,
+                       "time": time.strftime("%H:%M:%S")})
+    save_dialog(d)
+    yield to_chat(d), f"🌐 {len(res)} rezultate pentru „{query}”", d
+
+
 def request_stop():
     RUN["stop"].set()
     return "Se oprește după cuvântul curent…"
 
 
-def moderate(d, text):
+def moderate(d, text, web=None):
     text = (text or "").strip()
     if not d:
         raise gr.Error("Pornește întâi o discuție.", print_exception=False)
+    if web:
+        d["web"] = web
     if not text:
         raise gr.Error("Scrie mesajul.", print_exception=False)
+    q = _web.asked(text)
+    if q:
+        if not web_on(d):
+            raise gr.Error("Internetul e oprit pentru discuția asta. Alege „🌐 Pot căuta pe internet”.",
+                           print_exception=False)
+        for chat, _st, d in web_turn(d, "user", q):
+            pass
+        return chat, "", d
     d["turns"].append({"who": "user", "text": text, "time": time.strftime("%H:%M:%S")})
     save_dialog(d)
     return to_chat(d), "", d
@@ -388,7 +452,7 @@ def rate(d, chat_index, liked):
         return d, ""
     t = d["turns"][chat_index]
     if t["who"] not in SIDES:
-        return d, "Mesajele moderatorului nu se notează."
+        return d, "Se notează doar replicile modelelor."
     t["rate"] = 1 if liked else -1
     save_dialog(d)
     n = dataset_write()
@@ -439,7 +503,7 @@ def judge(d, judge_model, progress=gr.Progress()):
     for k, i in enumerate(todo):
         progress(k / len(todo), desc=f"Arbitrul notează replica {k + 1} / {len(todo)}…")
         t = d["turns"][i]
-        ctx = "\n".join(f"{'Moderator' if x['who'] == 'user' else d[x['who']]['role']}: {x['text'][:600]}"
+        ctx = "\n".join(f"{speaker(d, x)}: {x['text'][:600]}"
                         for x in d["turns"][max(0, i - 4):i]) or "(începutul discuției)"
         prompt = JUDGE_PROMPT.format(ctx=ctx, role=d[t["who"]]["role"], text=t["text"][:2000])
         text = ""
@@ -506,6 +570,9 @@ def export_md(d):
     for t in d["turns"]:
         if t["who"] == "user":
             lines.append(f"> **Moderator:** {t['text']}\n")
+        elif t["who"] == "web":
+            lines.append(f"> 🌐 **Căutare** ({by_name(d, t)}): „{t['query']}”\n"
+                         + "".join(f">\n> - [{x['title']}]({x['url']})" for x in t.get("results", [])) + "\n")
         else:
             mark = {1: " 👍", -1: " 👎"}.get(t.get("rate"), "")
             lines.append(f"**{d[t['who']]['role']}** ({t.get('model', '')}){mark}:\n\n{t['text']}\n")
