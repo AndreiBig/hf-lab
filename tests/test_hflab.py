@@ -743,3 +743,21 @@ def test_auto_title_cuts_on_word():
         "unu doi trei patru cinci șase șapte opt nouă…"
     assert chat.auto_title("") == "Conversație"
 
+
+def test_webui_instances(monkeypatch):
+    from hflab import webui
+    outs = {"ps": "aurora-ai\tghcr.io/open-webui/open-webui:main-slim\t0.0.0.0:3002->8080/tcp, [::]:3002->8080/tcp\n"
+                  "web\tnginx\t0.0.0.0:80->80/tcp\n"
+                  "client\tghcr.io/open-webui/open-webui:v0.13\t127.0.0.1:3100->8080/tcp\n",
+            "inspect": "PORT=8080\nOLLAMA_BASE_URL=http://host.docker.internal:11434\n"}
+    monkeypatch.setattr(webui.subprocess, "run", lambda cmd, **k: SimpleNamespace(
+        stdout=outs["ps" if cmd[1] == "ps" else "inspect"]))
+    monkeypatch.setattr(webui, "_looks_like_webui", lambda url: False)
+    monkeypatch.setattr(webui._prefs, "get", lambda k, d=None: "http://127.0.0.1:3100")
+    got = webui.instances(refresh=True)
+    assert [(f["name"], f["port"], f["public"], f["ollama"]) for f in got] == [
+        ("aurora-ai", 3002, True, "Ollama"), ("client", 3100, False, "Ollama")]
+    assert webui.current_url() == "http://127.0.0.1:3100"  # alegerea din Setări
+    monkeypatch.setattr(webui._prefs, "get", lambda k, d=None: "http://127.0.0.1:9999")
+    assert webui.current_url() == "http://127.0.0.1:3002"  # aleasa nu mai rulează → prima
+    assert "doar local" in webui.choices()[1][0]

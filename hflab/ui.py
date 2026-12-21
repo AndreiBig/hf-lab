@@ -22,6 +22,7 @@ from hflab.core import *  # noqa: F401,F403
 import hflab.account as _account
 import hflab.chat as _chat
 import hflab.memory as _memory
+import hflab.webui as _webui
 import hflab.compare as _compare
 import hflab.downloads as _downloads
 import hflab.engine as _engine
@@ -292,6 +293,9 @@ def build_ui():
                         with gr.Column(elem_id="conversation") as chat_box:
                             with gr.Row(elem_id="chatTools"):
                                 gr.HTML('<div class="modeHead">' + hud.glyph("chat") + 'Conversație</div>')
+                                _wurl = _webui.current_url()
+                                webui_btn = gr.Button("Open WebUI ↗", link=_wurl, link_target="_blank", visible=bool(_wurl), size="sm",
+                                                      min_width=110, scale=0, elem_id="webuiOpen")
                                 new_chat = gr.Button("Conversație nouă", min_width=126, size="sm", scale=0)
                             with gr.Row(elem_id="chatShell", equal_height=False):
                                 # lista conversațiilor salvate (ca la Claude / ChatGPT)
@@ -772,11 +776,25 @@ def build_ui():
                             mem_keep = gr.Button("Păstrează selectate", size="sm")
                             mem_drop = gr.Button("Refuză selectate", size="sm")
                     mem_msg = gr.Markdown()
+                with gr.Column(elem_id="webuiPanel"):
+                    gr.Markdown("### Open WebUI\nButonul „Open WebUI ↗” din Testare / Chat AI deschide instanța aleasă "
+                                "aici. " + _webui.HELP)
+                    with gr.Row():
+                        webui_pick = gr.Dropdown(_webui.choices(), value=_webui.current_url(), label="Instanța folosită",
+                                                 scale=4)
+                        webui_ref = gr.Button("Caută din nou", min_width=110, scale=0)
 
                 def mem_view(note=""):
                     ch = _memory.pending_choices()
                     return (_memory.table(), gr.update(choices=ch, value=[]), gr.update(visible=bool(ch)), note)
                 mem_out = [mem_df, mem_pending, mem_pend_box, mem_msg]
+
+                def webui_set(url):
+                    _prefs.put("webui_url", url)
+                    return _webui.button_update(refresh=False)
+                webui_pick.input(webui_set, webui_pick, webui_btn)
+                webui_ref.click(lambda: (gr.update(choices=_webui.choices(True), value=_webui.current_url()),
+                                         _webui.button_update(False)), None, [webui_pick, webui_btn])
                 settings_tab.select(mem_view, None, mem_out, show_progress="hidden")
                 demo.load(mem_view, None, mem_out, show_progress="hidden")
 
