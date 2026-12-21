@@ -216,8 +216,11 @@ def test_bench_file_roundtrip(tmp_path, monkeypatch):
 
 
 # ----------------------------------------------------------------------------- interfața
-def test_ui_builds():
+def test_ui_builds(monkeypatch, tmp_path):
+    import library
     from hflab.ui import build_ui
+    # Preferințele reale pot porni puntea Docker în procesul de test.
+    monkeypatch.setattr(library, "CONFIG", tmp_path / "config.json")
     assert build_ui() is not None
 
 
@@ -671,9 +674,11 @@ def test_chat_sidebar_title_search_rename_delete(tmp_path, monkeypatch):
     chat.save_chat(a, [{"role": "user", "content": "alt text"}], "")  # titlul rămâne
     assert chat._read(a)["title"] == "Backup HDD"
     assert chat.sidebar_open(a)[5] == "Backup HDD"
-    first = chat.sidebar_delete(b)
+    session = {}
+    first = chat.sidebar_delete(b, "", session)
     assert "din nou" in first[1] and (tmp_path / f"{b}.json").exists()
-    assert chat.sidebar_delete(b)[2:] == ([], [], None) and not (tmp_path / f"{b}.json").exists()
+    assert "din nou" in chat.sidebar_delete(b, "", {})[1]
+    assert chat.sidebar_delete(b, "", session)[2:] == ([], [], None) and not (tmp_path / f"{b}.json").exists()
     now = dt.datetime(2026, 12, 21, 12, 0)
     assert chat.when("2026-12-21 09:05:00", now) == "azi 09:05"
     assert chat.when("2026-12-20 23:00:00", now) == "ieri 23:00"

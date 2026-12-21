@@ -111,8 +111,7 @@ def model_card(value):
 def cards():
     items = [model_card(v) for _, v in local.local_choices()]
     return f"""<section class="vault">
-        <div class="vaultHead"><div><small>HF LAB &nbsp; / &nbsp; BIBLIOTECĂ</small>
-        <h1>Modele instalate</h1></div>
+        <div class="vaultHead">
         <label>{glyph("search")}<input type="search" placeholder="Caută în bibliotecă" aria-label="Caută în bibliotecă"></label>
         <button data-op="rescan" title="Reîmprospătează" aria-label="Reîmprospătează">{glyph("refresh")}</button></div>
         <div class="vaultBar"><button data-filter="all" aria-pressed="true">Toate</button>

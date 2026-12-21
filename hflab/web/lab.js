@@ -13,7 +13,7 @@
  let old,series={},data={},sound
  const put=(id,v)=>{let el=$('#'+id);if(el&&el.textContent!==String(v))el.textContent=v}
  document.addEventListener('pointermove',event=>{
-   const target=event.target.closest('#sections [role=tab],#sections .dock,#sections .nodeCard,#systemLive .sysUnit,#docLibrary button,#options .prefCard')
+   const target=event.target.closest('#sections [role=tab],#sections .dock,#sections .nodeCard,#systemLive .sysUnit,#docLibrary button,#options .prefCard,.toneCard,.labBanner,.dialogSide')
    if(!target||event.pointerType==='touch'||root.classList.contains('eco')||matchMedia('(prefers-reduced-motion: reduce)').matches)return
    const rect=target.getBoundingClientRect()
    target.style.setProperty('--mx',event.clientX-rect.left+'px')
@@ -55,21 +55,6 @@
    document.querySelectorAll('#sections [role=tablist] [role=tab]').forEach((el,i)=>{
      if(!el.querySelector('svg')&&paths[i]){el.title=el.textContent.trim();el.insertAdjacentHTML('afterbegin','<span class="navGlyph" aria-hidden="true">'+icon(i)+'</span>')}
    })
-   const box=$('#themes')
-   if(box&&!box.childElementCount){
-     themes.forEach((k,i)=>{
-         const el=document.createElement('button')
-         el.className='skin'
-         el.style.setProperty('--shade',['#2476ff','#984bff','#bf1e37','#00973a','#b579ff','#536bff'][i])
-         el.setAttribute('aria-pressed',String((pref('theme')||themes[0])===k))
-         el.innerHTML='<div class="skinPreview"><i></i></div><div class="skinBody"><div class="skinName"><strong>'+k+'</strong><b>ACTIVĂ</b></div><span>'+['Cyan și albastru electric','Violet și roz neon','Roșu metalic','Verde digital','Turcoaz și violet','Albastru cosmic'][i]+'</span></div>'
-         el.style.setProperty('--swatch',['#40ecff','#ff80e8','#ff6057','#57ff98','#52ffda','#8ecaff'][i])
-         el.onmouseenter=()=>select(k)
-         el.onmouseleave=()=>select(pref('theme')||themes[0])
-         el.onclick=()=>{save('theme',k);select(k);box.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b===el)))}
-         box.append(el)
-     })
-   }
    const raw=$('#sample')?.textContent
    if(raw&&raw!==old?.raw){
      data=JSON.parse(raw)

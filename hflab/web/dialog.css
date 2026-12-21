@@ -1,12 +1,55 @@
-#dialogHead,#trainHead{margin:2px 0 10px}
-#dialogHead small,#trainHead small{color:var(--a);letter-spacing:2px;font-size:11px}
-#dialogHead h1,#trainHead h1{margin:4px 0 2px;font-size:26px}
-#dialogHead p,#trainHead p{color:#a6bad1;margin:0;font-size:13px}
-#dialogStudio,#trainStudio{gap:14px;flex-wrap:nowrap}
-#dialogSetup,#dialogDesk,#trainSetup,#trainDesk{border:1px solid var(--edge);border-radius:15px;background:var(--void);padding:12px;gap:9px}
-#dialogSetup .dialogSide{border-radius:12px;padding:2px;border:1px solid color-mix(in srgb,var(--a) 40%,transparent)}
-#dialogSetup .dialogSide.sideB{border-color:color-mix(in srgb,var(--b) 70%,transparent)}
-#dialogStatus,#trainMem{min-height:22px;font-size:13px;color:#a6bad1}
-#dialogChat sub{color:#6f8aa5}
+.labBanner,.paletteIntro,.paletteTools,.toneCard{--rim:color-mix(in srgb,var(--a) 28%,#101930)}
+.labBanner{display:flex;justify-content:space-between;align-items:center;gap:14px;position:relative;overflow:hidden;padding:5px 4%;border:1px solid var(--rim);border-radius:20px;background:radial-gradient(ellipse at 82% 55%,color-mix(in srgb,var(--b) 30%,transparent),transparent 54%),linear-gradient(125deg,#0d1930,#040916)}
+.labBanner>div{padding:16px 0}
+#sections :is(.labBanner,.paletteIntro) small{font:600 11px var(--mono);letter-spacing:1.9px;color:var(--a)}
+#sections :is(.labBanner,.paletteIntro) h1{color:#f3faff;font:670 clamp(28px,3vw,42px)/1.13 system-ui;letter-spacing:-1.35px;margin:6px 0}
+#sections :is(.labBanner,.paletteIntro) p{color:#bbd1e8;font:14px/1.5 system-ui;margin:0}
+#sections svg.haloArt{width:min(36%,300px);max-height:160px;flex:none;overflow:visible}
+#sections .haloArt,#sections .haloArt *{color:var(--a)!important}
+.haloSpin{animation:spin 15s linear infinite;transform-origin:0 0}
+.haloFloat{animation:levitate 4s ease-in-out infinite alternate}
+.haloBand,.haloLight{filter:drop-shadow(0 0 4px currentColor)}
+.haloBand{animation:haloTravel 10s linear infinite}
+.haloFlux{stroke-dasharray:6 9;animation:haloTravel 5s linear infinite}
+.haloRain{animation:haloTravel 12s linear infinite}
+.haloSound path{animation:speak .85s ease-in-out infinite alternate}
+.haloSound path:nth-child(even){animation-delay:-.6s}
+@keyframes haloTravel{to{stroke-dashoffset:-150}}
+#paletteLab{container-type:inline-size}
+.paletteTools{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:17px 0;padding:12px 15px;border:1px solid var(--rim);border-radius:14px;background:linear-gradient(110deg,var(--line),transparent),#07101f}
+.paletteTools strong{margin-right:auto;font:600 13px var(--mono);color:var(--a)}
+#sections .paletteTools button{font:600 14px system-ui;color:#e3f3ff;background:#070e20;border:1px solid var(--rim);padding:10px 18px;border-radius:10px}
+#sections .paletteTools [data-save]{background:var(--a);color:#050e18}
+#sections .paletteTools button:disabled{opacity:.55;cursor:default}
+.toneGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px;padding:3px}
+#sections .toneCard{position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:17px 20px;text-align:left;background:linear-gradient(0deg,#030816ed,transparent 90%),var(--sky),var(--void);border:1px solid var(--rim);border-radius:18px;transition:transform .28s,box-shadow .3s}
+#sections .toneCard .haloArt{width:100%;height:136px;align-self:center;transition:transform .3s}
+#sections .toneCard:hover .haloArt{transform:scale(1.07)}
+#sections .toneCard strong{font:700 17px var(--mono);color:var(--a);letter-spacing:2px}
+#sections .toneCard span{font:13px system-ui;color:#c5d7ed}
+#sections .toneCard b{position:absolute;top:10px;right:11px;background:#060b19dd;padding:4px 9px;border-radius:14px;color:var(--a);font:11px var(--mono);border:1px solid var(--rim)}
+#sections .toneCard:is(:hover,[aria-pressed=true]){border-color:var(--a)!important;box-shadow:inset 0 0 23px color-mix(in srgb,var(--a) 12%,transparent),0 0 13px color-mix(in srgb,var(--a) 13%,transparent)}
+#sections .toneCard[aria-pressed=true] strong:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--a);box-shadow:0 0 10px var(--a);margin:0 10px 2px 0}
+:is(.labBanner,.toneCard):hover:after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(160px circle at var(--mx,50%) var(--my,50%),color-mix(in srgb,var(--a) 19%,transparent),transparent)}
+#dialogStudio,#trainStudio{gap:16px;flex-wrap:nowrap}
+#sections :is(#dialogSetup,#dialogDesk,#trainSetup,#trainDesk,#accessDesk .opsPanel){
+ border:1px solid var(--line)!important;border-radius:18px;background:linear-gradient(125deg,#0e1b31,#050c18)!important;padding:17px;gap:13px;min-width:0!important;overflow-wrap:break-word}
+#sections :is(#trainStudio,#dialogStudio,#accessDesk) h3{border-left:3px solid var(--a);color:#eff9ff;font:620 18px system-ui;letter-spacing:-.3px;padding-left:12px;margin:3px 0}
+#sections :is(#trainStudio,#dialogStudio) :is(.form,.block){min-width:0!important;border-color:#95caff24;border-radius:11px;max-width:100%}
+#sections :is(#trainStudio,#dialogStudio) .form{background:transparent!important;border:0!important}
+#sections :is(#trainStudio,#dialogStudio) p{font:14px/1.55 system-ui;color:#bfd0e4}
+#sections :is(#trainStudio,#dialogStudio) button:is(.primary,.secondary,.stop){font:600 13px system-ui;border-radius:10px;min-height:39px;padding:9px;white-space:normal;overflow-wrap:normal}
+#sections :is(#dialogStudio,#trainStudio) button.primary{background:linear-gradient(110deg,var(--a),color-mix(in srgb,var(--b) 60%,#fff));color:#040d18;box-shadow:0 0 20px var(--line)}
+#sections :is(#dialogStudio,#trainStudio) button.secondary{background:#071225;color:#dcedff;border:1px solid var(--line)}
+#sections :is(#dialogStudio,#trainStudio) button.stop{background:#ff61731a;border:1px solid #ff7b8855;color:#ff9da7}
+#dialogSetup .dialogSide{--beam:var(--a);border-radius:14px;padding:6px;border:1px solid color-mix(in srgb,var(--beam) 42%,transparent);background:linear-gradient(125deg,color-mix(in srgb,var(--beam) 13%,transparent),transparent)}
+#dialogSetup .dialogSide.sideB{--beam:#bd9cff}
+#dialogSetup .dialogSide:hover{box-shadow:inset 0 0 30px color-mix(in srgb,var(--beam) 12%,transparent)}
+#dialogSetup .dialogSide .block{--block-label-text-color:var(--beam)}
+#dialogStatus,#trainMem,#trainStatus{min-height:23px;font:13px var(--mono);color:var(--a)}
+#dialogChat{background:radial-gradient(ellipse at top,var(--line),transparent 68%),#050c18!important;border:1px solid var(--line)!important;border-radius:15px!important}
+#dialogChat .studioWelcome{display:grid;gap:10px;text-align:center;padding:20px;max-width:420px;color:var(--a)}
+#dialogChat .studioWelcome strong{font:620 20px system-ui}
+#dialogChat sub{color:#92aaca}
 #dialogModerate{gap:8px;align-items:center}
-@media (max-width:900px){#dialogStudio,#trainStudio{flex-wrap:wrap}#dialogSetup,#trainSetup{min-width:100%!important}}
+#library .vaultHead label{flex:1}

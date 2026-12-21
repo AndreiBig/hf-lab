@@ -1,5 +1,6 @@
 """Tabul „Antrenare”: LoRA pe un model Transformers local, cu date din Dialog AI sau fișiere proprii."""
 import gradio as gr
+from .visuals import banner
 
 import hflab.lora as L
 
@@ -23,11 +24,13 @@ Pe placa de 8 GB merg modele de ~0.5–1.5B; pe P5000 (16 GB, fp32) până la ~2
 
 
 def build():
-    gr.HTML('<div id="trainHead"><small>HF LAB &nbsp; / &nbsp; ANTRENARE</small><h1>Antrenare LoRA</h1>'
-            '<p>Învață un model local din discuțiile bune (Dialog AI) sau din exemplele tale.</p></div>')
+    gr.HTML(banner("train", "ANTRENARE", "Antrenare LoRA",
+                   "Adaptează un model local folosind replici din Dialog AI sau exemple proprii."))
     with gr.Row(elem_id="trainStudio", equal_height=False):
         with gr.Column(scale=4, min_width=300, elem_id="trainSetup"):
-            gr.Markdown(HELP)
+            gr.HTML('<h3>Model și date</h3>')
+            with gr.Accordion("Cum funcționează LoRA", open=False):
+                gr.Markdown(HELP)
             bases = L.base_choices()
             base = gr.Dropdown(bases, value=L.default_base(bases), label="Model de bază (Transformers)",
                                info="Doar modele cu fișiere .safetensors și șablon de chat (nu GGUF).")
@@ -77,13 +80,14 @@ def build():
                 go = gr.Button("🚀 Pornește antrenarea", variant="primary")
                 halt = gr.Button("⏹ Oprește", variant="stop")
         with gr.Column(scale=6, min_width=340, elem_id="trainDesk"):
+            gr.HTML('<h3>Progres și rezultate</h3>')
             with gr.Row():
                 jobs = gr.Dropdown(L.job_choices(), label="Antrenări", scale=4)
-                refresh = gr.Button("↻", size="sm", min_width=40, scale=0)
+                refresh = gr.Button("Actualizează", size="sm", min_width=105, scale=0)
             state_md = gr.Markdown("Nicio antrenare încă.", elem_id="trainStatus")
-            plot = gr.LinePlot(x="pas", y="pierdere", color="set", title="Pierderea (mai mică = mai bine)",
+            plot = gr.LinePlot(visible=False, x="pas", y="pierdere", color="set", title="Pierderea (mai mică = mai bine)",
                                height=280, x_title="pas", y_title="pierdere")
-            gr.Markdown("**Rezultatul.** „Topește” face un model Transformers complet în `models/`. "
+            gr.Markdown("**Exportul modelului.** După antrenare, „Topește în model” creează un model Transformers complet în `models/`. "
                         "„GGUF” îl face și fișier pentru llama.cpp (la prima folosire descarcă scripturile de "
                         "conversie llama.cpp, ~40 MB).")
             with gr.Row():
@@ -128,16 +132,22 @@ def build():
         lambda: gr.Timer(active=True), None, timer)
     halt.click(L.stop, None, out_md)
 
-    def tick(job):
+    def show_status(job):
         md, df = L.status(job)
+        if df.empty:
+            return md, gr.update(visible=False)
+        return md, gr.update(visible=True, value=df)
+
+    def tick(job):
+        md, df = show_status(job)
         return md, df, gr.Timer(active=L.running())
     timer.tick(tick, jobs, [state_md, plot, timer], show_progress="hidden")
-    jobs.change(lambda j: L.status(j), jobs, [state_md, plot], show_progress="hidden")
+    jobs.change(show_status, jobs, [state_md, plot], show_progress="hidden")
     refresh.click(lambda j: gr.update(choices=L.job_choices(), value=j), jobs, jobs)
-    merge_btn.click(L.merge, jobs, out_md).then(lambda j: L.status(j), jobs, [state_md, plot])
-    gguf_btn.click(L.to_gguf, [jobs, quant], out_md).then(lambda j: L.status(j), jobs, [state_md, plot])
+    merge_btn.click(L.merge, jobs, out_md).then(show_status, jobs, [state_md, plot])
+    gguf_btn.click(L.to_gguf, [jobs, quant], out_md).then(show_status, jobs, [state_md, plot])
     del_btn.click(L.delete_job, jobs, [out_md, jobs])
-    ollama_btn.click(L.to_ollama, [jobs, quant], out_md).then(lambda j: L.status(j), jobs, [state_md, plot])
+    ollama_btn.click(L.to_ollama, [jobs, quant], out_md).then(show_status, jobs, [state_md, plot])
     jobs.change(L.default_prompts, jobs, cmp_q, show_progress="hidden")
     cmp_btn.click(L.compare, [jobs, cmp_q], cmp_df)
     rec_btn.click(L.download_base, rec_pick, rec_html).then(lambda: gr.Timer(active=True), None, rec_timer)
@@ -148,7 +158,7 @@ def build():
         bv = {v for _, v in bc}
         dv = [x for x in (d or []) if x in {v for _, v in dc}]
         b = b if b in bv else L.default_base(bc)
-        md, df = L.status(j)
+        md, df = show_status(j)
         ch, val, why = L.engine_choices()
         eng = eng if eng == "peft" or L.unsloth_python() else val
         return (gr.update(choices=bc, value=b), gr.update(choices=dc, value=dv), L.preview(dv),

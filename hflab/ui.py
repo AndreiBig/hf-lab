@@ -40,7 +40,7 @@ import hflab.recommend as _recommend
 
 
 # ----------------------------------------------------------------------------- UI
-from . import hud, catalog, console as ops
+from . import hud, catalog, console as ops, visuals
 CSS = hud.CSS + (hud.WEB / "chatlist.css").read_text() + (hud.WEB / "dialog.css").read_text()
 
 def build_ui():
@@ -65,15 +65,15 @@ def build_ui():
                     lambda: gr.Tabs(selected="servere"), None, tabs)
             # --- Cont
             with gr.Tab("Cont", id="cont"):
-                gr.HTML(ops.heading("profile", "IDENTITATE", "Cont Hugging Face"))
-                with gr.Row(elem_classes=["opsArea"]):
+                gr.HTML(visuals.banner("account", "IDENTITATE", "Cont Hugging Face", "Conectează contul pentru acces la modele private și restricționate."))
+                with gr.Row(elem_classes=["opsArea"], elem_id="accessDesk"):
                     with gr.Column(elem_classes=["opsPanel"]):
                         gr.HTML('<h3>Autentificare</h3>')
                         login_status = gr.Markdown()
                         token_in = gr.Textbox(label="Token Hugging Face (opțional, pentru modele gated/private)",
                                               type="password", placeholder="hf_…")
                         save_tok = gr.Checkbox(label="Salvează token-ul pe acest calculator", value=False)
-                        gr.Button("Conectează").click(_account.do_login, [token_in, save_tok], login_status)
+                        gr.Button("Conectează", variant="primary").click(_account.do_login, [token_in, save_tok], login_status)
                         gr.Markdown("Token-ul se creează la huggingface.co → Settings → Access Tokens (tip *Read*).")
 
                     with gr.Column(elem_classes=["opsPanel", "identityInfo"]):
@@ -85,8 +85,8 @@ def build_ui():
 
             # --- Căutare & descărcare
             with gr.Tab("Caută modele", id="cauta"):
-                gr.HTML('<div class="vault vaultHead" id="discoverHead"><div><small>HF LAB &nbsp; / &nbsp; HUGGING FACE</small>'
-                        '<h1>Caută modele</h1></div></div>')
+                gr.HTML(visuals.banner("search", "HUGGING FACE", "Caută modele",
+                                       "Explorează catalogul după categorie, format și dimensiune."))
                 with gr.Row(elem_id="queryBar", equal_height=True):
                     q = gr.Textbox(show_label=False, container=False, placeholder="Nume, autor sau organizație…",
                                    scale=5, min_width=160)
@@ -171,6 +171,8 @@ def build_ui():
 
             # --- Modele locale
             with gr.Tab("Modele instalate", id="modele"):
+                gr.HTML(visuals.banner("library", "BIBLIOTECĂ", "Modele instalate",
+                                       "Alege un model pentru chat, comparații sau teste de viteză."))
                 deck = gr.HTML(js_on_load=(hud.WEB / "library.js").read_text(), elem_id="library")
                 act_msg = gr.Markdown()
                 with gr.Accordion("Administrare locală și selecție manuală", open=False):
@@ -359,11 +361,22 @@ def build_ui():
                             chatbot.edit(_chat.edit_message, gen_in, gen_out, show_progress="hidden").then(
                                 nav_refresh, [chat_search, chat_id], chat_nav)
                             chat_search.change(nav_refresh, [chat_search, chat_id], chat_nav, show_progress="hidden")
-                            chat_nav.input(_chat.sidebar_open, chat_nav,
-                                           [chatbot, api_hist, sys_p, chat_id, chat_stats, chat_title, use_mem])
+                            def open_saved_chat(selected):
+                                return (*_chat.sidebar_open(selected), gr.update(value=None, visible=False), None)
+
+                            def delete_saved_chat(selected, query, session, current):
+                                result = _chat.sidebar_delete(selected, query, session)
+                                if result[-1] is not None:
+                                    return (gr.skip(), result[1], *(gr.skip() for _ in range(6)))
+                                if selected != current:
+                                    return (*result[:2], *(gr.skip() for _ in range(6)))
+                                return (*result, "", gr.update(value=None, visible=False), None)
+
+                            chat_nav.input(open_saved_chat, chat_nav,
+                                           [chatbot, api_hist, sys_p, chat_id, chat_stats, chat_title, use_mem, hist_file, msg])
                             chat_ren.click(_chat.chat_rename, [chat_id, chat_title], [chat_nav, chat_stats])
-                            chat_del.click(_chat.sidebar_delete, [chat_nav, chat_search],
-                                           [chat_nav, chat_stats, chatbot, api_hist, chat_id])
+                            chat_del.click(delete_saved_chat, [chat_nav, chat_search, gr.State({}), chat_id],
+                                           [chat_nav, chat_stats, chatbot, api_hist, chat_id, chat_title, hist_file, msg])
                             hist_exp.click(_chat.chat_export, [chat_id, chatbot, sys_p], [hist_file, chat_stats])
                             mem_propose.click(_chat.propose_memory, api_hist, chat_stats)
 
@@ -589,10 +602,11 @@ def build_ui():
                 rag_model.focus(lambda v: gr.update(choices=_rag.chat_models(), value=v), rag_model, rag_model)
                 kb_pick.input(_rag.kb_refresh, kb_pick, kb_outs, show_progress="hidden").success(lambda: [], None, rag_chat)
                 kb_create.click(_rag.ui_create, kb_new, [*kb_outs, kb_new, kb_msg]).success(lambda: [], None, rag_chat)
-                kb_add.click(_rag.ui_add, [kb_pick, kb_files, kb_folder], [*kb_outs, kb_files, kb_folder, kb_msg],
+                kb_add.click(_rag.ui_add, [kb_pick, kb_files, kb_folder, doc_scope], [*kb_outs, kb_files, kb_folder, kb_msg],
                              concurrency_id="rag_index", concurrency_limit=1)
-                kb_rm.click(_rag.ui_remove_doc, [kb_pick, kb_doc], [*kb_outs, kb_msg])
-                kb_del.click(_rag.ui_delete_kb, kb_pick, [*kb_outs, kb_msg])
+                kb_rm.click(_rag.ui_remove_doc, [kb_pick, kb_doc], [*kb_outs, kb_msg]).success(
+                    lambda: [], None, rag_chat)
+                kb_del.click(_rag.ui_delete_kb, [kb_pick, gr.State({})], [*kb_outs, kb_msg, rag_chat])
                 gr.on([rag_q.submit, rag_send.click], _rag.ui_ask, [rag_q, rag_chat, kb_pick, rag_k, rag_strict, rag_max, doc_scope],
                       [rag_chat, rag_q], show_progress="hidden")
                 rag_clear.click(lambda: [], None, rag_chat)
@@ -861,8 +875,7 @@ def build_ui():
                                mem_pending, mem_out)
 
             with gr.Tab("Personalizare", id="themes"):
-                gr.HTML(ops.heading("theme", "ASPECT", "Personalizare"))
-                gr.HTML('<div id="themes"></div>')
+                gr.HTML(visuals.gallery(), js_on_load=(hud.WEB / "palette.js").read_text())
 
             # --- Dialog AI: două modele cu roluri vorbesc între ele (ultimul, ca să nu decaleze iconițele meniului)
             with gr.Tab("Dialog AI", id="dialog") as dialog_tab:
@@ -940,7 +953,7 @@ def build_ui():
         hdd_ssd.click(_hdd.hdd_copy_ssd, hdd_pick, [hdd_act, local_pick]).then(_hdd.ssd_cache_info, None, ssd_md).then(
             _engine.on_pick_local, local_pick, task_pick)
         ssd_clear.click(_hdd.ssd_cache_clear, None, [hdd_act, local_pick]).then(_hdd.ssd_cache_info, None, ssd_md)
-        hdd_del.click(_hdd.hdd_delete, [hdd_pick, hdd_path], [hdd_act, hdd_df, hdd_pick, hdd_msg, local_pick, mgr_model])
+        hdd_del.click(_hdd.hdd_delete, [hdd_pick, hdd_path, gr.State({})], [hdd_act, hdd_df, hdd_pick, hdd_msg, local_pick, mgr_model])
         lib_add_btn.click(_hdd.lib_add, hdd_path, [hdd_act, lib_md, hdd_drive, local_pick])
         lib_rm_btn.click(_hdd.lib_remove, hdd_path, [hdd_act, lib_md, hdd_drive, local_pick])
         dl_seen = gr.State(0)

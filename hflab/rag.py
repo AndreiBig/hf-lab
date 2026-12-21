@@ -412,9 +412,9 @@ def answer(question, kb_name, history, k=6, strict=True, max_new=1024, document=
 
 
 # ----------------------------------------------------------------------------- funcții pentru interfață
+from .confirmation import confirmed
 import gradio as gr  # noqa: E402
 
-_DEL = {"kb": None, "t": 0.0}
 
 
 def docs_rows(kb_name):
@@ -442,13 +442,13 @@ def select_document(kb_name, evt: gr.EventData):
     return library(kb_name, rows, doc), doc, scope_label(doc), []
 
 
-def kb_refresh(kb_name):
+def kb_refresh(kb_name, document=None):
     from .document_view import library, scope_label
     names = kb_list()
     kb_name = kb_name if kb_name in names else (names[0] if names else None)
     docs = docs_rows(kb_name)
     return (gr.update(choices=names, value=kb_name), docs, gr.update(choices=[r[0] for r in docs], value=None),
-            kb_info(kb_name), library(kb_name, docs), None, scope_label(None))
+            kb_info(kb_name), library(kb_name, docs, document), document, scope_label(document))
 
 
 def ui_create(name):
@@ -459,7 +459,7 @@ def ui_create(name):
     return (*kb_refresh(n), "", f"✅ Bază creată: **{n}**. Adaugă documente.")
 
 
-def ui_add(kb_name, files, folder, progress=gr.Progress()):
+def ui_add(kb_name, files, folder, document=None, progress=gr.Progress()):
     if not kb_name:
         raise gr.Error("Creează sau alege întâi o bază.", print_exception=False)
     paths = [f if isinstance(f, str) else getattr(f, "name", str(f)) for f in (files or [])]
@@ -476,7 +476,7 @@ def ui_add(kb_name, files, folder, progress=gr.Progress()):
     except httpx.HTTPError as ex:
         raise gr.Error(f"Nu pot calcula sensul fragmentelor (Ollama): {ex}", print_exception=False)
     head = f"✅ Adăugat în {time.time() - t0:.0f}s." if any(r.startswith("✅") for r in report) else "⚠️ Nimic adăugat."
-    return (*kb_refresh(kb_name), None, "", head + "\n\n" + "\n".join(f"- {r}" for r in report))
+    return (*kb_refresh(kb_name, document), None, "", head + "\n\n" + "\n".join(f"- {r}" for r in report))
 
 
 def ui_remove_doc(kb_name, doc):
@@ -486,17 +486,15 @@ def ui_remove_doc(kb_name, doc):
     return (*kb_refresh(kb_name), f"🗑️ Scos `{doc}` din baza **{kb_name}**.")
 
 
-def ui_delete_kb(kb_name):
+def ui_delete_kb(kb_name, session):
     """Două apăsări în 15 s: șterge baza (copiile documentelor + index); originalele nu sunt atinse."""
     if not kb_name:
         raise gr.Error("Alege baza.", print_exception=False)
-    if _DEL["kb"] != kb_name or time.time() - _DEL["t"] > 15:
-        _DEL.update(kb=kb_name, t=time.time())
-        return (*kb_refresh(kb_name), f"⚠️ Apasă din nou în 15 secunde ca să ștergi baza **{kb_name}** "
-                                      "(copiile documentelor și indexul; fișierele tale originale rămân).")
-    _DEL["kb"] = None
+    if not confirmed(session, kb_name):
+        return (*([gr.skip()] * 7), f"⚠️ Apasă din nou în 15 secunde ca să ștergi baza **{kb_name}** "
+                                      "(copiile documentelor și indexul; fișierele tale originale rămân).", gr.skip())
     KB(kb_name).delete()
-    return (*kb_refresh(None), f"🗑️ Baza **{kb_name}** a fost ștearsă.")
+    return (*kb_refresh(None), f"🗑️ Baza **{kb_name}** a fost ștearsă.", [])
 
 
 def chat_models():

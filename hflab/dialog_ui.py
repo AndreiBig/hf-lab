@@ -1,5 +1,6 @@
 """Tabul „Dialog AI”: două modele cu roluri vorbesc între ele (componente simple, stil în web/dialog.css)."""
 import gradio as gr
+from .visuals import banner
 
 import hflab.dialog as D
 
@@ -19,12 +20,12 @@ ICON_JS = """
 
 
 def build():
-    gr.HTML('<div id="dialogHead"><small>HF LAB &nbsp; / &nbsp; DIALOG</small><h1>Dialog AI</h1>'
-            '<p>Două modele, fiecare cu rolul lui, vorbesc între ele. Tu poți interveni oricând ca moderator.</p></div>',
-            )
+    gr.HTML(banner("dialog", "CONVERSAȚIE", "Dialog AI",
+                   "Alege două modele, atribuie-le roluri și intervino în discuție ca moderator."))
     state = gr.State(None)
     with gr.Row(elem_id="dialogStudio", equal_height=False):
         with gr.Column(scale=3, min_width=280, elem_id="dialogSetup"):
+            gr.HTML('<h3>Roluri și modele</h3>')
             tpl = gr.Dropdown(list(D.TEMPLATES) + ["Personalizat"], value="Cod + recenzie", label="Șablon")
             choices = D.model_choices()
             va, vb, vj = D.default_pair(choices)
@@ -60,13 +61,14 @@ def build():
                 cont = gr.Button("Continuă", min_width=90)
                 stop = gr.Button("⏹ Oprește", variant="stop", min_width=90)
         with gr.Column(scale=7, min_width=350, elem_id="dialogDesk"):
+            gr.HTML('<h3>Scena dialogului</h3>')
             status = gr.Markdown(elem_id="dialogStatus")
             chat = gr.Chatbot(height="clamp(320px, 52vh, 680px)", show_label=False, elem_id="dialogChat",
                               feedback_options=["Like", "Dislike"], buttons=["copy", "copy_all"],
                               group_consecutive_messages=False,
                               placeholder='<div class="studioWelcome"><strong>Alege două modele și un subiect</strong>'
-                                          '<p>Apasă „Pregătește modelele”, apoi „▶ Start”. Pune 👍 / 👎 pe replici: '
-                                          'cele bune devin date de antrenare.</p></div>')
+                                          '<p>Apasă „Pregătește modelele”, apoi „Start”. Evaluează replicile. '
+                                          'Cele apreciate devin date de antrenare.</p></div>')
             with gr.Row(elem_id="dialogModerate"):
                 mod_in = gr.Textbox(placeholder="Intervino în discuție (moderator)… sau „caută: …” pentru o căutare pe internet", show_label=False, scale=5,
                                     container=False)
@@ -109,10 +111,11 @@ def build():
     unload.click(D.unload_models, None, prep_msg)
 
     # --- discuția
-    def do_start(ra, pa, rb, pb, subj, gl, n, ln, fst, t, wb, sg):
+    def do_start(ra, pa, rb, pb, subj, gl, n, ln, fst, t, wb, sg, a, b):
         if not (subj or "").strip():
             raise gr.Error("Scrie subiectul discuției.", print_exception=False)
-        if not ra.strip() or not rb.strip() or ra.strip().lower() == rb.strip().lower():
+        D.check_selection(a, b)
+        if not (ra or "").strip() or not (rb or "").strip() or ra.strip().lower() == rb.strip().lower():
             raise gr.Error("Dă celor două modele roluri diferite.", print_exception=False)
         cfg = {"A": {"role": ra.strip(), "persona": pa}, "B": {"role": rb.strip(), "persona": pb},
                "subject": subj.strip(), "goal": gl, "length": ln, "first": fst, "web": wb, "stop_on_goal": sg}
@@ -122,9 +125,10 @@ def build():
                 d[side]["model"] = D.PART[side]["name"]
         yield from D.run(d, n, D.LENGTHS[ln][0], t)
 
-    def do_cont(d, n, t, wb):
+    def do_cont(d, n, t, wb, a, b):
         if not d:
             raise gr.Error("Pornește întâi o discuție.", print_exception=False)
+        D.check_selection(a, b)
         d["web"] = wb  # se poate schimba între runde
         yield from D.run(d, n, D.LENGTHS.get(d.get("length"), D.LENGTHS["medie"])[0], t)
 
@@ -145,10 +149,10 @@ def build():
     run_out = [chat, status, state]
     after = dict(fn=lambda: (gr.update(choices=D.dialog_choices()), gr.update(choices=D.notes_roles())),
                  inputs=None, outputs=[saved, nb_role])
-    start.click(do_start, [a_role, a_persona, b_role, b_persona, subject, goal, turns, length, first, temp, web, stop_goal],
+    start.click(do_start, [a_role, a_persona, b_role, b_persona, subject, goal, turns, length, first, temp, web, stop_goal, a_model, b_model],
                 run_out).then(maybe_learn, [state, auto_learn, status], status).then(
         maybe_sum, [state, auto_sum, judge_pick, status], [chat, status, state]).then(**after)
-    cont.click(do_cont, [state, turns, temp, web], run_out).then(
+    cont.click(do_cont, [state, turns, temp, web, a_model, b_model], run_out).then(
         maybe_learn, [state, auto_learn, status], status).then(
         maybe_sum, [state, auto_sum, judge_pick, status], [chat, status, state]).then(**after)
     sum_btn.click(D.summarize, [state, judge_pick], [chat, status, state])
@@ -164,6 +168,8 @@ def build():
     exp_btn.click(lambda d: gr.update(value=D.export_md(d), visible=True), state, exp_file)
 
     def do_open(did):
+        if not did:
+            raise gr.Error("Alege o discuție salvată.", print_exception=False)
         d = D.load_dialog(did)
         if not d:
             raise gr.Error("Discuția nu mai există.", print_exception=False)

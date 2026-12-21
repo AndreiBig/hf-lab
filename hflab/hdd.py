@@ -2,6 +2,7 @@
 import shutil
 import time
 from pathlib import Path
+from .confirmation import confirmed
 import gradio as gr
 import psutil
 import app_manager
@@ -180,10 +181,9 @@ def hdd_verify(path, progress=gr.Progress()):
     return head, gr.update(value=rows, visible=True)
 
 
-HDD_DEL = {"path": None, "t": 0}
 
 
-def hdd_delete(path, folder):
+def hdd_delete(path, folder, session):
     """Prima apăsare arată ce se șterge; a doua (în 15 s) șterge definitiv."""
     keep = (gr.update(),) * 5
     if not path:
@@ -192,11 +192,9 @@ def hdd_delete(path, folder):
         targets, size, what = library.delete_plan(path)
     except ValueError as e:
         return (f"❌ {e}", *keep)
-    if HDD_DEL["path"] != path or time.time() - HDD_DEL["t"] > 15:
-        HDD_DEL.update(path=path, t=time.time())
+    if not confirmed(session, (path, tuple(targets), size)):
         return (f"⚠️ Se va șterge **definitiv** {what}: **{human(size)}**, de pe `{targets[0].parent}`. "
                 "Nu se poate recupera. Apasă din nou 🗑️ Șterge de pe disc în 15 secunde ca să confirmi.", *keep)
-    HDD_DEL.update(path=None, t=0)
     # eliberează modelul dacă e folosit
     if MODEL.get("path") and any(Path(MODEL["path"]).resolve().is_relative_to(t) for t in targets):
         _engine.unload_model()

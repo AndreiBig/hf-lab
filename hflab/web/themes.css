@@ -1,7 +1,7 @@
-:root{--a:#40ecff;--b:#2476ff;--void:#030913;--period:32s;--sky:radial-gradient(ellipse at 38% 30%,#033453,transparent 65%)}
-:root[data-lab=FRIDAY]{--a:#ff80e8;--b:#984bff;--void:#100619;--period:21s;--sky:repeating-linear-gradient(130deg,#d324ff0a 0 2px,transparent 2px 32px),radial-gradient(at right,#581054,transparent 75%)}
-:root[data-lab=ULTRON]{--a:#ff6057;--b:#bf1e37;--void:#0d0708;--period:45s;--sky:repeating-linear-gradient(45deg,#ffffff06 0 1px,transparent 1px 5px),linear-gradient(120deg,#391417,#060606)}
-:root[data-lab=MATRIX]{--a:#57ff98;--b:#00973a;--void:#010904;--period:14s;--sky:linear-gradient(#003816,transparent)}
+:root,.toneCard[data-lab=JARVIS]{--a:#40ecff;--b:#2476ff;--void:#030913;--period:32s;--sky:radial-gradient(ellipse at 38% 30%,#033453,transparent 65%)}
+:is(:root,.toneCard)[data-lab=FRIDAY]{--a:#ff80e8;--b:#984bff;--void:#100619;--period:21s;--sky:repeating-linear-gradient(130deg,#d324ff0a 0 2px,transparent 2px 32px),radial-gradient(at right,#581054,transparent 75%)}
+:is(:root,.toneCard)[data-lab=ULTRON]{--a:#ff6057;--b:#bf1e37;--void:#0d0708;--period:45s;--sky:repeating-linear-gradient(45deg,#ffffff06 0 1px,transparent 1px 5px),linear-gradient(120deg,#391417,#060606)}
+:is(:root,.toneCard)[data-lab=MATRIX]{--a:#57ff98;--b:#00973a;--void:#010904;--period:14s;--sky:linear-gradient(#003816,transparent)}
 [data-lab=MATRIX] body:before{content:"01  10   001    110   0110   101  010   00101   110   10   1001";font:16px monospace;letter-spacing:2vw;color:var(--a);overflow:hidden;animation:rain 9s linear infinite}
-:root[data-lab=AURORA]{--a:#52ffda;--b:#b579ff;--void:#080c1c;--period:38s;--sky:radial-gradient(ellipse at 12% 66%,#115b63,transparent 58%),radial-gradient(at top right,#522787,transparent 72%)}
-:root[data-lab=NEBULA]{--a:#8ecaff;--b:#536bff;--void:#040820;--period:60s;--sky:radial-gradient(#bbcfff88 1px,transparent 1px) 0 0/47px 61px,radial-gradient(at 68% 65%,#25377d,transparent 70%)}
+:is(:root,.toneCard)[data-lab=AURORA]{--a:#52ffda;--b:#b579ff;--void:#080c1c;--period:38s;--sky:radial-gradient(ellipse at 12% 66%,#115b63,transparent 58%),radial-gradient(at top right,#522787,transparent 72%)}
+:is(:root,.toneCard)[data-lab=NEBULA]{--a:#8ecaff;--b:#536bff;--void:#040820;--period:60s;--sky:radial-gradient(#bbcfff88 1px,transparent 1px) 0 0/47px 61px,radial-gradient(at 68% 65%,#25377d,transparent 70%)}

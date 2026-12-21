@@ -202,3 +202,29 @@ html[data-effects=off] #docLibrary *{animation:none!important}
  #sections :is(#memoryPanel,#webuiPanel){padding:12px!important}
 }
 html[data-effects=off] #options *{animation:none!important}
+@container(max-width:735px){
+ #sections #paletteLab .toneGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #sections #paletteLab .paletteTools strong{flex-basis:100%}
+ #sections #paletteLab .paletteTools button{flex:1;padding:9px 6px}
+}
+@container(max-width:480px){
+ #sections #paletteLab .toneGrid{gap:8px}
+ #sections #paletteLab .toneCard{padding:13px 10px;gap:4px}
+ #sections #paletteLab .toneCard .haloArt{height:82px;margin-top:8px}
+ #sections #paletteLab .toneCard b{top:3px;right:5px;font-size:9px;padding:1px 5px}
+ #sections #paletteLab .toneCard strong{font-size:14px;letter-spacing:1px}
+ #sections #paletteLab .toneCard span{font-size:11px}
+}
+@media(max-width:1100px){
+ #sections :is(#dialogStudio,#trainStudio){flex-wrap:wrap!important}
+ #sections :is(#dialogSetup,#dialogDesk,#trainSetup,#trainDesk){flex-basis:100%!important;width:100%;padding:12px}
+}
+@media(max-width:760px){
+ #sections .labBanner{flex-direction:column-reverse;padding:10px 12px 16px;text-align:center;gap:5px}
+ #sections .labBanner>div{padding:0}
+ #sections .labBanner svg.haloArt{width:200px}
+ #sections .labBanner p{font-size:13px}
+}
+html[data-effects=off] .haloArt *{animation:none!important}
+#sections button.label-wrap>.icon{flex:0 0 18px;display:grid;place-items:center;line-height:18px;height:18px!important;align-self:center}
+#sections button.label-wrap>span:first-child{flex:1 1 0;line-height:1.45}

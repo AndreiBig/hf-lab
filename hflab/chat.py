@@ -10,6 +10,7 @@ import threading
 import time
 import uuid
 from pathlib import Path
+from .confirmation import confirmed
 import gradio as gr
 import httpx
 import psutil
@@ -397,19 +398,16 @@ def chat_rename(chat_id, title):
     return gr.update(choices=sidebar_choices(), value=chat_id), "✏️ Redenumită."
 
 
-_DEL = {"id": None, "t": 0.0}
 
 
-def sidebar_delete(chat_id, query=""):
+def sidebar_delete(chat_id, query, session):
     """Al doilea clic în 15 s confirmă ștergerea (nu se poate anula)."""
     if not chat_id:
         raise gr.Error("Alege conversația din listă.", print_exception=False)
-    if _DEL["id"] != chat_id or time.time() - _DEL["t"] > 15:
-        _DEL.update(id=chat_id, t=time.time())
+    if not confirmed(session, chat_id):
         title = _read(chat_id).get("title", "")
         return gr.update(), f"⚠️ Apasă din nou „Șterge” în 15 s ca să ștergi definitiv „{title}”.", \
             gr.skip(), gr.skip(), gr.skip()
-    _DEL.update(id=None, t=0.0)
     chat_delete(chat_id)
     return gr.update(choices=sidebar_choices(query), value=None), "🗑️ Conversație ștearsă.", [], [], None
 

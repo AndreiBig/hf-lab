@@ -55,3 +55,42 @@ def test_comparison_selection_and_incomplete_vote(tmp_path, monkeypatch):
         compare.cmp_vote("A", h, h[:-1])
     assert not compare.CMP_VOTES.exists()
     assert "Scor" in compare.cmp_vote("B", h, h)
+
+
+def test_confirmation_session_expiration_and_consumption(monkeypatch):
+    from hflab import confirmation
+    first, second = {}, {}
+    monkeypatch.setattr(confirmation, "monotonic", lambda: 10)
+    assert not confirmation.confirmed(first, "one")
+    assert not confirmation.confirmed(second, "one")
+    assert not confirmation.confirmed(first, "other")
+    assert confirmation.confirmed(first, "other")
+    assert not confirmation.confirmed(first, "other")
+    monkeypatch.setattr(confirmation, "monotonic", lambda: 26)
+    assert not confirmation.confirmed(second, "one")
+
+
+def test_kb_deletion_session(tmp_path, monkeypatch):
+    from hflab import rag
+    monkeypatch.setattr(rag, "KB_DIR", tmp_path)
+    monkeypatch.setattr(rag.Embedder, "best", staticmethod(lambda: rag.Embedder("test:fake")))
+    rag.ui_create("Test")
+    session = {}
+    assert "din nou" in rag.ui_delete_kb("Test", session)[-2]
+    assert "din nou" in rag.ui_delete_kb("Test", {})[-2]
+    assert rag.kb_list() == ["Test"]
+    assert rag.ui_delete_kb("Test", session)[-1] == []
+    assert not rag.kb_list()
+
+
+def test_dialog_selection_and_running_guard(monkeypatch):
+    from hflab import dialog
+    monkeypatch.setattr(dialog, "PART", {s: {"selection": s} for s in "AB"})
+    dialog.check_selection("A", "B")
+    with pytest.raises(gr.Error):
+        dialog.check_selection("A", "C")
+    monkeypatch.setitem(dialog.RUN, "running", True)
+    with pytest.raises(gr.Error):
+        dialog.unload_models()
+    with pytest.raises(gr.Error):
+        dialog.load_models("A", "B")
