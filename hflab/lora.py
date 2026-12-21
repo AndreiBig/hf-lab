@@ -150,7 +150,7 @@ def preview(files):
             f"Exemplu de răspuns învățat: _{last[:220]}{'…' if len(last) > 220 else ''}_")
 
 
-def estimate(base, max_len, batch):
+def estimate(base, max_len, batch, engine="peft"):
     """Memorie estimată pe placă (GB) și dacă încape."""
     if not base:
         return ""
@@ -158,13 +158,14 @@ def estimate(base, max_len, batch):
     p = model_params(base)
     cc = torch.cuda.get_device_capability(0) if torch.cuda.is_available() else (0, 0)
     bytes_w = 2 if cc[0] >= 8 else 4
-    need = p * bytes_w * 1.15 / 2**30 + 0.4 + int(batch) * int(max_len) * p / 1e9 * 0.0009
+    q4 = engine == "unsloth"
+    need = need_gb(p / 1e9, bytes_w, q4, max_len, batch)
     free = 0
     if torch.cuda.is_available():
         free = torch.cuda.mem_get_info()[0] / 2**30
     where = (f"încape pe placa video ({free:.1f} GB liberi)" if need < free * 0.92 else
              f"**nu încape** acum pe placă ({free:.1f} GB liberi): eliberează memoria sau alege un model mai mic")
-    kind = "bf16" if bytes_w == 2 else "fp32 (placa nu are bf16 rapid)"
+    kind = "Unsloth, 4 biți" if q4 else "bf16" if bytes_w == 2 else "fp32 (placa nu are bf16 rapid)"
     return f"Model de ≈{p / 1e9:.1f}B · {kind} · necesar estimat **≈{need:.1f} GB** · {where}"
 
 
@@ -174,7 +175,7 @@ def running():
     return bool(p and p.poll() is None)
 
 
-def start(base, files, name, preset, epochs, max_len, batch, accum, free_ollama, general=True):
+def start(base, files, name, preset, epochs, max_len, batch, accum, free_ollama, general=True, engine="peft"):
     if running():
         raise gr.Error("O antrenare rulează deja.", print_exception=False)
     if not base:
@@ -184,11 +185,17 @@ def start(base, files, name, preset, epochs, max_len, batch, accum, free_ollama,
     name = re.sub(r"[^\w-]+", "-", (name or "").strip()).strip("-")[:40] or time.strftime("lora-%m%d-%H%M")
     rank, lr, _ = PRESETS.get(preset, PRESETS["Normal"])
     job = JOBS_DIR / f"{time.strftime('%Y%m%d-%H%M%S')}-{name}"
-    job.mkdir(parents=True)
     cfg = {"base": base, "data": list(files), "name": name, "rank": rank, "lr": lr, "epochs": float(epochs),
            "max_len": int(max_len), "batch": int(batch), "accum": int(accum), "preset": preset,
            "examples": sum(count(f) for f in files), "created": time.strftime("%Y-%m-%d %H:%M"),
-           "general": bool(general)}
+           "general": bool(general), "engine": engine if engine == "unsloth" else "peft"}
+    py = sys.executable
+    if cfg["engine"] == "unsloth":
+        py = unsloth_python()
+        if not py:
+            raise gr.Error("Unsloth nu e instalat: apasă „Instalează Unsloth” sau alege motorul Standard.",
+                           print_exception=False)
+    job.mkdir(parents=True)
     (job / "job.json").write_text(json.dumps(cfg, ensure_ascii=False, indent=1))
     freed = ""
     if free_ollama:
@@ -196,7 +203,9 @@ def start(base, files, name, preset, epochs, max_len, batch, accum, free_ollama,
         done = _ollama.unload()
         freed = f" · am eliberat din Ollama: {', '.join(done)}" if done else ""
     log = open(job / "consola.log", "w")
-    JOB["proc"] = subprocess.Popen([sys.executable, "-m", "hflab.lora_train", str(job)], cwd=str(BASE),
+    # ca script (nu modul): mediul Unsloth nu are restul aplicației, iar lora_train nu are nevoie de el
+    JOB["proc"] = subprocess.Popen([str(py), "-I", "-u", str(BASE / "hflab" / "lora_train.py"), str(job)],
+                                   cwd=str(job),
                                    stdout=log, stderr=subprocess.STDOUT, start_new_session=True,
                                    env=dict(os.environ, PYTHONUNBUFFERED="1", TOKENIZERS_PARALLELISM="false"))
     JOB["dir"] = job
@@ -374,7 +383,8 @@ def delete_job(job):
 RECOMMENDED = [  # (repo, miliarde de parametri, descriere)
     ("Qwen/Qwen2.5-0.5B-Instruct", 0.5, "foarte rapid, bun pentru încercări"),
     ("Qwen/Qwen2.5-1.5B-Instruct", 1.5, "echilibrat: cel mai bun pentru placa de 8 GB"),
-    ("Qwen/Qwen2.5-3B-Instruct", 3.1, "mai deștept; cere placă nouă cu 12 GB+ (pe P5000, în fp32, nu încape)"),
+    ("Qwen/Qwen2.5-3B-Instruct", 3.1, "mai deștept; pe 8 GB doar cu Unsloth (4 biți)"),
+    ("Qwen/Qwen2.5-7B-Instruct", 7.6, "cel mai deștept; doar cu Unsloth (4 biți), descărcare ~15 GB"),
 ]
 
 
@@ -387,26 +397,44 @@ def _gpu():
     return torch.cuda.get_device_properties(0).total_memory / 2**30, (2 if cc[0] >= 8 else 4)
 
 
-def fits(params_b, total=None, bytes_w=None):
+def need_gb(params_b, bytes_w, q4=False, max_len=1024, batch=1):
+    """Memorie estimată pe placă la antrenare (GB). 4 biți (Unsloth/QLoRA): ~0.6 octeți pe parametru."""
+    weights = params_b * 1e9 * (0.55 if q4 else bytes_w * 1.15) / 2**30
+    act = int(batch) * int(max_len) * params_b * (0.0002 if q4 else 0.0009)  # Unsloth ține activările mici
+    return weights + (0.7 if q4 else 0.4) + act
+
+
+def fits(params_b, total=None, bytes_w=None, q4=False):
     if total is None:
         total, bytes_w = _gpu()
-    return params_b * 1e9 * bytes_w * 1.15 / 2**30 + 1.2 < total * 0.85
+    return need_gb(params_b, bytes_w, q4) + (0.6 if q4 else 0.8) < total * 0.85
+
+
+def q4_ready():
+    """Unsloth instalat și placa suportată oficial: atunci recomandările țin cont de 4 biți."""
+    return bool(unsloth_python()) and unsloth_supported()[0]
 
 
 def default_base(choices=None):
     """Cel mai mare model de bază descărcat care încape pe placă (altfel primul)."""
     choices = base_choices() if choices is None else choices
-    ok = [(model_params(v), v) for _, v in choices if fits(model_params(v) / 1e9)]
+    q4 = q4_ready()
+    ok = [(model_params(v), v) for _, v in choices if fits(model_params(v) / 1e9) or
+          (q4 and fits(model_params(v) / 1e9, q4=True))]
     return max(ok)[1] if ok else (choices[0][1] if choices else None)
 
 
 def recommend_choices():
     total, bw = _gpu()
+    q4 = q4_ready()
     have = {Path(v).name for _, v in base_choices()}
     out, best = [], None
     for repo, p, why in RECOMMENDED:
         ok = fits(p, total, bw)
-        mark = "✅ descărcat" if repo.replace("/", "__") in have else ("încape" if ok else "⚠️ prea mare pentru placă")
+        ok4 = q4 and fits(p, total, bw, q4=True)
+        mark = ("✅ descărcat" if repo.replace("/", "__") in have else "încape" if ok
+                else "încape cu Unsloth" if ok4 else "⚠️ prea mare pentru placă")
+        ok = ok or (ok4 and p <= 4)  # implicit nu recomandăm descărcarea de 15 GB
         out.append((f"{repo} · {p}B · {why} · {mark}", repo))
         if ok:
             best = repo
@@ -508,3 +536,82 @@ def to_ollama(job, quant="q8_0", progress=gr.Progress()):
     with open(Path(job) / "model.txt", "a") as f:
         f.write(f"  \n🦙 În Ollama: `{name}`")
     return f"🦙 Modelul e în Ollama ca **{name}**: îl găsești în Open WebUI, Dialog AI și Compară."
+
+
+# ----------------------------------------------------------------------------- Unsloth (motor rapid, mediu separat)
+INSTALL = {"proc": None}
+
+
+def unsloth_dir():
+    import app_manager
+    return app_manager.APPS_DIR / "unsloth"
+
+
+def unsloth_python():
+    p = unsloth_dir() / "venv" / "bin" / "python"
+    return p if p.exists() and (unsloth_dir() / "GATA").exists() else None
+
+
+def gpu_cc():
+    import torch
+    return torch.cuda.get_device_capability(0) if torch.cuda.is_available() else (0, 0)
+
+
+def unsloth_supported():
+    """(suportat oficial, explicație). Unsloth cere „compute capability” 7.0+ (RTX 20xx și mai noi)."""
+    cc = gpu_cc()
+    if cc == (0, 0):
+        return False, "fără placă NVIDIA, Unsloth nu merge"
+    if cc[0] >= 7:
+        return True, f"placa ta (CC {cc[0]}.{cc[1]}) e suportată"
+    return False, (f"placa ta (CC {cc[0]}.{cc[1]}, ex. P5000) e sub minimul oficial 7.0, iar Unsloth vine cu "
+                   "torch pe CUDA 13, care nu mai suportă plăcile Pascal: folosește motorul Standard")
+
+
+def unsloth_install():
+    """Mediu Python separat (Unsloth își aduce versiunile lui de torch/transformers): nu atinge aplicația."""
+    if INSTALL["proc"] and INSTALL["proc"].poll() is None:
+        return "Instalarea rulează deja…"
+    d = unsloth_dir()
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "GATA").unlink(missing_ok=True)
+    py = shutil.which("python3.12") or shutil.which("python3.13") or shutil.which("python3.11") or sys.executable
+    script = (f'set -e; "{py}" -m venv "{d}/venv"; "{d}/venv/bin/python" -m pip install -U pip; '
+              f'"{d}/venv/bin/python" -m pip install unsloth; '
+              f'"{d}/venv/bin/python" -c "import unsloth, torch; print(\'unsloth\', unsloth.__version__, '
+              f'\'torch\', torch.__version__, torch.cuda.is_available())"; touch "{d}/GATA"')
+    log = open(d / "instalare.log", "w")
+    INSTALL["proc"] = subprocess.Popen(["bash", "-c", script], stdout=log, stderr=subprocess.STDOUT,
+                                       start_new_session=True)
+    return "⏳ Instalez Unsloth (câțiva GB, durează câteva minute)…"
+
+
+def unsloth_status():
+    d = unsloth_dir()
+    p = INSTALL["proc"]
+    if p and p.poll() is None:
+        tail = (d / "instalare.log").read_text(errors="replace").strip().splitlines()[-1:] if (d / "instalare.log").exists() else []
+        return f"⏳ Se instalează… `{(tail or [''])[0][-120:]}`"
+    if unsloth_python():
+        ver = (d / "instalare.log").read_text(errors="replace").strip().splitlines()[-1] if (d / "instalare.log").exists() else ""
+        return f"✅ Unsloth instalat · {ver}"
+    if p and p.poll() not in (None, 0):
+        tail = (d / "instalare.log").read_text(errors="replace")[-500:]
+        return f"❌ Instalarea nu a mers:\n```\n{tail}\n```"
+    return "Unsloth nu e instalat."
+
+
+def unsloth_uninstall():
+    if INSTALL["proc"] and INSTALL["proc"].poll() is None:
+        raise gr.Error("Așteaptă să se termine instalarea.", print_exception=False)
+    if running() and json.loads((Path(JOB["dir"]) / "job.json").read_text()).get("engine") == "unsloth":
+        raise gr.Error("O antrenare cu Unsloth rulează acum.", print_exception=False)
+    shutil.rmtree(unsloth_dir(), ignore_errors=True)
+    return "🗑️ Unsloth a fost dezinstalat (mediul lui separat a fost șters; aplicația nu e afectată)."
+
+
+def engine_choices():
+    ok, why = unsloth_supported()
+    have = bool(unsloth_python())
+    u = "Unsloth (rapid, 4 biți: modele mai mari)" + ("" if have else " · neinstalat")
+    return [("Standard (peft)", "peft"), (u, "unsloth")], ("unsloth" if have and ok else "peft"), why

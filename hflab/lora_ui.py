@@ -49,6 +49,17 @@ def build():
                 up_btn = gr.Button("Importă", size="sm")
                 up_msg = gr.Markdown()
             name = gr.Textbox(label="Numele modelului nou", placeholder="ex. recenzent-cod")
+            eng_ch, eng_val, eng_why = L.engine_choices()
+            engine = gr.Radio(eng_ch, value=eng_val, label="Motor de antrenare", info=f"Unsloth: {eng_why}.")
+            with gr.Accordion("Unsloth: instalare", open=False):
+                gr.Markdown("Unsloth antrenează mai repede și, pe 4 biți, încape un model mult mai mare pe aceeași "
+                            "placă (pe 8 GB: până la ~7B). Se instalează într-un mediu Python separat "
+                            "(câțiva GB), fără să atingă restul aplicației.")
+                un_md = gr.Markdown(L.unsloth_status())
+                with gr.Row():
+                    un_inst = gr.Button("⬇️ Instalează Unsloth", size="sm")
+                    un_del = gr.Button("🗑️ Dezinstalează", size="sm")
+                un_timer = gr.Timer(3, active=False)
             preset = gr.Radio(list(L.PRESETS), value="Normal", label="Cât de mult să se schimbe")
             with gr.Accordion("Avansat", open=False):
                 with gr.Row():
@@ -93,8 +104,17 @@ def build():
             timer = gr.Timer(2, active=False)
 
     data.change(L.preview, data, data_info)
-    for c in (base, max_len, batch):
-        c.change(L.estimate, [base, max_len, batch], mem, show_progress="hidden")
+    for c in (base, max_len, batch, engine):
+        c.change(L.estimate, [base, max_len, batch, engine], mem, show_progress="hidden")
+
+    def un_refresh():
+        ch, val, why = L.engine_choices()
+        busy = bool(L.INSTALL["proc"] and L.INSTALL["proc"].poll() is None)
+        return L.unsloth_status(), gr.update(choices=ch, info=f"Unsloth: {why}."), gr.Timer(active=busy)
+    un_inst.click(L.unsloth_install, None, un_md).then(lambda: gr.Timer(active=True), None, un_timer)
+    un_timer.tick(un_refresh, None, [un_md, engine, un_timer], show_progress="hidden")
+    un_del.click(L.unsloth_uninstall, None, un_md).then(un_refresh, None, [un_md, engine, un_timer]).then(
+        lambda: "peft", None, engine)
     preset.change(lambda p: L.PRESETS[p][2], preset, epochs)
 
     def do_import(f):
@@ -103,7 +123,7 @@ def build():
         return msg, gr.update(choices=ch)
     up_btn.click(do_import, up, [up_msg, data])
 
-    go.click(L.start, [base, data, name, preset, epochs, max_len, batch, accum, free_ollama, general],
+    go.click(L.start, [base, data, name, preset, epochs, max_len, batch, accum, free_ollama, general, engine],
              [out_md, jobs]).success(
         lambda: gr.Timer(active=True), None, timer)
     halt.click(L.stop, None, out_md)
@@ -123,13 +143,17 @@ def build():
     rec_btn.click(L.download_base, rec_pick, rec_html).then(lambda: gr.Timer(active=True), None, rec_timer)
     rec_timer.tick(L.download_state, rec_seq, [rec_html, base, rec_seq, rec_timer], show_progress="hidden")
 
-    def on_open(b, d, j):
+    def on_open(b, d, j, eng):
         bc, dc = L.base_choices(), L.data_choices()
         bv = {v for _, v in bc}
         dv = [x for x in (d or []) if x in {v for _, v in dc}]
         b = b if b in bv else L.default_base(bc)
         md, df = L.status(j)
+        ch, val, why = L.engine_choices()
+        eng = eng if eng == "peft" or L.unsloth_python() else val
         return (gr.update(choices=bc, value=b), gr.update(choices=dc, value=dv), L.preview(dv),
-                L.estimate(b, 1024, 1), gr.update(choices=L.job_choices(), value=j), md, df,
-                gr.Timer(active=L.running()))
-    return on_open, [base, data, jobs], [base, data, data_info, mem, jobs, state_md, plot, timer]
+                L.estimate(b, 1024, 1, eng), gr.update(choices=L.job_choices(), value=j), md, df,
+                gr.Timer(active=L.running()), gr.update(choices=ch, value=eng, info=f"Unsloth: {why}."),
+                L.unsloth_status())
+    return on_open, [base, data, jobs, engine], [base, data, data_info, mem, jobs, state_md, plot, timer, engine,
+                                                 un_md]

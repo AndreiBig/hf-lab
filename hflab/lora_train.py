@@ -97,6 +97,9 @@ def main(job):
     cfg = json.loads((job / "job.json").read_text())
     signal.signal(signal.SIGTERM, lambda *_: STOP.update(now=True))
     log(job, phase="start", msg="Pornesc…")
+    unsloth = cfg.get("engine") == "unsloth"
+    if unsloth:  # trebuie importat înaintea lui transformers/peft (le modifică pentru viteză)
+        from unsloth import FastLanguageModel
     import torch
     from peft import LoraConfig, get_peft_model
     from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -108,24 +111,39 @@ def main(job):
     cc = torch.cuda.get_device_capability(0) if cuda else (0, 0)
     dtype = torch.bfloat16 if cuda and cc[0] >= 8 else torch.float32  # Pascal (P5000): fp32
 
-    log(job, phase="load", msg=f"Încarc modelul de bază ({'placa video' if cuda else 'procesor'}, {str(dtype)[6:]})…")
-    tok = AutoTokenizer.from_pretrained(cfg["base"])
+    if unsloth:
+        q4 = bool(cfg.get("load_4bit", True))
+        log(job, phase="load", msg=f"Încarc modelul de bază cu Unsloth ({'4 biți' if q4 else '16 biți'})…")
+        model, tok = FastLanguageModel.from_pretrained(model_name=cfg["base"], max_seq_length=int(cfg["max_len"]),
+                                                       dtype=None, load_in_4bit=q4)
+        tok = getattr(tok, "tokenizer", tok)  # unele modele vin cu „processor”
+        FastLanguageModel.for_inference(model)
+    else:
+        log(job, phase="load", msg=f"Încarc modelul de bază ({'placa video' if cuda else 'procesor'}, {str(dtype)[6:]})…")
+        tok = AutoTokenizer.from_pretrained(cfg["base"])
+        model = AutoModelForCausalLM.from_pretrained(cfg["base"], dtype=dtype).to(dev)
     if tok.pad_token_id is None:
         tok.pad_token = tok.eos_token
-    model = AutoModelForCausalLM.from_pretrained(cfg["base"], dtype=dtype).to(dev)
     examples = load_examples(cfg["data"])
     n_general = 0
     if cfg.get("general", True) and examples:
         n_general = min(len(GENERAL), max(6, len(examples) // 4))
         general = general_examples(model, tok, dev, cfg["base"], n_general, job)
         n_general = len(general)
-    model.config.use_cache = False
-    if cfg.get("checkpointing", True):
-        model.gradient_checkpointing_enable()
-        model.enable_input_require_grads()
-    lcfg = LoraConfig(r=int(cfg["rank"]), lora_alpha=int(cfg["rank"]) * 2, lora_dropout=0.05, bias="none",
-                      task_type="CAUSAL_LM", target_modules=cfg.get("targets") or "all-linear")
-    model = get_peft_model(model, lcfg)
+    if unsloth:
+        FastLanguageModel.for_training(model)
+        model = FastLanguageModel.get_peft_model(
+            model, r=int(cfg["rank"]), lora_alpha=int(cfg["rank"]) * 2, lora_dropout=0, bias="none",
+            target_modules=["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"],
+            use_gradient_checkpointing="unsloth", random_state=cfg.get("seed", 42), max_seq_length=int(cfg["max_len"]))
+    else:
+        model.config.use_cache = False
+        if cfg.get("checkpointing", True):
+            model.gradient_checkpointing_enable()
+            model.enable_input_require_grads()
+        lcfg = LoraConfig(r=int(cfg["rank"]), lora_alpha=int(cfg["rank"]) * 2, lora_dropout=0.05, bias="none",
+                          task_type="CAUSAL_LM", target_modules=cfg.get("targets") or "all-linear")
+        model = get_peft_model(model, lcfg)
     trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
     total = sum(p.numel() for p in model.parameters())
 
@@ -142,8 +160,8 @@ def main(job):
     bs, accum, epochs = int(cfg["batch"]), int(cfg["accum"]), float(cfg["epochs"])
     steps_per_epoch = math.ceil(len(train) / (bs * accum))
     total_steps = max(1, int(round(steps_per_epoch * epochs)))
-    log(job, phase="ready", examples=len(train), val=len(val), steps=total_steps, trainable=trainable, total=total,
-        msg=f"{len(train)} exemple de antrenare" + (f" (din care {n_general} obișnuite)" if n_general else "")
+    log(job, phase="ready", engine="Unsloth" if unsloth else "Standard", examples=len(train), val=len(val), steps=total_steps, trainable=trainable, total=total,
+        msg=("⚡ Unsloth · " if unsloth else "") + f"{len(train)} exemple de antrenare" + (f" (din care {n_general} obișnuite)" if n_general else "")
             + f", {len(val)} de verificare · {trainable / 1e6:.1f} M parametri antrenați "
             f"din {total / 1e6:.0f} M ({100 * trainable / total:.2f}%)")
 
@@ -220,10 +238,11 @@ def merge(job, out_dir):
     from transformers import AutoModelForCausalLM, AutoTokenizer
     job, out_dir = Path(job), Path(out_dir)
     cfg = json.loads((job / "job.json").read_text())
-    model = AutoModelForCausalLM.from_pretrained(cfg["base"], dtype=torch.float32)
-    model = PeftModel.from_pretrained(model, job / "adaptor").merge_and_unload()
     src = json.loads((Path(cfg["base"]) / "config.json").read_text()).get("torch_dtype") or "bfloat16"
-    model = model.to(getattr(torch, src, torch.bfloat16))
+    dt = getattr(torch, src, torch.bfloat16)
+    # în tipul original (bf16): un model 7B cere ~15 GB RAM, nu 30 ca în fp32
+    model = AutoModelForCausalLM.from_pretrained(cfg["base"], dtype=dt, low_cpu_mem_usage=True)
+    model = PeftModel.from_pretrained(model, job / "adaptor").merge_and_unload()
     model.save_pretrained(out_dir, safe_serialization=True)
     AutoTokenizer.from_pretrained(job / "adaptor").save_pretrained(out_dir)
     for extra in ("generation_config.json", "chat_template.jinja"):

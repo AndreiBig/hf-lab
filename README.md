@@ -146,6 +146,10 @@ ce a învățat până atunci. Pe Pascal (P5000) se antrenează în fp32; pe pl�
 - **📦 Fă GGUF** → `models/<…>-GGUF/*.gguf` pentru llama.cpp, Dialog AI și Open WebUI. La prima folosire
   descarcă scripturile de conversie llama.cpp (aceeași versiune, ~40 MB) în `~/.local/share/hflab/apps/llama.cpp/convert`.
 
+- **⚡ Motor Unsloth** (opțional, „Unsloth: instalare” în tab): antrenare mai rapidă, pe 4 biți, deci modele
+  mult mai mari pe aceeași placă (pe 8 GB: până la ~7B). Se instalează separat, în
+  `~/.local/share/hflab/apps/unsloth/`, fără să atingă aplicația. Cere placă RTX 20xx sau mai nouă (CC 7.0+):
+  pe Quadro P5000 (Pascal) nu merge, acolo rămâne motorul Standard.
 - **⬇️ Model de bază recomandat**: alege mărimea după placă (laptop 8 GB → Qwen2.5 1.5B; P5000 în fp32 → 1.5B).
 - **Păstrează comportamentul normal** (implicit): modelul de bază răspunde întâi la ~20 de întrebări obișnuite,
   iar răspunsurile lui intră în antrenare, ca să nu repete peste tot ce a învățat.

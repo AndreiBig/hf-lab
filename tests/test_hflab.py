@@ -965,3 +965,20 @@ def test_lora_recommend_fits_and_default_prompts(tmp_path):
     assert qs[0] == "Cine ești?" and qs[1:] == L.GENERAL_CHECK
     from hflab import lora_train as T
     assert not set(L.GENERAL_CHECK) & set(T.GENERAL)  # verificarea folosește întrebări nevăzute la antrenare
+
+
+def test_lora_engine_choice_and_unsloth_job(tmp_path, monkeypatch):
+    import hflab.lora as L
+    monkeypatch.setattr(L, "JOBS_DIR", tmp_path / "jobs")
+    monkeypatch.setattr(L, "gpu_cc", lambda: (6, 1))  # P5000
+    ok, why = L.unsloth_supported()
+    assert not ok and "Standard" in why
+    monkeypatch.setattr(L, "unsloth_python", lambda: None)
+    assert L.engine_choices()[1] == "peft"
+    with pytest.raises(L.gr.Error):  # Unsloth cerut, dar neinstalat: nicio antrenare, niciun folder gol
+        L.start("/m", ["/d.jsonl"], "x", "Normal", 1, 256, 1, 1, False, True, "unsloth")
+    assert not (tmp_path / "jobs").exists()
+    monkeypatch.setattr(L, "gpu_cc", lambda: (8, 9))
+    monkeypatch.setattr(L, "unsloth_python", lambda: "/venv/bin/python")
+    assert L.engine_choices()[1] == "unsloth"
+    assert L.fits(7.6, 8.0, 2, q4=True) and not L.fits(7.6, 8.0, 2)
