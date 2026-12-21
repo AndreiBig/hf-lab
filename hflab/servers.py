@@ -40,7 +40,7 @@ def mgr_model_choices():
         p = MODELS_DIR / name  # pentru căi absolute (HDD) rămâne calea absolută
         if name.endswith(".gguf") or (p / "config.json").exists():
             out.append((label, str(p)))
-    return out
+    return out + app_manager.strata_model_choices()
 
 
 def mgr_action(action, keys, model, purge, variant="auto", session=None):
@@ -93,6 +93,9 @@ def mgr_action(action, keys, model, purge, variant="auto", session=None):
                     continue
                 m = ggufs[0]
                 msgs.append(f"ℹ️ {A[k]['label']}: n-ai ales model, folosesc `{Path(m).name}`.")
+            if A[k].get("needs_model") == "strata" and not (m or "").startswith("strata::"):
+                m = app_manager.strata_model_choices()[0][1]
+                msgs.append(f"ℹ️ Strata: n-ai ales un model „⚡ Strata”, pornesc `{m.split('::', 1)[1]}`.")
             if A[k].get("needs_model") == "hf" and not m:
                 msgs.append(f"❌ {A[k]['label']}: alege un model (folder local sau org/model).")
                 continue

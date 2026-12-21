@@ -1026,3 +1026,22 @@ def test_clean_data_and_health_summary(tmp_path, monkeypatch):
     assert "păstrat" in T.check_summary(ok)
     assert "uitat 1 din 2" in T.check_summary(ok + [{"q": "b", "after": "zmeura", "knew": True, "knows": False}])
     assert not {q for q, _ in T.CHECKS} & set(T.GENERAL)
+
+
+def test_strata_app_entry_start_command_and_choices(monkeypatch):
+    import app_manager as A
+    import hf_apps as H
+    import hflab.servers as S
+    assert H.SERVER_PRESETS["Strata"].endswith(":8180/v1")  # nu 8080: acolo e llama.cpp
+    monkeypatch.setattr(A, "_strata_find", lambda: "/x/strata")
+    cmd, _ = A.APPS["strata"]["start"]("strata::qwen36::UD-Q4_K_XL")
+    assert cmd[:6] == ["/x/strata", "launch", "--family", "qwen36", "--model", "UD-Q4_K_XL"]
+    assert "--port" in cmd and cmd[cmd.index("--port") + 1] == "8180" and "--no-tui" in cmd
+    assert cmd[cmd.index("--access") + 1] == "local"
+    assert all(v.startswith("strata::") for _, v in A.strata_model_choices())
+    assert any(v.startswith("strata::") for _, v in S.mgr_model_choices())
+
+
+def test_dialog_no_think_for_strata():
+    import hflab.dialog as D
+    assert D.no_think("http://127.0.0.1:8180/v1") == {"reasoning_effort": "none"}

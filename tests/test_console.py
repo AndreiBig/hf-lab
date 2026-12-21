@@ -12,7 +12,7 @@ def test_node_monitor_and_escape(monkeypatch):
                         ["<unsafe>"] if url == ops.manager.server_url("ollama") else None)
     cards, rows, dashboard = ops.monitor()
     assert len(rows) == cards.count('class="nodeCard"') == len(ops.hf_apps.SERVER_PRESETS)
-    assert '1 / 8 API-uri online' in cards and 'Proces activ' in cards
+    assert f'1 / {len(ops.hf_apps.SERVER_PRESETS)} API-uri online' in cards and 'Proces activ' in cards
     assert '&lt;unsafe&gt;' in cards and '<unsafe>' not in cards
     assert dashboard.count('data-up="1"') == 1
     assert dashboard.count('class="dock"') == len(ops.hf_apps.SERVER_PRESETS)
@@ -39,3 +39,8 @@ def test_control_only_routes_allowed_actions(monkeypatch, tmp_path):
         ops.control(saved, SimpleNamespace(op="start", key="docker-model-runner"))
     with pytest.raises(gr.Error):
         ops.save_config("Ollama", "http://user:pass@localhost/v1", None, {})
+
+
+def test_server_holograms_are_distinct():
+    keys = [ops.manager.LABEL_TO_KEY[label] for label in ops.hf_apps.SERVER_PRESETS]
+    assert len({ops._hologram(key)[1] for key in keys}) == len(keys)

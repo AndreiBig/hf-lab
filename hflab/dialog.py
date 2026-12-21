@@ -354,7 +354,7 @@ def no_think(url, owned=False):
     """Fără „gândire” ascunsă: altfel modelele cu raționament își consumă replica pe gânduri."""
     if owned or ":8080/" in url or ":808" in url:
         return {"chat_template_kwargs": {"enable_thinking": False}}
-    if ":11434" in url:
+    if ":11434" in url or ":8180/" in url:  # Ollama, Strata
         return {"reasoning_effort": "none"}
     return None
 

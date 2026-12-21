@@ -37,6 +37,23 @@ Interfață web locală (Gradio) în care:
 
 Definițiile aplicațiilor sunt în `hf_apps.py`, managerul în `app_manager.py` (după `local-apps.ts` din huggingface.js).
 
+### Strata (modele MoE foarte mari)
+
+[Strata](https://github.com/Niko1221/Strata) (MIT) rulează modele „mixture of experts” mari împărțindu-le între
+placă, RAM și SSD. În **Servere → Manager de aplicații**: bifează *Strata*, **Instalează** (instalatorul oficial,
+doar în `~/.local`, cu suma de control verificată), apoi alege la „Model pentru server” un model **⚡ Strata** și
+**Pornește**. Prima pornire descarcă motorul și modelul. API-ul OpenAI e pe `http://127.0.0.1:8180/v1`
+(8080 rămâne al llama.cpp), deci modelul apare în Testare, Compară și Dialog AI.
+
+| Model | Descărcare | Pentru |
+| --- | ---: | --- |
+| Inkling-2-Mini SQ-10 | 11.7 GB | laptop (placă 8 GB + RAM) |
+| Inkling-2-Mini SQ-15 | 15.5 GB | P5000 16 GB |
+| Qwen3.6-35B-A3B UD-Q4_K_XL | 22.9 GB | 32+ GB RAM |
+| Qwen3.8-Flash-Next Q2_0 / IQ3_S | 67.6 / 88.8 GB | Dell (256 GB RAM) |
+
+Pe Quadro P5000 (Pascal) Strata merge pe ruta *experimentală* a proiectului (motorul CUDA 12).
+
 ## Testare, comparații și benchmark
 
 - **Bara de stare** (sus, pe toate paginile): modelul încărcat, memoria plăcii video și RAM, descărcarea în curs

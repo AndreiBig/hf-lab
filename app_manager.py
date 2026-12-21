@@ -390,6 +390,80 @@ def _rm_app_dir(key):
     return un
 
 
+# ----------------------------------------------------------------------------- Strata (modele MoE mari: placă + RAM + SSD)
+STRATA_PORT = 8180  # 8080 e al llama.cpp din HF Lab; 8095–8097 le folosesc proiectele Aurora (CRM, panou)
+STRATA_DATA = Path(os.environ.get("XDG_DATA_HOME", HOME / ".local/share")) / "strata"
+STRATA_RELEASE = "https://github.com/Niko1221/Strata/releases/latest/download"
+# (familie, mărime, eticheta, GB de descărcat după `strata launch --plan`, pentru ce calculator)
+STRATA_MODELS = [
+    ("inkling-2-mini", "SQ-10", "Inkling-2-Mini SQ-10", 11.7, "placă 4–12 GB + RAM (laptop)"),
+    ("inkling-2-mini", "SQ-15", "Inkling-2-Mini SQ-15", 15.5, "placă 16 GB (P5000) sau 12 GB + RAM"),
+    ("inkling-2-mini", "SQ-20", "Inkling-2-Mini SQ-20", 20.6, "placă 24 GB"),
+    ("qwen36", "UD-Q4_K_XL", "Qwen3.6-35B-A3B UD-Q4_K_XL", 22.9, "32+ GB RAM"),
+    ("coder", "IQ1_M", "Qwen3.8-Flash-Next Coder IQ1_M (cod)", 59.6, "48+ GB RAM (Dell)"),
+    ("qwen", "q2_0", "Qwen3.8-Flash-Next Q2_0", 67.6, "48+ GB RAM (Dell)"),
+    ("qwen", "iq3_s", "Qwen3.8-Flash-Next IQ3_S (calitate maximă)", 88.8, "64+ GB RAM (Dell)"),
+]
+
+
+def _strata_find():
+    exe = LOCAL_BIN / "strata"
+    return str(exe) if exe.exists() and os.access(exe, os.X_OK) else None
+
+
+def _strata_install(opts):
+    """Instalatorul oficial (doar în ~/.local), verificat cu SHA256SUMS din aceeași versiune."""
+    d = APPS_DIR / "strata"
+    d.mkdir(parents=True, exist_ok=True)
+    download(f"{STRATA_RELEASE}/install.sh", d / "install.sh", "instalatorul Strata")
+    download(f"{STRATA_RELEASE}/SHA256SUMS.txt", d / "SHA256SUMS.txt", "sumele de control")
+    import hashlib
+    want = next((ln.split()[0] for ln in (d / "SHA256SUMS.txt").read_text().splitlines()
+                 if ln.strip().endswith(" install.sh")), None)
+    got = hashlib.sha256((d / "install.sh").read_bytes()).hexdigest()
+    if not want or want != got:
+        raise RuntimeError("instalatorul descărcat nu corespunde sumei de control a versiunii; nu l-am rulat")
+    log("Suma de control a instalatorului: ok.")
+    run(["sh", str(d / "install.sh")], cwd=str(d))
+
+
+def _strata_uninstall(opts):
+    exe = _strata_find()
+    if exe:
+        subprocess.run([exe, "launch", "--stop"], capture_output=True, timeout=60)
+    (LOCAL_BIN / "strata").unlink(missing_ok=True)
+    shutil.rmtree(STRATA_DATA / "terminal", ignore_errors=True)
+    shutil.rmtree(APPS_DIR / "strata", ignore_errors=True)
+    if opts.get("purge"):
+        shutil.rmtree(STRATA_DATA, ignore_errors=True)
+        log(f"Șters {STRATA_DATA} (motoare, modele, setări Strata).")
+    else:
+        log(f"Strata dezinstalat. Modelele descărcate au rămas în {STRATA_DATA}.")
+
+
+def strata_model_choices():
+    return [(f"⚡ Strata · {lab} · ~{gb:g} GB · {fit}", f"strata::{fam}::{size}")
+            for fam, size, lab, gb, fit in STRATA_MODELS]
+
+
+def _strata_start(model, port=None):
+    fam, size = "inkling-2-mini", "SQ-10"
+    if model and str(model).startswith("strata::"):
+        fam, size = str(model).split("::")[1:3]
+    return ([_strata_find(), "launch", "--family", fam, "--model", size, "--context", "32k",
+             "--port", str(port or STRATA_PORT), "--access", "local", "--yes", "--no-tui"],
+            dict(os.environ, NO_COLOR="1"))
+
+
+def _strata_stop():
+    exe = _strata_find()
+    if not exe:
+        return False
+    r = subprocess.run([exe, "launch", "--stop"], capture_output=True, text=True, timeout=90)
+    log((r.stdout or r.stderr or "").strip()[-300:])
+    return r.returncode == 0
+
+
 _DOCKER_CACHE = {"t": 0, "ok": False}
 
 
@@ -455,6 +529,12 @@ APPS = {
         install=_lemonade_install, uninstall=_rm_app_dir("lemonade"),
         find=lambda: which("lemond", extra=[APPS_DIR / "lemonade/**/lemond"]),
         start=lambda m, port=None: ([which("lemond", extra=[APPS_DIR / "lemonade/**/lemond"])], None)),
+    "strata": dict(
+        label="Strata", root=False, size="~100 MB + modele",
+        note=f"Modele MoE mari pe placă + RAM + SSD (API OpenAI pe portul {STRATA_PORT}). Alege modelul „⚡ Strata” "
+             "la Pornește; prima pornire descarcă motorul și modelul. Pe P5000 (Pascal) e experimental.",
+        install=_strata_install, uninstall=_strata_uninstall, find=_strata_find, start=_strata_start,
+        stop_cmd=_strata_stop, needs_model="strata"),
     "hermes-agent": dict(
         label="Hermes Agent", root=False, size="~300 MB",
         note="Agent în terminal (instalatorul oficial). Rulează-l cu `hermes` într-un terminal.",
@@ -686,6 +766,10 @@ def stop(key):
         return start_job(key, "Oprire", lambda: run_root(a["stop_root"]))
     p = SERVERS.pop(key, None)
     stopped = False
+    if a.get("stop_cmd"):  # server care rulează independent (ex. Strata: `strata launch --stop`)
+        if p and p.poll() is None:
+            os.killpg(p.pid, signal.SIGTERM)
+        return f"⏹️ {a['label']} oprit." if a["stop_cmd"]() else f"{a['label']} nu rulează."
     if p and p.poll() is None:
         os.killpg(p.pid, signal.SIGTERM)
         try:

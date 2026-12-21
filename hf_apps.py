@@ -123,6 +123,12 @@ APPS = {
     "unsloth": dict(label="Unsloth Desktop", os="all", docs="https://unsloth.ai/docs",
                     ok=lambda m: "unsloth" in _tags(m) or is_gguf(m),
                     link=lambda r, f: "unsloth://open_from_hf?" + urlencode({"model": r, **({"file": f} if f else {})})),
+    "strata": dict(label="Strata", os="all", docs="https://github.com/Niko1221/Strata",
+                   ok=lambda m: (getattr(m, "id", "") or "").startswith("strata-engine/") or "strata" in _tags(m),
+                   server="http://127.0.0.1:8180/v1",
+                   cmd=lambda r, q: ["curl -fsSL https://github.com/Niko1221/Strata/releases/latest/download/install.sh"
+                                     " -o install.sh && sh install.sh",
+                                     "strata launch --port 8180   # alege modelul în ecranele ghidate"]),
     "pi": dict(label="Pi", os="all", docs="https://github.com/earendil-works/pi", ok=is_tool_agent_model, agent=True),
     "hermes-agent": dict(label="Hermes Agent", os="all", docs="https://hermes-agent.nousresearch.com/",
                          ok=is_tool_agent_model, agent=True),

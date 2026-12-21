@@ -71,6 +71,9 @@ def _card(result):
 
 
 _DOCKS = {
+    "strata": ("#ffd15c", "M0 2 25 15 16 20 0 12-16 20-25 15Z "
+                          "M0 19 25 32 16 37 0 29-16 37-25 32Z "
+                          "M0 36 25 49 16 54 0 46-16 54-25 49Z M0 2V12 M0 19V29 M0 36V46"),
     "ollama": ("#55f9de", "M0 4 22 17V42L0 55-22 42V17Z M-22 17 0 30 22 17 M0 30V55 M-11 11 11 24V48 M11 11-11 24V48"),
     "llama.cpp": ("#ffae63", "M0 1 25 36 0 55-25 36Z M0 1V55 M-25 36 0 25 25 36 0 43Z M-25 36 0 15 25 36"),
     "lmstudio": ("#ba95ff", "M0 4 27 17 0 30-27 17Z M-19 25-27 29 0 43 27 29 19 25 M-19 37-27 41 0 55 27 41 19 37 M0 30V55"),
@@ -143,8 +146,10 @@ def configuration(label, saved):
     choices = servers.mgr_model_choices() if app.get("needs_model") else []
     if app.get("needs_model") == "gguf":
         choices = [(s, v) for s, v in choices if v.endswith(".gguf")]
+    elif app.get("needs_model") == "strata":
+        choices = [(s, v) for s, v in choices if v.startswith("strata::")]
     else:
-        choices = [(s, v) for s, v in choices if not v.endswith(".gguf")]
+        choices = [(s, v) for s, v in choices if not v.endswith(".gguf") and not v.startswith("strata::")]
     return (current.get("url", servers.preset_url(label)), "", gr.update(choices=[], value=None),
             gr.update(choices=choices, value=current.get("model"), visible=bool(app.get("needs_model"))),
             f"**{label}** · {app['note']}", "")
