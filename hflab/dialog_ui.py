@@ -19,7 +19,7 @@ ICON_JS = """
 """
 
 
-def build():
+def build(training_selection):
     gr.HTML(banner("dialog", "CONVERSAȚIE", "Dialog AI",
                    "Alege două modele, atribuie-le roluri și intervino în discuție ca moderator."))
     state = gr.State(None)
@@ -95,7 +95,10 @@ def build():
                                      column_count=(3, "fixed"), interactive=True, wrap=True, label="Caiet")
             with gr.Accordion("Date de antrenare", open=False):
                 data_md = gr.Markdown()
-                data_ref = gr.Button("Actualizează", size="sm")
+                with gr.Row():
+                    data_ref = gr.Button("Actualizează", size="sm")
+                    to_train = gr.Button("🎓 Antrenează din replicile bune", size="sm", variant="primary")
+                train_md = gr.Markdown()
 
     # --- șablon → roluri
     def apply_tpl(name):
@@ -182,6 +185,18 @@ def build():
     nb_role.change(D.notes_table, nb_role, nb_df)
     nb_save.click(lambda k, rows: (D.notes_save_table(k, rows), D.notes_table(k))[1], [nb_role, nb_df], nb_df)
     data_ref.click(D.dataset_info, None, data_md)
+
+    def prepare_training():
+        import hflab.lora as L
+        if not D.dataset_write():
+            raise gr.Error("Nu ai încă replici cu 👍: notează replicile bune (sau „⚖️ Notează automat”).",
+                           print_exception=False)
+        path, rep = L.clean_data([str(D.DATA_DIR / "toate.jsonl")])
+        if not L.count(path):
+            raise gr.Error("După curățare nu a rămas niciun exemplu.", print_exception=False)
+        return D.dataset_info(), rep + " · le-am ales în tabul **Antrenare**.", path
+    to_train.click(prepare_training, None, [data_md, train_md, training_selection]).success(
+        None, js="() => document.querySelector('[data-tab-id=antrenare]')?.click()")
 
     def on_open(a, b, j, sv, nb):
         """La deschiderea tabului: liste proaspete (modele pornite, discuții, caiete) și datele de antrenare."""

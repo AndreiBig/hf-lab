@@ -73,6 +73,50 @@ def data_choices():
     return [(f"{f.relative_to(DATA_DIR)} · {count(f)} exemple", str(f)) for f in files]
 
 
+CLEAN_FILE = "pregatite_din_dialog.jsonl"
+_MARKERS = re.compile(r"\[GATA\]|^[ \t]*\**[ \t]*(?:CAUT[ĂA]|SEARCH)[ \t]*\**[ \t]*:.*$", re.I | re.M)
+
+
+def clean_data(files, min_chars=20):
+    """Curăță exemplele înainte de antrenare: scoate duplicatele, răspunsurile prea scurte și marcajele
+    de control ([GATA], CAUTĂ:). Scrie date_antrenare/pregatite_din_dialog.jsonl. Întoarce (cale, raport)."""
+    seen, out = set(), []
+    stats = {"total": 0, "scurte": 0, "duplicate": 0, "invalide": 0}
+    for f in files or []:
+        for line in Path(f).read_text().splitlines():
+            if not line.strip():
+                continue
+            stats["total"] += 1
+            try:
+                ex = json.loads(line)
+                msgs = [dict(m) for m in ex["messages"]]
+                if (not msgs or msgs[-1].get("role") != "assistant" or
+                        any(not isinstance(m.get("content"), str) or not m.get("role") for m in msgs)):
+                    raise ValueError("Mesaje invalide")
+            except (ValueError, KeyError, TypeError):
+                stats["invalide"] += 1
+                continue
+            ans = re.sub(r"\n{3,}", "\n\n", _MARKERS.sub("", msgs[-1].get("content") or "")).strip()
+            if len(ans) < min_chars:
+                stats["scurte"] += 1
+                continue
+            msgs[-1]["content"] = ans
+            ask = next((m.get("content") or "" for m in reversed(msgs[:-1]) if m["role"] == "user"), "")
+            key = (re.sub(r"\W+", " ", ask.lower()).strip()[-300:], re.sub(r"\W+", " ", ans.lower()).strip())
+            if key in seen:
+                stats["duplicate"] += 1
+                continue
+            seen.add(key)
+            out.append({**ex, "messages": msgs})
+    dest = DATA_DIR / CLEAN_FILE
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    dest.write_text("".join(json.dumps(e, ensure_ascii=False) + "\n" for e in out))
+    gone = [f"{stats[k]} {k}" for k in ("duplicate", "scurte", "invalide") if stats[k]]
+    rep = (f"🧹 **{len(out)} exemple** pregătite din {stats['total']}"
+           + (f" (am scos: {', '.join(gone)})" if gone else " (nimic de scos)") + f" → `date_antrenare/{CLEAN_FILE}`")
+    return str(dest), rep
+
+
 def count(f):
     try:
         return sum(1 for line in Path(f).read_text().splitlines() if line.strip())
@@ -253,7 +297,7 @@ def status(job=None):
         eta = time.strftime("%M:%S", time.gmtime(last.get("eta", 0)))
         vram = f" · placa: {last['vram']} GB" if last.get("vram") else ""
         lines.append(f"**Pas {last['step']} / {last['steps']}** ({pct:.0f}%) · mai durează ~{eta}{vram}")
-    elif last["phase"] in ("done", "error", "start", "load"):
+    elif last["phase"] in ("done", "error", "start", "load", "check"):
         lines.append(("❌ " if last["phase"] == "error" else "") + last.get("msg", ""))
     proc_dead = job == str(JOB["dir"]) and JOB["proc"] and JOB["proc"].poll() not in (None, 0)
     if proc_dead and last["phase"] not in ("error", "done"):
@@ -282,8 +326,9 @@ def job_choices():
             continue
         cfg = json.loads((d / "job.json").read_text())
         last = (read_log(d) or [{"phase": "?"}])[-1]
-        mark = {"done": "✅", "error": "❌", "train": "⏳", "load": "⏳", "start": "⏳"}.get(last["phase"], "•")
-        if last["phase"] in ("train", "load", "start") and not (running() and str(JOB["dir"]) == str(d)):
+        mark = {"done": "⚠️" if "uitat" in (last.get("check") or "") else "✅", "error": "❌", "train": "⏳",
+                "load": "⏳", "start": "⏳", "check": "⏳"}.get(last["phase"], "•")
+        if last["phase"] in ("train", "load", "start", "check") and not (running() and str(JOB["dir"]) == str(d)):
             mark = "⚠️"  # întreruptă (aplicația a fost închisă)
         out.append((f"{mark} {cfg['name']} · {Path(cfg['base']).name.split('__')[-1]} · {cfg['created']}", str(d)))
     return out
@@ -460,7 +505,8 @@ def download_state(seen):
 
 
 # ----------------------------------------------------------------------------- înainte / după
-GENERAL_CHECK = ["Cât fac 9 ori 8?", "Scrie două versuri despre iarnă.", "Who wrote Romeo and Juliet?"]  # nu sunt în exemplele obișnuite
+from hflab.lora_train import CHECKS as _CHECKS  # noqa: E402
+GENERAL_CHECK = [q for q, _ in _CHECKS]  # nu sunt în exemplele obișnuite
 
 
 def compare(job, prompts, progress=gr.Progress()):

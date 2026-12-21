@@ -94,3 +94,38 @@ def test_dialog_selection_and_running_guard(monkeypatch):
         dialog.unload_models()
     with pytest.raises(gr.Error):
         dialog.load_models("A", "B")
+
+
+def test_training_drops_malformed_conversations(tmp_path, monkeypatch):
+    import json
+    from hflab import lora
+    monkeypatch.setattr(lora, "DATA_DIR", tmp_path)
+    source = tmp_path / "input.jsonl"
+    messages = [{"role": "user", "content": "Test"},
+                {"role": "assistant", "content": "Acesta este un răspuns complet."}]
+    rows = [messages, messages, [{"role": "assistant", "content": [1]}],
+            [{"content": "fără rol"}, messages[-1]]]
+    source.write_text("".join(json.dumps({"messages": row}) + "\n" for row in rows))
+    result, report = lora.clean_data([source])
+    assert lora.count(result) == 1
+    assert "2 invalide" in report
+
+
+def test_training_selection_is_consumed_and_uses_current_parameters(monkeypatch):
+    from hflab import lora, lora_ui
+
+    monkeypatch.setattr(lora, "base_choices", lambda: [("Model", "model")])
+    monkeypatch.setattr(lora, "default_base", lambda choices: "model")
+    monkeypatch.setattr(lora, "data_choices", lambda: [("Dialog", "dialog"), ("Manual", "manual")])
+    monkeypatch.setattr(lora, "preview", lambda files: "")
+    monkeypatch.setattr(lora, "estimate", lambda *args: args)
+    with gr.Blocks(analytics_enabled=False):
+        selection = gr.State(None)
+        open_tab, inputs, outputs = lora_ui.build(selection)
+        assert inputs[4] is selection and outputs[-1] is selection
+        first = open_tab("model", ["manual"], None, "peft", "dialog", 1536, 3)
+        second = open_tab("model", ["manual"], None, "peft", None, 512, 1)
+    assert first[1]["value"] == ["dialog"] and first[-1] is None
+    assert first[3] == ("model", 1536, 3, "peft")
+    assert second[1]["value"] == ["manual"]
+    assert second[3] == ("model", 512, 1, "peft")

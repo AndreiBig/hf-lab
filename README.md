@@ -150,6 +150,10 @@ ce a învățat până atunci. Pe Pascal (P5000) se antrenează în fp32; pe pl�
   mult mai mari pe aceeași placă (pe 8 GB: până la ~7B). Se instalează separat, în
   `~/.local/share/hflab/apps/unsloth/`, fără să atingă aplicația. Cere placă RTX 20xx sau mai nouă (CC 7.0+):
   pe Quadro P5000 (Pascal) nu merge, acolo rămâne motorul Standard.
+- **🩺 Verificare automată** la final: aceleași 5 întrebări de cultură generală, înainte și după.
+  Dacă modelul a uitat ceva ce știa, apare un avertisment (și ⚠️ în lista antrenărilor).
+- **🎓 Antrenează din replicile bune** (Dialog AI → Date de antrenare): strânge replicile cu 👍, scoate
+  duplicatele, replicile prea scurte și marcajele [GATA]/CAUTĂ:, apoi le alege în tabul Antrenare.
 - **⬇️ Model de bază recomandat**: alege mărimea după placă (laptop 8 GB → Qwen2.5 1.5B; P5000 în fp32 → 1.5B).
 - **Păstrează comportamentul normal** (implicit): modelul de bază răspunde întâi la ~20 de întrebări obișnuite,
   iar răspunsurile lui intră în antrenare, ca să nu repete peste tot ce a învățat.
@@ -160,6 +164,9 @@ Antrenările se păstrează în `antrenari/`. Atenție: cu puține exemple cu ac
 tot (ex. își spune numele și la „cât fac 12 ori 7?”) — amestecă exemple variate.
 
 ## Mutarea pe alt calculator (Dell)
+
+**Backup automat** (implicit săptămânal, păstrează ultimele 5): `exporturi/automate/hflab-auto-….zip`.
+Se reglează tot în Setări → Export / import date.
 
 **Setări → Export / import date**: o arhivă `exporturi/hflab-date-….zip` cu memoria, conversațiile, setările,
 Dialog AI (discuții, caiete), datele de antrenare și antrenările LoRA (opțional și documentele, imaginile).

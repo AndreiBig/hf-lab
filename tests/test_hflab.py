@@ -1,4 +1,5 @@
 """Teste rapide, fără internet și fără GPU: `.venv/bin/python -m pytest -q`"""
+import time
 import hashlib
 import json
 import sys
@@ -987,3 +988,41 @@ def test_lora_engine_choice_and_unsloth_job(tmp_path, monkeypatch):
     monkeypatch.setattr(L, "unsloth_python", lambda: "/venv/bin/python")
     assert L.engine_choices()[1] == "unsloth"
     assert L.fits(7.6, 8.0, 2, q4=True) and not L.fits(7.6, 8.0, 2)
+
+
+def test_auto_backup_due_run_and_prune(tmp_path, monkeypatch):
+    import hflab.backup as B
+    import hflab.prefs as P
+    store = {"auto_backup": "zilnic", "auto_backup_keep": 2}
+    monkeypatch.setattr(P, "get", lambda k, d=None: store.get(k, d))
+    monkeypatch.setattr(P, "put", lambda k, v: store.__setitem__(k, v))
+    monkeypatch.setattr(B, "BASE", tmp_path)
+    monkeypatch.setattr(B, "AUTO_DIR", tmp_path / "exporturi" / "automate")
+    (tmp_path / "memorie.json").write_text("{}")
+    monkeypatch.setattr(B, "default_selection", lambda: ["memorie.json"])
+    assert B.auto_due()  # niciun backup încă
+    for _ in range(3):
+        B.auto_run()
+    assert len(B.auto_list()) == 2  # păstrez doar ultimele 2
+    assert not B.auto_due()
+    assert B.auto_due(now=time.time() + 86400)
+    assert "oprit" in B.auto_save("oprit", 3) and not B.auto_due(now=time.time() + 10 ** 7)
+
+
+def test_clean_data_and_health_summary(tmp_path, monkeypatch):
+    import json as _j
+    import hflab.lora as L
+    import hflab.lora_train as T
+    monkeypatch.setattr(L, "DATA_DIR", tmp_path)
+    ex = lambda q, a: _j.dumps({"messages": [{"role": "user", "content": q}, {"role": "assistant", "content": a}]})
+    f = tmp_path / "toate.jsonl"
+    f.write_text("\n".join([ex("Salut?", "Bună! Cu ce te pot ajuta astăzi?"), ex("Salut?", "Bună!  Cu ce te pot ajuta astăzi?"),
+                            ex("Și?", "Da."), ex("Gata?", "Am căzut de acord pe deplin. [GATA]"), "nu e json"]))
+    path, rep = L.clean_data([str(f)])
+    rows = [_j.loads(x) for x in open(path).read().splitlines()]
+    assert len(rows) == 2 and "[GATA]" not in rows[1]["messages"][-1]["content"]
+    assert "1 duplicate" in rep and "1 scurte" in rep and "1 invalide" in rep
+    ok = [{"q": "a", "after": "x", "knew": True, "knows": True}]
+    assert "păstrat" in T.check_summary(ok)
+    assert "uitat 1 din 2" in T.check_summary(ok + [{"q": "b", "after": "zmeura", "knew": True, "knows": False}])
+    assert not {q for q, _ in T.CHECKS} & set(T.GENERAL)

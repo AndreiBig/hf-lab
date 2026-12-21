@@ -27,6 +27,45 @@ GENERAL = [
 ]
 
 
+# Verificarea de după antrenare: cunoștințe simple, cu răspuns ușor de recunoscut, NEFOLOSITE la antrenare.
+CHECKS = [
+    ("Cât fac 9 ori 8?", ["72"]),
+    ("Who wrote Romeo and Juliet?", ["shakespeare"]),
+    ("Care este capitala Italiei?", ["roma", "rome"]),
+    ("Câte zile are o săptămână?", ["7 zile", "șapte zile", "sapte zile", "seven days"]),
+    ("What color is the sky on a clear day?", ["blue"]),
+]
+
+
+def health_check(model, tok, dev, unsloth=False):
+    """Aceleași întrebări cu adaptorul oprit (înainte) și pornit (după). „Uitat” = baza știa, modelul antrenat nu."""
+    model.eval()
+    if unsloth:
+        from unsloth import FastLanguageModel
+        FastLanguageModel.for_inference(model)
+    rows = []
+    for q, keys in CHECKS:
+        msgs = [{"role": "user", "content": q}]
+        with model.disable_adapter():
+            before = generate(model, tok, msgs, dev, 80)
+        after = generate(model, tok, msgs, dev, 80)
+        ok_b, ok_a = (any(k in x.lower() for k in keys) for x in (before, after))
+        rows.append({"q": q, "before": before, "after": after, "knew": ok_b, "knows": ok_a})
+    return rows
+
+
+def check_summary(rows):
+    known = [r for r in rows if r["knew"]]
+    forgot = [r for r in known if not r["knows"]]
+    if not known:
+        return "🩺 Verificare: modelul de bază nu a știut întrebările de control, nu pot compara."
+    if not forgot:
+        return f"🩺 Verificare: a păstrat cunoștințele generale ({len(known)}/{len(known)} răspunsuri corecte)."
+    qs = "; ".join(f"„{r['q']}” → _{r['after'][:70].strip()}_" for r in forgot[:3])
+    return (f"⚠️ **A uitat {len(forgot)} din {len(known)} cunoștințe generale**: {qs}. "
+            "Încearcă „Ușor”, mai puține epoci sau date mai variate (bifează „Păstrează comportamentul normal”).")
+
+
 def generate(model, tok, msgs, dev, max_new=200):
     import torch
     ids = tok.apply_chat_template(msgs, add_generation_prompt=True, return_tensors="pt", return_dict=True).to(dev)
@@ -226,8 +265,28 @@ def main(job):
     model.save_pretrained(out)
     tok.save_pretrained(out)
     stopped = STOP["now"]
-    log(job, phase="done", stopped=stopped, step=step,
-        msg=("⏹ Oprit" if stopped else "✅ Gata") + f" după {step} pași, în {round(time.time() - t0)} s. Adaptorul e salvat.")
+    took = round(time.time() - t0)
+    check = ""
+    if cfg.get("check", True) and not stopped:
+        log(job, phase="check", msg="🩺 Verific dacă modelul a păstrat cunoștințele generale…")
+        try:
+            if unsloth:  # pe 4 biți baza răspunde mai slab: verific forma finală (16 biți + adaptor), ca la „Topește”
+                del model, opt
+                import gc
+                gc.collect()
+                torch.cuda.empty_cache()
+                from peft import PeftModel
+                full = torch.bfloat16 if cuda and cc[0] >= 8 else torch.float32
+                model = AutoModelForCausalLM.from_pretrained(cfg["base"], dtype=full).to(dev)
+                model = PeftModel.from_pretrained(model, out).to(dev)
+            rows = health_check(model, tok, dev)
+            (job / "verificare.json").write_text(json.dumps(rows, ensure_ascii=False, indent=1))
+            check = check_summary(rows)
+        except Exception as e:  # verificarea nu are voie să strice o antrenare reușită
+            check = f"🩺 Verificarea nu a mers: {e}"
+    log(job, phase="done", stopped=stopped, step=step, check=check,
+        msg=("⏹ Oprit" if stopped else "✅ Gata") + f" după {step} pași, în {took} s. Adaptorul e salvat."
+            + (f"  \n{check}" if check else ""))
     return 0
 
 

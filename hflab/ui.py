@@ -677,7 +677,10 @@ def build_ui():
                                   show_progress="hidden").success(None, js="""() => {
                     requestAnimationFrame(() => document.querySelector('#nodeConfig')?.scrollIntoView({block:'start'}))
                 }""")
-                node_cards.configure(ops.configure, node_saved, [node_panel, srv_preset, *config_out], show_progress="hidden")
+                node_cards.configure(ops.configure, node_saved, [node_panel, srv_preset, *config_out],
+                                     trigger_mode="always_last", show_progress="minimal").success(None, js="""() => {
+                    requestAnimationFrame(() => document.querySelector('#nodeConfig')?.scrollIntoView({block:'start'}))
+                }""")
                 node_cards.control(ops.control, node_saved, node_feedback, concurrency_id="node-action",
                                    concurrency_limit=1).then(ops.monitor, None, node_out, show_progress="hidden")
                 srv_preset.input(ops.configuration, [srv_preset, node_saved], config_out)
@@ -839,11 +842,22 @@ def build_ui():
                                                               "(fac întâi automat o copie a datelor de acum)")
                             bk_imp = gr.Button("📥 Importă", size="sm")
                             bk_res = gr.Markdown()
+                    with gr.Row():
+                        bk_every = gr.Radio(list(_backup.INTERVALS), value=_backup.auto_settings()[0],
+                                            label="Backup automat (memorie, conversații, setări, Dialog AI, antrenări)")
+                        bk_keep = gr.Number(_backup.auto_settings()[1], precision=0, minimum=1, maximum=50,
+                                            label="Câte arhive automate păstrez", scale=0, min_width=190)
+                        bk_now = gr.Button("🕒 Fă backup acum", size="sm", scale=0, min_width=170)
+                    bk_auto = gr.Markdown(_backup.auto_status())
                 bk_exp.click(_backup.export, bk_parts, [bk_file, bk_msg])
+                for c in (bk_every, bk_keep):
+                    c.change(_backup.auto_save, [bk_every, bk_keep], bk_auto, show_progress="hidden")
+                bk_now.click(lambda: (_backup.auto_run()[1] + "  \n" + _backup.auto_status()), None, bk_auto)
                 bk_in.change(_backup.inspect, bk_in, bk_info)
                 bk_imp.click(_backup.restore, [bk_in, bk_ok], bk_res)
                 settings_tab.select(lambda v: gr.update(choices=_backup.choices(), value=v), bk_parts, bk_parts,
                                     show_progress="hidden")
+                settings_tab.select(_backup.auto_status, None, bk_auto, show_progress="hidden")
 
                 def mem_view(note=""):
                     ch = _memory.pending_choices()
@@ -879,15 +893,16 @@ def build_ui():
 
             # --- Dialog AI: două modele cu roluri vorbesc între ele (ultimul, ca să nu decaleze iconițele meniului)
             with gr.Tab("Dialog AI", id="dialog") as dialog_tab:
+                training_selection = gr.State(None)
                 from . import dialog_ui as _dialog_ui
-                _dlg_open, _dlg_in, _dlg_out = _dialog_ui.build()
+                _dlg_open, _dlg_in, _dlg_out = _dialog_ui.build(training_selection)
                 dialog_tab.select(_dlg_open, _dlg_in, _dlg_out, show_progress="hidden")
                 demo.load(None, None, None, js=_dialog_ui.ICON_JS)
 
             # --- Antrenare LoRA: din datele strânse în Dialog AI sau din fișiere proprii
             with gr.Tab("Antrenare", id="antrenare") as train_tab:
                 from . import lora_ui as _lora_ui
-                _tr_open, _tr_in, _tr_out = _lora_ui.build()
+                _tr_open, _tr_in, _tr_out = _lora_ui.build(training_selection)
                 train_tab.select(_tr_open, _tr_in, _tr_out, show_progress="hidden")
                 demo.load(None, None, None, js=_lora_ui.ICON_JS)
 

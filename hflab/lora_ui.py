@@ -23,7 +23,7 @@ poți transforma și în GGUF pentru llama.cpp. Datele: replicile cu 👍 din Di
 Pe placa de 8 GB merg modele de ~0.5–1.5B; pe P5000 (16 GB, fp32) până la ~2–3B."""
 
 
-def build():
+def build(training_selection):
     gr.HTML(banner("train", "ANTRENARE", "Antrenare LoRA",
                    "Adaptează un model local folosind replici din Dialog AI sau exemple proprii."))
     with gr.Row(elem_id="trainStudio", equal_height=False):
@@ -117,7 +117,7 @@ def build():
         return L.unsloth_status(), gr.update(choices=ch, info=f"Unsloth: {why}."), gr.Timer(active=busy)
     un_inst.click(L.unsloth_install, None, un_md).then(lambda: gr.Timer(active=True), None, un_timer)
     un_timer.tick(un_refresh, None, [un_md, engine, un_timer], show_progress="hidden")
-    un_del.click(L.unsloth_uninstall, None, un_md).then(un_refresh, None, [un_md, engine, un_timer]).then(
+    un_del.click(L.unsloth_uninstall, None, un_md).success(un_refresh, None, [un_md, engine, un_timer]).success(
         lambda: "peft", None, engine)
     preset.change(lambda p: L.PRESETS[p][2], preset, epochs)
 
@@ -150,20 +150,22 @@ def build():
     ollama_btn.click(L.to_ollama, [jobs, quant], out_md).then(show_status, jobs, [state_md, plot])
     jobs.change(L.default_prompts, jobs, cmp_q, show_progress="hidden")
     cmp_btn.click(L.compare, [jobs, cmp_q], cmp_df)
-    rec_btn.click(L.download_base, rec_pick, rec_html).then(lambda: gr.Timer(active=True), None, rec_timer)
+    rec_btn.click(L.download_base, rec_pick, rec_html).success(lambda: gr.Timer(active=True), None, rec_timer)
     rec_timer.tick(L.download_state, rec_seq, [rec_html, base, rec_seq, rec_timer], show_progress="hidden")
 
-    def on_open(b, d, j, eng):
+    def on_open(b, d, j, eng, pending, length, batch_size):
         bc, dc = L.base_choices(), L.data_choices()
         bv = {v for _, v in bc}
         dv = [x for x in (d or []) if x in {v for _, v in dc}]
+        if pending in {v for _, v in dc}:  # venit din Dialog AI: „Antrenează din replicile bune”
+            dv = [pending]
         b = b if b in bv else L.default_base(bc)
         md, df = show_status(j)
         ch, val, why = L.engine_choices()
         eng = eng if eng == "peft" or L.unsloth_python() else val
         return (gr.update(choices=bc, value=b), gr.update(choices=dc, value=dv), L.preview(dv),
-                L.estimate(b, 1024, 1, eng), gr.update(choices=L.job_choices(), value=j), md, df,
+                L.estimate(b, length, batch_size, eng), gr.update(choices=L.job_choices(), value=j), md, df,
                 gr.Timer(active=L.running()), gr.update(choices=ch, value=eng, info=f"Unsloth: {why}."),
-                L.unsloth_status())
-    return on_open, [base, data, jobs, engine], [base, data, data_info, mem, jobs, state_md, plot, timer, engine,
-                                                 un_md]
+                L.unsloth_status(), None)
+    return on_open, [base, data, jobs, engine, training_selection, max_len, batch], [base, data, data_info, mem, jobs, state_md, plot, timer, engine,
+                                                 un_md, training_selection]

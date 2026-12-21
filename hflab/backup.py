@@ -58,16 +58,17 @@ def default_selection():
     return [rel for rel, _, on in PARTS if on and rel in have]
 
 
-def export(selected):
+def export(selected, dest=None, prefix="hflab-date"):
     selected = [s for s in (selected or []) if any(s == p[0] for p in PARTS)]
     if not selected:
         raise gr.Error("Bifează ce vrei să exporți.", print_exception=False)
-    EXPORT_DIR.mkdir(exist_ok=True)
+    dest = Path(dest or EXPORT_DIR)
+    dest.mkdir(parents=True, exist_ok=True)
     stamp = time.strftime('%Y%m%d-%H%M%S')
-    out, i = EXPORT_DIR / f"hflab-date-{stamp}.zip", 1
+    out, i = dest / f"{prefix}-{stamp}.zip", 1
     while out.exists():  # niciodată peste o arhivă existentă (ex. cea pe care o imporți)
         i += 1
-        out = EXPORT_DIR / f"hflab-date-{stamp}-{i}.zip"
+        out = dest / f"{prefix}-{stamp}-{i}.zip"
     n = 0
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         for rel in selected:
@@ -131,3 +132,76 @@ def restore(zip_path, confirm):
     note = f" Copia datelor de dinainte: `{Path(safety).relative_to(BASE)}`." if safety else ""
     return (f"✅ Am importat **{n} fișiere**.{note} Repornește HF Lab ca setările și memoria să fie citite din nou. "
             "Căile spre HDD-uri din setări pot fi diferite pe acest calculator: verifică-le în „Modele instalate”.")
+
+
+# ----------------------------------------------------------------------------- backup automat
+AUTO_DIR = EXPORT_DIR / "automate"
+INTERVALS = {"oprit": 0, "zilnic": 1, "săptămânal": 7}
+AUTO = {"thread": None, "error": ""}
+
+
+def auto_settings():
+    import hflab.prefs as P
+    return P.get("auto_backup", "săptămânal"), int(P.get("auto_backup_keep", 5))
+
+
+def auto_list():
+    return sorted(AUTO_DIR.glob("hflab-auto-*.zip"), key=lambda f: f.stat().st_mtime) if AUTO_DIR.exists() else []
+
+
+def auto_due(now=None):
+    every, _ = auto_settings()
+    days = INTERVALS.get(every, 0)
+    if not days:
+        return False
+    last = auto_list()
+    return not last or (now or time.time()) - last[-1].stat().st_mtime >= days * 86400 - 600
+
+
+def auto_run():
+    """Un backup acum în exporturi/automate/, apoi păstrez doar ultimele N arhive automate."""
+    _, keep = auto_settings()
+    path, msg = export(default_selection(), AUTO_DIR, "hflab-auto")
+    old = auto_list()
+    for f in old[:max(0, len(old) - max(1, keep))]:
+        f.unlink(missing_ok=True)
+    AUTO["error"] = ""
+    return path, msg
+
+
+def auto_status():
+    every, keep = auto_settings()
+    have = auto_list()
+    last = (f"ultimul: {time.strftime('%d.%m.%Y %H:%M', time.localtime(have[-1].stat().st_mtime))} "
+            f"({human(have[-1].stat().st_size)})" if have else "încă niciunul")
+    err = f" · ❌ ultima încercare: {AUTO['error']}" if AUTO["error"] else ""
+    if not INTERVALS.get(every):
+        return f"Backup automat oprit · {len(have)} arhive în `exporturi/automate/`{err}"
+    return (f"🕒 Backup automat **{every}** · păstrez ultimele {keep} · {last} · "
+            f"{len(have)} arhive în `exporturi/automate/`{err}")
+
+
+def auto_save(every, keep):
+    import hflab.prefs as P
+    P.put("auto_backup", every if every in INTERVALS else "săptămânal")
+    P.put("auto_backup_keep", max(1, min(50, int(keep or 5))))
+    return auto_status()
+
+
+def start_scheduler(check_every=1800, first_after=120):
+    """Fir de fundal: verifică la 30 de minute dacă e timpul pentru un backup. Pornit o singură dată, din app.py."""
+    import threading
+    if AUTO["thread"]:
+        return
+
+    def loop():
+        time.sleep(first_after)
+        while True:
+            try:
+                if auto_due():
+                    auto_run()
+            except Exception as e:  # un backup ratat nu are voie să oprească aplicația
+                AUTO["error"] = str(e)[:200]
+            time.sleep(check_every)
+    AUTO["thread"] = threading.Thread(target=loop, name="hflab-backup", daemon=True)
+    AUTO["thread"].start()
