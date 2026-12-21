@@ -829,6 +829,13 @@ def build_ui():
                 dialog_tab.select(_dlg_open, _dlg_in, _dlg_out, show_progress="hidden")
                 demo.load(None, None, None, js=_dialog_ui.ICON_JS)
 
+            # --- Antrenare LoRA: din datele strânse în Dialog AI sau din fișiere proprii
+            with gr.Tab("Antrenare", id="antrenare") as train_tab:
+                from . import lora_ui as _lora_ui
+                _tr_open, _tr_in, _tr_out = _lora_ui.build()
+                train_tab.select(_tr_open, _tr_in, _tr_out, show_progress="hidden")
+                demo.load(None, None, None, js=_lora_ui.ICON_JS)
+
         dl_btn.click(_downloads.start_download, [repo, gguf_pick, dl_dest], dl_msg, concurrency_id="download", concurrency_limit=1)
         dl_dest.focus(lambda v: gr.update(choices=dest_choices(), value=v), dl_dest, dl_dest)
         dl_stop.click(_downloads.stop_download, None, dl_msg)

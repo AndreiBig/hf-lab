@@ -1,0 +1,196 @@
+"""Antrenare LoRA, rulată ca proces separat: python -m hflab.lora_train <job.json>
+
+Scrie progresul (o linie JSON pe pas) în <job>/progres.jsonl și adaptorul în <job>/adaptor/.
+Separat de interfață: poate fi oprit oricând, iar memoria plăcii se eliberează la final."""
+import json
+import math
+import random
+import signal
+import sys
+import time
+from pathlib import Path
+
+STOP = {"now": False}
+
+
+def log(job, **kv):
+    kv["t"] = round(time.time(), 1)
+    with open(job / "progres.jsonl", "a") as f:
+        f.write(json.dumps(kv, ensure_ascii=False) + "\n")
+
+
+def load_examples(paths):
+    out = []
+    for p in paths:
+        for line in Path(p).read_text().splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                ex = json.loads(line)
+            except ValueError:
+                continue
+            msgs = ex.get("messages")
+            if msgs and msgs[-1].get("role") == "assistant" and msgs[-1].get("content"):
+                out.append(msgs)
+    return out
+
+
+def encode(tok, msgs, max_len):
+    """input_ids + labels: învață doar replica finală a asistentului (restul = -100)."""
+    prompt = tok.apply_chat_template(msgs[:-1], add_generation_prompt=True, tokenize=False)
+    full = tok.apply_chat_template(msgs, tokenize=False)
+    if not full.startswith(prompt):  # șablon care rescrie istoricul: învățăm tot textul
+        prompt = ""
+    p_ids = tok(prompt, add_special_tokens=False)["input_ids"] if prompt else []
+    f_ids = tok(full, add_special_tokens=False)["input_ids"]
+    if len(f_ids) > max_len:  # păstrăm finalul (răspunsul) și tăiem din context
+        cut = len(f_ids) - max_len
+        f_ids, p_ids = f_ids[cut:], p_ids[cut:] if len(p_ids) > cut else []
+    labels = [-100] * len(p_ids) + f_ids[len(p_ids):]
+    return f_ids, labels
+
+
+def main(job):
+    job = Path(job)
+    cfg = json.loads((job / "job.json").read_text())
+    signal.signal(signal.SIGTERM, lambda *_: STOP.update(now=True))
+    log(job, phase="start", msg="Pornesc…")
+    import torch
+    from peft import LoraConfig, get_peft_model
+    from transformers import AutoModelForCausalLM, AutoTokenizer
+
+    random.seed(cfg.get("seed", 42))
+    torch.manual_seed(cfg.get("seed", 42))
+    cuda = torch.cuda.is_available() and cfg.get("device", "auto") != "cpu"
+    dev = "cuda" if cuda else "cpu"
+    cc = torch.cuda.get_device_capability(0) if cuda else (0, 0)
+    dtype = torch.bfloat16 if cuda and cc[0] >= 8 else torch.float32  # Pascal (P5000): fp32
+
+    log(job, phase="load", msg=f"Încarc modelul de bază ({'placa video' if cuda else 'procesor'}, {str(dtype)[6:]})…")
+    tok = AutoTokenizer.from_pretrained(cfg["base"])
+    if tok.pad_token_id is None:
+        tok.pad_token = tok.eos_token
+    model = AutoModelForCausalLM.from_pretrained(cfg["base"], dtype=dtype).to(dev)
+    model.config.use_cache = False
+    if cfg.get("checkpointing", True):
+        model.gradient_checkpointing_enable()
+        model.enable_input_require_grads()
+    lcfg = LoraConfig(r=int(cfg["rank"]), lora_alpha=int(cfg["rank"]) * 2, lora_dropout=0.05, bias="none",
+                      task_type="CAUSAL_LM", target_modules=cfg.get("targets") or "all-linear")
+    model = get_peft_model(model, lcfg)
+    trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
+    total = sum(p.numel() for p in model.parameters())
+
+    examples = load_examples(cfg["data"])
+    data = [encode(tok, m, int(cfg["max_len"])) for m in examples]
+    data = [d for d in data if any(x != -100 for x in d[1])]
+    if not data:
+        log(job, phase="error", msg="Nu am găsit exemple bune (format „messages” cu replica asistentului la final).")
+        return 2
+    random.shuffle(data)
+    n_val = max(1, len(data) // 10) if len(data) >= 10 else 0
+    val, train = data[:n_val], data[n_val:]
+    bs, accum, epochs = int(cfg["batch"]), int(cfg["accum"]), float(cfg["epochs"])
+    steps_per_epoch = math.ceil(len(train) / (bs * accum))
+    total_steps = max(1, int(round(steps_per_epoch * epochs)))
+    log(job, phase="ready", examples=len(train), val=len(val), steps=total_steps, trainable=trainable, total=total,
+        msg=f"{len(train)} exemple de antrenare, {len(val)} de verificare · {trainable / 1e6:.1f} M parametri antrenați "
+            f"din {total / 1e6:.0f} M ({100 * trainable / total:.2f}%)")
+
+    opt = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=float(cfg["lr"]), weight_decay=0.0)
+    warm = max(1, total_steps // 10)
+    sched = torch.optim.lr_scheduler.LambdaLR(
+        opt, lambda s: (s + 1) / warm if s < warm else 0.5 * (1 + math.cos(math.pi * (s - warm) / max(1, total_steps - warm))))
+
+    def batch(items):
+        n = max(len(x[0]) for x in items)
+        ids = torch.full((len(items), n), tok.pad_token_id)
+        lab = torch.full((len(items), n), -100)
+        att = torch.zeros((len(items), n), dtype=torch.long)
+        for i, (a, b) in enumerate(items):
+            ids[i, :len(a)], lab[i, :len(b)], att[i, :len(a)] = torch.tensor(a), torch.tensor(b), 1
+        return ids.to(dev), lab.to(dev), att.to(dev)
+
+    def evaluate():
+        if not val:
+            return None
+        model.eval()
+        tot = 0.0
+        with torch.no_grad():
+            for i in range(0, len(val), bs):
+                ids, lab, att = batch(val[i:i + bs])
+                tot += model(input_ids=ids, attention_mask=att, labels=lab).loss.item()
+        model.train()
+        return tot / math.ceil(len(val) / bs)
+
+    model.train()
+    step, t0, order = 0, time.time(), []
+    val0 = evaluate()
+    if val0 is not None:
+        log(job, phase="eval", step=0, val_loss=round(val0, 4))
+    while step < total_steps and not STOP["now"]:
+        if len(order) < bs * accum:
+            order += random.sample(train, len(train))
+        run = 0.0
+        for _ in range(accum):
+            chunk, order = order[:bs], order[bs:]
+            ids, lab, att = batch(chunk)
+            loss = model(input_ids=ids, attention_mask=att, labels=lab).loss / accum
+            loss.backward()
+            run += loss.item()
+        torch.nn.utils.clip_grad_norm_([p for p in model.parameters() if p.requires_grad], 1.0)
+        opt.step()
+        sched.step()
+        opt.zero_grad(set_to_none=True)
+        step += 1
+        el = time.time() - t0
+        rec = {"phase": "train", "step": step, "steps": total_steps, "loss": round(run, 4),
+               "lr": sched.get_last_lr()[0], "eta": round(el / step * (total_steps - step))}
+        if cuda:
+            rec["vram"] = round(torch.cuda.max_memory_allocated() / 2**30, 2)
+        if step % max(1, steps_per_epoch) == 0 or step == total_steps:
+            v = evaluate()
+            if v is not None:
+                rec["val_loss"] = round(v, 4)
+        log(job, **rec)
+
+    out = job / "adaptor"
+    model.save_pretrained(out)
+    tok.save_pretrained(out)
+    stopped = STOP["now"]
+    log(job, phase="done", stopped=stopped, step=step,
+        msg=("⏹ Oprit" if stopped else "✅ Gata") + f" după {step} pași, în {round(time.time() - t0)} s. Adaptorul e salvat.")
+    return 0
+
+
+def merge(job, out_dir):
+    """Topește adaptorul în modelul de bază → model Transformers complet (pe procesor, fără placa video)."""
+    import torch
+    from peft import PeftModel
+    from transformers import AutoModelForCausalLM, AutoTokenizer
+    job, out_dir = Path(job), Path(out_dir)
+    cfg = json.loads((job / "job.json").read_text())
+    model = AutoModelForCausalLM.from_pretrained(cfg["base"], dtype=torch.float32)
+    model = PeftModel.from_pretrained(model, job / "adaptor").merge_and_unload()
+    src = json.loads((Path(cfg["base"]) / "config.json").read_text()).get("torch_dtype") or "bfloat16"
+    model = model.to(getattr(torch, src, torch.bfloat16))
+    model.save_pretrained(out_dir, safe_serialization=True)
+    AutoTokenizer.from_pretrained(job / "adaptor").save_pretrained(out_dir)
+    for extra in ("generation_config.json", "chat_template.jinja"):
+        if (Path(cfg["base"]) / extra).exists() and not (out_dir / extra).exists():
+            (out_dir / extra).write_bytes((Path(cfg["base"]) / extra).read_bytes())
+    (out_dir / "HFLAB_LORA.json").write_text(json.dumps({"base": cfg["base"], "job": str(job), "name": cfg["name"]},
+                                                         ensure_ascii=False, indent=1))
+    return 0
+
+
+if __name__ == "__main__" and sys.argv[1] == "merge":
+    sys.exit(merge(sys.argv[2], sys.argv[3]))
+elif __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1]))
+    except Exception as e:  # mesajul ajunge în interfață
+        import traceback
+        log(Path(sys.argv[1]), phase="error", msg=f"{type(e).__name__}: {e}"[:600], trace=traceback.format_exc()[-3000:])
+        sys.exit(1)

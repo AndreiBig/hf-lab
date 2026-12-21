@@ -11,3 +11,4 @@ librosa
 diffusers
 pypdf
 python-docx
+peft

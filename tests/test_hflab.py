@@ -862,3 +862,32 @@ def test_dialog_web_search_turns(tmp_path, monkeypatch):
     m = D.messages_for(d, "A")
     assert "[Căutare pe internet cerută de moderator]" in m[-1]["content"] and "7.2.2" in m[-1]["content"]
     assert D.rate(d, 0, True)[1].startswith("Se notează doar")
+
+
+def test_lora_data_import_preview_and_masking(tmp_path, monkeypatch):
+    import hflab.lora as L
+    from hflab import lora_train as T
+    monkeypatch.setattr(L, "UPLOAD_DIR", tmp_path / "up")
+    monkeypatch.setattr(L, "DATA_DIR", tmp_path)
+    src = tmp_path / "qa.txt"
+    src.write_text("Cine ești?\tSunt Zmeura.\nCât fac 2+2?|||Patru.\nrând fără răspuns\n")
+    assert "2 exemple" in L.import_file(str(src)) and "1 rânduri ignorate" in L.import_file(str(src))
+    alp = tmp_path / "alpaca.jsonl"
+    alp.write_text(json.dumps({"instruction": "Tradu", "input": "cat", "output": "pisică"}) + "\n")
+    L.import_file(str(alp))
+    f = tmp_path / "up" / "alpaca.jsonl"
+    assert json.loads(f.read_text())["messages"][0]["content"] == "Tradu\n\ncat"
+    assert "Doar 1 răspunsuri diferite" in L.preview([str(f)])
+    assert len(L.data_choices()) == 3  # alpaca.jsonl sursă + cele 2 importate
+
+    class Tok:  # tokenizer de jucărie: un token pe caracter
+        def apply_chat_template(self, msgs, add_generation_prompt=False, tokenize=False):
+            return "".join(f"<{m['role']}>{m['content']}" for m in msgs) + ("<assistant>" if add_generation_prompt else "")
+
+        def __call__(self, text, add_special_tokens=False):
+            return {"input_ids": [ord(c) for c in text]}
+    msgs = [{"role": "user", "content": "hi"}, {"role": "assistant", "content": "yo"}]
+    ids, lab = T.encode(Tok(), msgs, 100)
+    assert "".join(chr(i) for i, l in zip(ids, lab) if l != -100) == "yo"
+    ids, lab = T.encode(Tok(), msgs, 5)  # tăiat din stânga: răspunsul rămâne
+    assert len(ids) == 5 and "".join(chr(x) for x in lab if x != -100) == "yo"

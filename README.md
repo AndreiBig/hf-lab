@@ -132,6 +132,21 @@ Discuțiile se salvează în `dialoguri/` și se pot exporta ca Markdown.
 (DuckDuckGo, fără cheie), iar modelele pot cere singure o căutare scriind `CAUTĂ: …`; tu poți căuta scriind
 `caută: …` ca moderator. Rezultatele (linkuri + textul primei pagini) le văd ambele modele.
 
+## Antrenare LoRA
+
+Tabul **Antrenare**: alegi un model Transformers din `models/` (cu `.safetensors` și șablon de chat, nu GGUF),
+datele (replicile cu 👍 din Dialog AI, sau fișiere proprii: JSONL `messages`, JSONL `instruction`/`output`, ori
+TXT/CSV `întrebare<TAB>răspuns`) și cât de mult să se schimbe modelul (Ușor / Normal / Puternic).
+Antrenarea rulează ca proces separat (`hflab/lora_train.py`), cu progres și grafic live; „Oprește” salvează
+ce a învățat până atunci. Pe Pascal (P5000) se antrenează în fp32; pe plăci noi în bf16.
+
+- **🧩 Topește în model** → model complet în `models/<bază>-LoRA-<nume>` (Testare, Compară, Benchmark).
+- **📦 Fă GGUF** → `models/<…>-GGUF/*.gguf` pentru llama.cpp, Dialog AI și Open WebUI. La prima folosire
+  descarcă scripturile de conversie llama.cpp (aceeași versiune, ~40 MB) în `~/.local/share/hflab/apps/llama.cpp/convert`.
+
+Antrenările se păstrează în `antrenari/`. Atenție: cu puține exemple cu același răspuns, modelul îl repetă peste
+tot (ex. își spune numele și la „cât fac 12 ori 7?”) — amestecă exemple variate.
+
 ## Structura codului
 
 - `app.py` — pornire; `hflab/` — modulele: `core` (configurare), `account`, `search`, `downloads`, `local`, `hdd`,

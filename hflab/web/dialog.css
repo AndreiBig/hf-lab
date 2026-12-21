@@ -1,12 +1,12 @@
-#dialogHead{margin:2px 0 10px}
-#dialogHead small{color:var(--a);letter-spacing:2px;font-size:11px}
-#dialogHead h1{margin:4px 0 2px;font-size:26px}
-#dialogHead p{color:#a6bad1;margin:0;font-size:13px}
-#dialogStudio{gap:14px;flex-wrap:nowrap}
-#dialogSetup,#dialogDesk{border:1px solid var(--edge);border-radius:15px;background:var(--void);padding:12px;gap:9px}
+#dialogHead,#trainHead{margin:2px 0 10px}
+#dialogHead small,#trainHead small{color:var(--a);letter-spacing:2px;font-size:11px}
+#dialogHead h1,#trainHead h1{margin:4px 0 2px;font-size:26px}
+#dialogHead p,#trainHead p{color:#a6bad1;margin:0;font-size:13px}
+#dialogStudio,#trainStudio{gap:14px;flex-wrap:nowrap}
+#dialogSetup,#dialogDesk,#trainSetup,#trainDesk{border:1px solid var(--edge);border-radius:15px;background:var(--void);padding:12px;gap:9px}
 #dialogSetup .dialogSide{border-radius:12px;padding:2px;border:1px solid color-mix(in srgb,var(--a) 40%,transparent)}
 #dialogSetup .dialogSide.sideB{border-color:color-mix(in srgb,var(--b) 70%,transparent)}
-#dialogStatus{min-height:22px;font-size:13px;color:#a6bad1}
+#dialogStatus,#trainMem{min-height:22px;font-size:13px;color:#a6bad1}
 #dialogChat sub{color:#6f8aa5}
 #dialogModerate{gap:8px;align-items:center}
-@media (max-width:900px){#dialogStudio{flex-wrap:wrap}#dialogSetup{min-width:100%!important}}
+@media (max-width:900px){#dialogStudio,#trainStudio{flex-wrap:wrap}#dialogSetup,#trainSetup{min-width:100%!important}}
