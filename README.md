@@ -126,7 +126,9 @@ Modelele nu se schimbă singure (fișierul GGUF rămâne același). „Învăța
 - **Date de antrenare** (`date_antrenare/*.jsonl`, format `messages`): doar replicile cu 👍 — puse de tine
   sau de un model-arbitru („⚖️ Notează automat”: ≥7/10 → 👍, ≤4 → 👎). Sunt pentru antrenarea LoRA de mai târziu.
 
-Discuțiile se salvează în `dialoguri/` și se pot exporta ca Markdown.
+Discuțiile se salvează în `dialoguri/` și se pot exporta ca Markdown. Cu un **scop comun**, discuția se oprește singură când
+modelele anunță că l-au atins (după cel puțin 4 replici); la final, arbitrul (implicit cel mai mare model pornit)
+scrie un **rezumat**.
 
 **Internet**: implicit „🔒 Doar local”. Cu „🌐 Pot căuta pe internet”, subiectul se caută o dată la început
 (DuckDuckGo, fără cheie), iar modelele pot cere singure o căutare scriind `CAUTĂ: …`; tu poți căuta scriind
@@ -144,8 +146,21 @@ ce a învățat până atunci. Pe Pascal (P5000) se antrenează în fp32; pe pl�
 - **📦 Fă GGUF** → `models/<…>-GGUF/*.gguf` pentru llama.cpp, Dialog AI și Open WebUI. La prima folosire
   descarcă scripturile de conversie llama.cpp (aceeași versiune, ~40 MB) în `~/.local/share/hflab/apps/llama.cpp/convert`.
 
+- **⬇️ Model de bază recomandat**: alege mărimea după placă (laptop 8 GB → Qwen2.5 1.5B; P5000 în fp32 → 1.5B).
+- **Păstrează comportamentul normal** (implicit): modelul de bază răspunde întâi la ~20 de întrebări obișnuite,
+  iar răspunsurile lui intră în antrenare, ca să nu repete peste tot ce a învățat.
+- **⚖️ Înainte / după**: aceleași întrebări, model original vs. antrenat (și întrebări care nu ar trebui să se schimbe).
+- **🦙 Trimite în Ollama**: GGUF-ul intră în Ollama ca `hflab-<nume>` (Open WebUI, Dialog AI, Compară).
+
 Antrenările se păstrează în `antrenari/`. Atenție: cu puține exemple cu același răspuns, modelul îl repetă peste
 tot (ex. își spune numele și la „cât fac 12 ori 7?”) — amestecă exemple variate.
+
+## Mutarea pe alt calculator (Dell)
+
+**Setări → Export / import date**: o arhivă `exporturi/hflab-date-….zip` cu memoria, conversațiile, setările,
+Dialog AI (discuții, caiete), datele de antrenare și antrenările LoRA (opțional și documentele, imaginile).
+Fără modele și fără token-ul Hugging Face. La import, fișierele cu același nume sunt înlocuite după o copie
+automată a datelor existente.
 
 ## Structura codului
 

@@ -910,3 +910,58 @@ def test_lora_data_import_preview_and_masking(tmp_path, monkeypatch):
     assert "".join(chr(i) for i, l in zip(ids, lab) if l != -100) == "yo"
     ids, lab = T.encode(Tok(), msgs, 5)  # tăiat din stânga: răspunsul rămâne
     assert len(ids) == 5 and "".join(chr(x) for x in lab if x != -100) == "yo"
+
+
+def test_backup_export_restore_roundtrip(tmp_path, monkeypatch):
+    import zipfile
+    import hflab.backup as B
+    monkeypatch.setattr(B, "BASE", tmp_path)
+    monkeypatch.setattr(B, "EXPORT_DIR", tmp_path / "exporturi")
+    (tmp_path / "memorie.json").write_text('{"items": [1]}')
+    (tmp_path / "dialoguri").mkdir()
+    (tmp_path / "dialoguri" / "d1.json").write_text("{}")
+    (tmp_path / "models").mkdir()
+    (tmp_path / "models" / "big.gguf").write_text("x")
+    assert set(B.default_selection()) == {"memorie.json", "dialoguri"}
+    f, msg = B.export(B.default_selection())
+    assert "2 fișiere" in msg and "models/big.gguf" not in zipfile.ZipFile(f).namelist()
+    (tmp_path / "memorie.json").write_text('{"items": []}')
+    with pytest.raises(B.gr.Error):
+        B.restore(f, False)
+    with zipfile.ZipFile(f, "a") as z:  # căi periculoase: ignorate
+        z.writestr("../evil.txt", "x")
+        z.writestr("hflab/ui.py", "x")
+    out = B.restore(f, True)
+    assert "2 fișiere" in out and json.loads((tmp_path / "memorie.json").read_text()) == {"items": [1]}
+    assert not (tmp_path.parent / "evil.txt").exists() and not (tmp_path / "hflab").exists()
+    assert len(list((tmp_path / "exporturi").glob("*.zip"))) == 2  # + copia de siguranță
+
+
+def test_dialog_judge_size_goal_and_summary_context():
+    d = D.new_dialog({"A": {"role": "Client", "persona": ""}, "B": {"role": "Consultant", "persona": ""},
+                      "subject": "nume", "goal": "un nume final", "length": "scurtă", "first": "A"})
+    assert D.model_size("srv::u::qwen3.5:9b") == 9 and D.model_size("srv::u::aurora:latest") == 0
+    ch = [("a", "srv::u::aurora:latest"), ("b", "srv::u::qwen3.5:9b"), ("c", "srv::u::qwen2.5-coder:7b")]
+    assert D.default_pair(ch)[2] == "srv::u::qwen3.5:9b"
+    assert D.DONE in D.system_for(d, "A")
+    d["turns"] += [{"who": "A", "text": "x"}, {"who": "summary", "text": "REZUMAT-SECRET"}]
+    assert not any("REZUMAT-SECRET" in m["content"] for m in D.messages_for(d, "B"))
+    assert "Rezumat" in D.to_chat(d)[-1]["content"]
+    d2 = D.new_dialog({**{k: d[k] for k in ("A", "B", "subject", "length", "first")}, "goal": ""})
+    assert D.DONE not in D.system_for(d2, "A")
+
+
+def test_lora_recommend_fits_and_default_prompts(tmp_path):
+    import hflab.lora as L
+    assert L.fits(1.5, 8.0, 2) and not L.fits(3.1, 8.0, 2)
+    assert L.fits(1.5, 16.0, 4) and not L.fits(3.1, 16.0, 4)  # P5000 în fp32
+    job = tmp_path / "job"
+    job.mkdir()
+    data = tmp_path / "d.jsonl"
+    data.write_text(json.dumps({"messages": [{"role": "user", "content": "Cine ești?"},
+                                             {"role": "assistant", "content": "Zmeura"}]}) + "\n")
+    (job / "job.json").write_text(json.dumps({"data": [str(data)], "base": "x", "name": "t"}))
+    qs = L.default_prompts(str(job)).splitlines()
+    assert qs[0] == "Cine ești?" and qs[1:] == L.GENERAL_CHECK
+    from hflab import lora_train as T
+    assert not set(L.GENERAL_CHECK) & set(T.GENERAL)  # verificarea folosește întrebări nevăzute la antrenare

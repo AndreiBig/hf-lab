@@ -29,8 +29,16 @@ def build():
         with gr.Column(scale=4, min_width=300, elem_id="trainSetup"):
             gr.Markdown(HELP)
             bases = L.base_choices()
-            base = gr.Dropdown(bases, value=bases[0][1] if bases else None, label="Model de bază (Transformers)",
+            base = gr.Dropdown(bases, value=L.default_base(bases), label="Model de bază (Transformers)",
                                info="Doar modele cu fișiere .safetensors și șablon de chat (nu GGUF).")
+            rec, rec_best = L.recommend_choices()
+            with gr.Accordion("Descarcă un model de bază recomandat", open=not bases):
+                rec_pick = gr.Dropdown(rec, value=rec_best, label="Model recomandat pentru placa ta",
+                                       info="Modele Instruct mici, cu licență deschisă (Apache 2.0), bune de antrenat.")
+                rec_btn = gr.Button("⬇️ Descarcă", size="sm")
+                rec_html = gr.HTML()
+                rec_seq = gr.State(0)
+                rec_timer = gr.Timer(1, active=False)
             data = gr.Dropdown(L.data_choices(), multiselect=True, label="Date de antrenare",
                                value=[v for _, v in L.data_choices() if v.endswith("toate.jsonl")])
             data_info = gr.Markdown()
@@ -50,6 +58,9 @@ def build():
                     batch = gr.Slider(1, 8, value=1, step=1, label="Exemple pe pas")
                     accum = gr.Slider(1, 16, value=4, step=1, label="Pași adunați (gradient accumulation)")
             mem = gr.Markdown(elem_id="trainMem")
+            general = gr.Checkbox(True, label="Păstrează comportamentul normal (adaugă exemple obișnuite)",
+                                  info="Modelul de bază răspunde întâi la ~20 de întrebări obișnuite; răspunsurile lui "
+                                       "intră în antrenare, ca să nu repete peste tot ce învață.")
             free_ollama = gr.Checkbox(True, label="Eliberează modelele din Ollama înainte (memorie pe placă)")
             with gr.Row():
                 go = gr.Button("🚀 Pornește antrenarea", variant="primary")
@@ -69,8 +80,16 @@ def build():
                 quant = gr.Dropdown(["q8_0", "f16", "bf16"], value="q8_0", label="Format GGUF", scale=0,
                                     min_width=110)
                 gguf_btn = gr.Button("📦 Fă GGUF", size="sm")
+                ollama_btn = gr.Button("🦙 Trimite în Ollama", size="sm")
                 del_btn = gr.Button("🗑️ Șterge antrenarea", size="sm")
             out_md = gr.Markdown()
+            with gr.Accordion("Înainte / după: aceleași întrebări, model original vs. antrenat", open=False):
+                cmp_q = gr.Textbox(lines=5, label="Întrebări (câte una pe rând)",
+                                   info="Pune și întrebări care nu au legătură cu antrenarea: acolo răspunsul nu "
+                                        "ar trebui să se schimbe.")
+                cmp_btn = gr.Button("⚖️ Compară", size="sm")
+                cmp_df = gr.Dataframe(headers=["întrebare", "înainte", "după"], datatype=["str", "str", "str"],
+                                      column_count=(3, "fixed"), interactive=False, wrap=True)
             timer = gr.Timer(2, active=False)
 
     data.change(L.preview, data, data_info)
@@ -84,7 +103,8 @@ def build():
         return msg, gr.update(choices=ch)
     up_btn.click(do_import, up, [up_msg, data])
 
-    go.click(L.start, [base, data, name, preset, epochs, max_len, batch, accum, free_ollama], [out_md, jobs]).success(
+    go.click(L.start, [base, data, name, preset, epochs, max_len, batch, accum, free_ollama, general],
+             [out_md, jobs]).success(
         lambda: gr.Timer(active=True), None, timer)
     halt.click(L.stop, None, out_md)
 
@@ -97,12 +117,17 @@ def build():
     merge_btn.click(L.merge, jobs, out_md).then(lambda j: L.status(j), jobs, [state_md, plot])
     gguf_btn.click(L.to_gguf, [jobs, quant], out_md).then(lambda j: L.status(j), jobs, [state_md, plot])
     del_btn.click(L.delete_job, jobs, [out_md, jobs])
+    ollama_btn.click(L.to_ollama, [jobs, quant], out_md).then(lambda j: L.status(j), jobs, [state_md, plot])
+    jobs.change(L.default_prompts, jobs, cmp_q, show_progress="hidden")
+    cmp_btn.click(L.compare, [jobs, cmp_q], cmp_df)
+    rec_btn.click(L.download_base, rec_pick, rec_html).then(lambda: gr.Timer(active=True), None, rec_timer)
+    rec_timer.tick(L.download_state, rec_seq, [rec_html, base, rec_seq, rec_timer], show_progress="hidden")
 
     def on_open(b, d, j):
         bc, dc = L.base_choices(), L.data_choices()
         bv = {v for _, v in bc}
         dv = [x for x in (d or []) if x in {v for _, v in dc}]
-        b = b if b in bv else (bc[0][1] if bc else None)
+        b = b if b in bv else L.default_base(bc)
         md, df = L.status(j)
         return (gr.update(choices=bc, value=b), gr.update(choices=dc, value=dv), L.preview(dv),
                 L.estimate(b, 1024, 1), gr.update(choices=L.job_choices(), value=j), md, df,

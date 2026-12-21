@@ -23,6 +23,7 @@ import hflab.account as _account
 import hflab.chat as _chat
 import hflab.memory as _memory
 import hflab.webui as _webui
+import hflab.backup as _backup
 import hflab.compare as _compare
 import hflab.downloads as _downloads
 import hflab.engine as _engine
@@ -806,6 +807,29 @@ def build_ui():
                                                      "e vizibil pentru Open WebUI (doar containerele Docker, nu rețeaua)")
                     webui_state = gr.Markdown(_webui.bridge_start() if _prefs.get("webui_bridge")
                                               else _webui.bridge_status())
+                with gr.Column(elem_id="backupPanel"):
+                    gr.HTML(ops.heading("book", "MUTARE", "Export / import date").replace("h1>", "h2>"))
+                    gr.Markdown("Toate datele tale într-o arhivă (fără modele și fără token-ul Hugging Face): "
+                                "o duci pe Dell și o imporți acolo. Modelele le copiezi separat sau le descarci din nou.")
+                    with gr.Row():
+                        with gr.Column():
+                            bk_parts = gr.CheckboxGroup(_backup.choices(), value=_backup.default_selection(),
+                                                        label="Ce intră în export")
+                            bk_exp = gr.Button("📦 Exportă", size="sm")
+                            bk_file = gr.File(label="Arhiva", interactive=False)
+                            bk_msg = gr.Markdown()
+                        with gr.Column():
+                            bk_in = gr.File(file_types=[".zip"], label="Importă o arhivă hflab-date-….zip")
+                            bk_info = gr.Markdown()
+                            bk_ok = gr.Checkbox(False, label="Înlocuiește fișierele cu același nume "
+                                                              "(fac întâi automat o copie a datelor de acum)")
+                            bk_imp = gr.Button("📥 Importă", size="sm")
+                            bk_res = gr.Markdown()
+                bk_exp.click(_backup.export, bk_parts, [bk_file, bk_msg])
+                bk_in.change(_backup.inspect, bk_in, bk_info)
+                bk_imp.click(_backup.restore, [bk_in, bk_ok], bk_res)
+                settings_tab.select(lambda v: gr.update(choices=_backup.choices(), value=v), bk_parts, bk_parts,
+                                    show_progress="hidden")
 
                 def mem_view(note=""):
                     ch = _memory.pending_choices()

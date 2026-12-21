@@ -43,6 +43,7 @@ def build():
             subject = gr.Textbox(label="Subiect sau prima replică", lines=3,
                                  placeholder="ex. Scrieți împreună un script de backup pentru HDD-ul extern")
             goal = gr.Textbox(label="Scop comun (opțional)", placeholder="ex. la final, o variantă finală a scriptului")
+            stop_goal = gr.Checkbox(True, label="Oprește discuția când modelele spun că scopul e atins")
             with gr.Row():
                 turns = gr.Slider(2, 40, value=10, step=1, label="Replici")
                 length = gr.Radio(list(D.LENGTHS), value="medie", label="Lungimea replicilor")
@@ -52,6 +53,7 @@ def build():
             web = gr.Radio([("🔒 Doar local", "local"), ("🌐 Pot căuta pe internet", "internet")], value="local",
                            label="Internet", elem_id="dialogWeb",
                            info="Cu internet, modelele pot cere singure o căutare (DuckDuckGo); întrebarea pleacă pe internet.")
+            auto_sum = gr.Checkbox(True, label="La final, rezumat al discuției (de arbitru)")
             auto_learn = gr.Checkbox(True, label="La final, fiecare model își scrie în caiet ce a reținut")
             with gr.Row():
                 start = gr.Button("▶ Start", variant="primary", min_width=90)
@@ -71,6 +73,7 @@ def build():
                 mod_send = gr.Button("Trimite", min_width=90, scale=0)
             with gr.Row():
                 learn_btn = gr.Button("📓 Actualizează caietele acum", size="sm")
+                sum_btn = gr.Button("📝 Rezumat", size="sm")
                 judge_pick = gr.Dropdown([c for c in choices if c[1].startswith("srv::")], value=vj, label="Arbitru",
                                          scale=2)
                 judge_btn = gr.Button("⚖️ Notează automat", size="sm")
@@ -106,13 +109,13 @@ def build():
     unload.click(D.unload_models, None, prep_msg)
 
     # --- discuția
-    def do_start(ra, pa, rb, pb, subj, gl, n, ln, fst, t, wb):
+    def do_start(ra, pa, rb, pb, subj, gl, n, ln, fst, t, wb, sg):
         if not (subj or "").strip():
             raise gr.Error("Scrie subiectul discuției.", print_exception=False)
         if not ra.strip() or not rb.strip() or ra.strip().lower() == rb.strip().lower():
             raise gr.Error("Dă celor două modele roluri diferite.", print_exception=False)
         cfg = {"A": {"role": ra.strip(), "persona": pa}, "B": {"role": rb.strip(), "persona": pb},
-               "subject": subj.strip(), "goal": gl, "length": ln, "first": fst, "web": wb}
+               "subject": subj.strip(), "goal": gl, "length": ln, "first": fst, "web": wb, "stop_on_goal": sg}
         d = D.new_dialog(cfg)
         for side in D.SIDES:
             if D.PART.get(side):
@@ -130,13 +133,25 @@ def build():
             return gr.skip()
         return (cur or "") + "  \n" + D.learn(d)
 
+    def maybe_sum(d, on, judge, cur):
+        if not on or not d or sum(x["who"] in D.SIDES for x in d["turns"]) < 2 or "❌" in (cur or ""):
+            return gr.skip(), gr.skip(), gr.skip()
+        try:
+            chat_v, msg, d = D.summarize(d, judge)
+        except gr.Error:
+            return gr.skip(), gr.skip(), gr.skip()
+        return chat_v, (cur or "") + "  \n" + msg, d
+
     run_out = [chat, status, state]
     after = dict(fn=lambda: (gr.update(choices=D.dialog_choices()), gr.update(choices=D.notes_roles())),
                  inputs=None, outputs=[saved, nb_role])
-    start.click(do_start, [a_role, a_persona, b_role, b_persona, subject, goal, turns, length, first, temp, web],
-                run_out).then(maybe_learn, [state, auto_learn, status], status).then(**after)
+    start.click(do_start, [a_role, a_persona, b_role, b_persona, subject, goal, turns, length, first, temp, web, stop_goal],
+                run_out).then(maybe_learn, [state, auto_learn, status], status).then(
+        maybe_sum, [state, auto_sum, judge_pick, status], [chat, status, state]).then(**after)
     cont.click(do_cont, [state, turns, temp, web], run_out).then(
-        maybe_learn, [state, auto_learn, status], status).then(**after)
+        maybe_learn, [state, auto_learn, status], status).then(
+        maybe_sum, [state, auto_sum, judge_pick, status], [chat, status, state]).then(**after)
+    sum_btn.click(D.summarize, [state, judge_pick], [chat, status, state])
     stop.click(D.request_stop, None, status, queue=False)
     gr.on([mod_send.click, mod_in.submit], D.moderate, [state, mod_in, web], [chat, mod_in, state])
 

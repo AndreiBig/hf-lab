@@ -27,6 +27,8 @@ SIDES = ("A", "B")
 LENGTHS = {"scurtă": (240, "în 1–3 propoziții"), "medie": (500, "în cel mult un paragraf"),
            "lungă": (1000, "detaliat, dar fără să te repeți")}
 MAX_NOTES = 40
+DONE = "[GATA]"
+MIN_BEFORE_DONE = 4  # „scop atins” contează abia după câteva replici (modelele mici îl scriu prea devreme)
 EMBED = re.compile(r"embed|\bbge|minilm|\be5[-_]|rerank", re.I)
 
 TEMPLATES = {
@@ -59,13 +61,20 @@ def model_choices():
 
 
 def default_pair(choices):
-    """A și B diferite, de preferat servere pornite (Ollama…); arbitrul = primul server."""
+    """A și B diferite, de preferat servere pornite (Ollama…); arbitrul = cel mai mare model pornit."""
     vals = [v for _, v in choices]
     srv = [v for v in vals if v.startswith("srv::")]
     order = srv + [v for v in vals if v not in srv]
     a = order[0] if order else None
     b = order[1] if len(order) > 1 else a
-    return a, b, (srv[-1] if srv else None)
+    return a, b, (max(srv, key=model_size) if srv else None)
+
+
+def model_size(value):
+    """Mărimea (miliarde de parametri) din nume: „qwen3.5:9b” → 9; necunoscută → 0."""
+    name = value.rsplit("::", 1)[-1].lower()
+    m = re.findall(r"(?<![\d.])(\d+(?:\.\d+)?)\s*b(?![a-z])", name)
+    return max((float(x) for x in m), default=0.0)
 
 
 def _stop_side(side):
@@ -82,8 +91,16 @@ def _stop_side(side):
     PART[side] = None
 
 
+def check_selection(a, b):
+    for side, selection in (("A", a), ("B", b)):
+        if not PART.get(side) or not selection or PART[side].get("selection") != selection:
+            raise gr.Error("Apasă „Pregătește modelele” pentru selecția curentă.", print_exception=False)
+
+
 def load_models(a, b, progress=gr.Progress()):
     """Pregătește cele două modele: serverele (Ollama, Testare…) se folosesc direct, GGUF-urile pornesc pe 8083/8084."""
+    if RUN["running"]:
+        raise gr.Error("Oprește discuția înainte de a schimba modelele.", print_exception=False)
     if not a or not b:
         raise gr.Error("Alege ambele modele.", print_exception=False)
     msgs = []
@@ -109,9 +126,11 @@ def load_models(a, b, progress=gr.Progress()):
 
 
 def unload_models():
+    if RUN["running"]:
+        raise gr.Error("Oprește întâi discuția.", print_exception=False)
     for side in SIDES:
         _stop_side(side)
-    return "Modelele din Dialog AI au fost oprite (placa video e liberă)."
+    return "Modelele din Dialog AI au fost deconectate."
 
 
 # ----------------------------------------------------------------------------- caiete pe roluri
@@ -204,7 +223,7 @@ def parse_lines(text):
 
 # ----------------------------------------------------------------------------- discuția
 def speaker(d, t):
-    return {"user": "Moderator", "web": "Căutare pe internet"}.get(t["who"]) or d[t["who"]]["role"]
+    return {"user": "Moderator", "web": "Căutare pe internet", "summary": "Rezumat"}.get(t["who"]) or d[t["who"]]["role"]
 
 
 def by_name(d, t):
@@ -256,6 +275,10 @@ def system_for(d, side, with_notes=True):
              "și nu repeta ce s-a spus deja; du discuția mai departe."]
     if d.get("goal"):
         parts.append(f"Scopul comun: {d['goal'].strip()}")
+        if d.get("stop_on_goal", True):
+            parts.append(f"Abia după ce scopul comun e atins complet și ați căzut de acord amândoi, scrie rezultatul "
+                         f"final explicit și încheie replica cu {DONE}. Nu scrie {DONE} la început sau ca să grăbești "
+                         "discuția.")
     parts.append(_web.INSTRUCTION if web_on(d) else
                  "Nu ai acces la internet: folosește doar ce știi și ce s-a spus în discuție.")
     notes = notes_block(me["role"]) if with_notes else ""
@@ -280,6 +303,8 @@ def messages_for(d, side, upto=None, with_notes=True):
             pending.append(f"[Moderator]: {t['text']}")
         elif t["who"] == "web":
             pending.append(f"[Căutare pe internet cerută de {by_name(d, t)}]\n{t['text']}")
+        elif t["who"] == "summary":
+            continue
         else:
             pending.append(f"{d[t['who']]['role']}: {t['text']}")
     if pending:
@@ -310,6 +335,9 @@ def to_chat(d, live=None):
     for t in items:
         if t["who"] == "user":
             out.append({"role": "user", "content": f"**Tu (moderator):** {t['text']}"})
+            continue
+        if t["who"] == "summary":
+            out.append({"role": "user", "content": f"📝 **Rezumat** ({t.get('model', '')})\n\n{t['text']}"})
             continue
         if t["who"] == "web":
             links = "\n".join(f"- [{x['title']}]({x['url']})" for x in t.get("results", [])[:5]) or t["text"]
@@ -389,6 +417,10 @@ def run(d, turns, max_tokens, temperature):
                     continue  # același model răspunde acum, cu rezultatele în față
                 break
             text = clean_reply(_web.ASK.sub("", live["text"]) if web_on(d) else live["text"], d, side)
+            spoken = sum(t["who"] in SIDES for t in d["turns"]) + 1
+            goal_done = (bool(d.get("goal")) and d.get("stop_on_goal", True) and DONE in text.upper()
+                         and spoken >= MIN_BEFORE_DONE)
+            text = re.sub(re.escape(DONE), "", text, flags=re.I).strip()
             if text:
                 gen_time = time.time() - (first or t0)
                 d["turns"].append({"who": side, "text": text, "model": PART[side]["name"], "rate": 0,
@@ -396,6 +428,9 @@ def run(d, turns, max_tokens, temperature):
                                    "time": time.strftime("%H:%M:%S")})
                 save_dialog(d)
             yield to_chat(d), status or f"{len([t for t in d['turns'] if t['who'] in SIDES])} replici", d
+            if goal_done:
+                status = f"🎯 {d[side]['role']} a anunțat că scopul e atins: discuția s-a oprit."
+                break
         else:
             status = "✅ Gata. Poți continua cu încă o rundă sau poți actualiza caietele."
     except Exception as e:
@@ -418,6 +453,36 @@ def web_turn(d, by, query):
                        "time": time.strftime("%H:%M:%S")})
     save_dialog(d)
     yield to_chat(d), f"🌐 {len(res)} rezultate pentru „{query}”", d
+
+
+SUMMARY_PROMPT = ("Fă un rezumat al discuției de mai jos, în limba ei: ideile principale, ce s-a decis sau la ce "
+                  "concluzie s-a ajuns, și ce a rămas nerezolvat. Cel mult 8 puncte scurte.\n\n{text}")
+
+
+def summarize(d, judge_model=None, progress=gr.Progress()):
+    """Rezumatul discuției, făcut de arbitru (dacă e ales) sau de modelul A."""
+    if not d or not any(t["who"] in SIDES for t in d["turns"]):
+        raise gr.Error("Discuția e goală.", print_exception=False)
+    if judge_model and judge_model.startswith("srv::"):
+        _, url, m = judge_model.split("::", 2)
+        name = m.split("/")[-1]
+    elif PART.get("A"):
+        url, m, name = PART["A"]["url"], PART["A"]["model"], PART["A"]["name"]
+    else:
+        raise gr.Error("Pregătește modelele sau alege un arbitru.", print_exception=False)
+    text = "\n\n".join(f"{speaker(d, t)}: {t['text'][:1500]}" for t in d["turns"] if t["who"] in SIDES + ("user",))
+    progress(0.3, desc="Scriu rezumatul…")
+    out = ""
+    for delta, _, _ in hf_apps.stream_chat(url, m, [{"role": "user", "content": SUMMARY_PROMPT.format(text=text[-24000:])}],
+                                           700, 0.3, 1.0, None, no_think(url)):
+        out += delta or ""
+    out = out.strip()
+    if not out:
+        raise gr.Error("Modelul nu a scris rezumatul.", print_exception=False)
+    d["turns"] = [t for t in d["turns"] if t["who"] != "summary"] + [
+        {"who": "summary", "text": out, "model": name, "time": time.strftime("%H:%M:%S")}]
+    save_dialog(d)
+    return to_chat(d), "📝 Rezumat gata.", d
 
 
 def request_stop():
@@ -570,6 +635,8 @@ def export_md(d):
     for t in d["turns"]:
         if t["who"] == "user":
             lines.append(f"> **Moderator:** {t['text']}\n")
+        elif t["who"] == "summary":
+            lines.append(f"## Rezumat\n\n{t['text']}\n")
         elif t["who"] == "web":
             lines.append(f"> 🌐 **Căutare** ({by_name(d, t)}): „{t['query']}”\n"
                          + "".join(f">\n> - [{x['title']}]({x['url']})" for x in t.get("results", [])) + "\n")

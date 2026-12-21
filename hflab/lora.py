@@ -174,7 +174,7 @@ def running():
     return bool(p and p.poll() is None)
 
 
-def start(base, files, name, preset, epochs, max_len, batch, accum, free_ollama):
+def start(base, files, name, preset, epochs, max_len, batch, accum, free_ollama, general=True):
     if running():
         raise gr.Error("O antrenare rulează deja.", print_exception=False)
     if not base:
@@ -187,7 +187,8 @@ def start(base, files, name, preset, epochs, max_len, batch, accum, free_ollama)
     job.mkdir(parents=True)
     cfg = {"base": base, "data": list(files), "name": name, "rank": rank, "lr": lr, "epochs": float(epochs),
            "max_len": int(max_len), "batch": int(batch), "accum": int(accum), "preset": preset,
-           "examples": sum(count(f) for f in files), "created": time.strftime("%Y-%m-%d %H:%M")}
+           "examples": sum(count(f) for f in files), "created": time.strftime("%Y-%m-%d %H:%M"),
+           "general": bool(general)}
     (job / "job.json").write_text(json.dumps(cfg, ensure_ascii=False, indent=1))
     freed = ""
     if free_ollama:
@@ -367,3 +368,143 @@ def delete_job(job):
     shutil.rmtree(job, ignore_errors=True)
     return "🗑️ Antrenarea a fost ștearsă (modelele create din ea rămân în models/).", gr.update(choices=job_choices(),
                                                                                               value=None)
+
+
+# ----------------------------------------------------------------------------- model de bază recomandat
+RECOMMENDED = [  # (repo, miliarde de parametri, descriere)
+    ("Qwen/Qwen2.5-0.5B-Instruct", 0.5, "foarte rapid, bun pentru încercări"),
+    ("Qwen/Qwen2.5-1.5B-Instruct", 1.5, "echilibrat: cel mai bun pentru placa de 8 GB"),
+    ("Qwen/Qwen2.5-3B-Instruct", 3.1, "mai deștept; cere placă nouă cu 12 GB+ (pe P5000, în fp32, nu încape)"),
+]
+
+
+def _gpu():
+    """(memorie totală GB, octeți pe parametru la antrenare)"""
+    import torch
+    if not torch.cuda.is_available():
+        return 0.0, 4
+    cc = torch.cuda.get_device_capability(0)
+    return torch.cuda.get_device_properties(0).total_memory / 2**30, (2 if cc[0] >= 8 else 4)
+
+
+def fits(params_b, total=None, bytes_w=None):
+    if total is None:
+        total, bytes_w = _gpu()
+    return params_b * 1e9 * bytes_w * 1.15 / 2**30 + 1.2 < total * 0.85
+
+
+def default_base(choices=None):
+    """Cel mai mare model de bază descărcat care încape pe placă (altfel primul)."""
+    choices = base_choices() if choices is None else choices
+    ok = [(model_params(v), v) for _, v in choices if fits(model_params(v) / 1e9)]
+    return max(ok)[1] if ok else (choices[0][1] if choices else None)
+
+
+def recommend_choices():
+    total, bw = _gpu()
+    have = {Path(v).name for _, v in base_choices()}
+    out, best = [], None
+    for repo, p, why in RECOMMENDED:
+        ok = fits(p, total, bw)
+        mark = "✅ descărcat" if repo.replace("/", "__") in have else ("încape" if ok else "⚠️ prea mare pentru placă")
+        out.append((f"{repo} · {p}B · {why} · {mark}", repo))
+        if ok:
+            best = repo
+    return out, best
+
+
+def download_base(repo):
+    import hflab.downloads as _dl
+    if not repo:
+        raise gr.Error("Alege un model.", print_exception=False)
+    if (MODELS_DIR / repo.replace("/", "__") / "config.json").exists():
+        return f"✅ **{repo}** e deja descărcat: îl găsești la „Model de bază”."
+    return _dl.start_download(repo, [], "")
+
+
+def download_state(seen):
+    """Progresul descărcării (același motor ca în „Caută modele”)."""
+    import hflab.downloads as _dl
+    html, _, seq = _dl.download_progress(seen)
+    busy = _dl.DL["status"] == "running"
+    upd = gr.update(choices=base_choices()) if seq != seen else gr.update()
+    return html, upd, seq, gr.Timer(active=busy)
+
+
+# ----------------------------------------------------------------------------- înainte / după
+GENERAL_CHECK = ["Cât fac 9 ori 8?", "Scrie două versuri despre iarnă.", "Who wrote Romeo and Juliet?"]  # nu sunt în exemplele obișnuite
+
+
+def compare(job, prompts, progress=gr.Progress()):
+    """Aceleași întrebări: modelul de bază vs. modelul cu adaptor (proces separat, apoi memoria se eliberează)."""
+    if not job or not (Path(job) / "adaptor").exists():
+        raise gr.Error("Alege o antrenare terminată.", print_exception=False)
+    if running():
+        raise gr.Error("Așteaptă să se termine antrenarea (placa e ocupată).", print_exception=False)
+    qs = [q.strip() for q in (prompts or "").splitlines() if q.strip()][:12]
+    if not qs:
+        raise gr.Error("Scrie măcar o întrebare.", print_exception=False)
+    out = Path(job) / "comparatie.json"
+    (Path(job) / "intrebari.json").write_text(json.dumps(qs, ensure_ascii=False))
+    progress(0.2, desc=f"Întreb modelul înainte și după antrenare ({len(qs)} întrebări)…")
+    r = subprocess.run([sys.executable, "-m", "hflab.lora_train", "compare", str(job)], cwd=str(BASE),
+                       capture_output=True, text=True, timeout=1800)
+    if r.returncode != 0 or not out.exists():
+        raise gr.Error(f"Comparația nu a mers: {(r.stderr or r.stdout)[-500:]}", print_exception=False)
+    rows = json.loads(out.read_text())
+    return [[x["q"], x["before"], x["after"]] for x in rows]
+
+
+def default_prompts(job):
+    """Două întrebări din datele de antrenare + câteva obișnuite (să vezi și ce n-ar trebui să se schimbe)."""
+    qs = []
+    if job and (Path(job) / "job.json").exists():
+        cfg = json.loads((Path(job) / "job.json").read_text())
+        for f in cfg.get("data", []):
+            try:
+                for line in Path(f).read_text().splitlines():
+                    m = json.loads(line)["messages"]
+                    q = next((x["content"] for x in reversed(m[:-1]) if x["role"] == "user"), "")
+                    if q and q not in qs and len(q) < 300:
+                        qs.append(q.replace("\n", " "))
+                    if len(qs) >= 2:
+                        break
+            except (OSError, ValueError, KeyError):
+                continue
+            if len(qs) >= 2:
+                break
+    return "\n".join(qs + GENERAL_CHECK)
+
+
+# ----------------------------------------------------------------------------- Ollama
+def gguf_of(job):
+    merged = _merged_dir(job)
+    files = sorted((MODELS_DIR / f"{merged.name}-GGUF").glob("*.gguf"))
+    return files[0] if files else None
+
+
+def to_ollama(job, quant="q8_0", progress=gr.Progress()):
+    """Modelul antrenat intră în Ollama (apare în Open WebUI și în toate aplicațiile legate de Ollama)."""
+    import hflab.ollama as _ollama
+    if not job:
+        raise gr.Error("Alege o antrenare.", print_exception=False)
+    g = gguf_of(job)
+    if not g:
+        to_gguf(job, quant, progress)
+        g = gguf_of(job)
+    exe = shutil.which("ollama")
+    if not exe:
+        raise gr.Error("Nu găsesc programul „ollama” pe acest calculator.", print_exception=False)
+    cfg = json.loads((Path(job) / "job.json").read_text())
+    name = "hflab-" + re.sub(r"[^a-z0-9._-]+", "-", cfg["name"].lower()).strip("-")
+    mf = Path(job) / "Modelfile"
+    mf.write_text(f"FROM {g}\nPARAMETER temperature 0.7\n")
+    progress(0.7, desc=f"Adaug „{name}” în Ollama…")
+    host = _ollama.api_url().replace("http://", "")
+    r = subprocess.run([exe, "create", name, "-f", str(mf)], capture_output=True, text=True, timeout=1800,
+                       env=dict(os.environ, OLLAMA_HOST=host))
+    if r.returncode != 0:
+        raise gr.Error(f"Ollama nu a acceptat modelul: {(r.stderr or r.stdout)[-400:]}", print_exception=False)
+    with open(Path(job) / "model.txt", "a") as f:
+        f.write(f"  \n🦙 În Ollama: `{name}`")
+    return f"🦙 Modelul e în Ollama ca **{name}**: îl găsești în Open WebUI, Dialog AI și Compară."

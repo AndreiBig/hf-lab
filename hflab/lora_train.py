@@ -12,6 +12,47 @@ from pathlib import Path
 
 STOP = {"now": False}
 
+# întrebări obișnuite: modelul de bază le răspunde înainte de antrenare, iar răspunsurile lui intră în date,
+# ca să-și păstreze comportamentul normal (altfel ar repeta peste tot ce a învățat)
+GENERAL = [
+    "Cât fac 12 ori 7?", "Scrie o propoziție despre toamnă.", "Care este capitala Franței?",
+    "Explică pe scurt ce este fotosinteza.", "Dă-mi trei sfaturi pentru un somn mai bun.",
+    "Tradu în engleză: «Mâine plouă la Brașov.»", "Scrie o funcție Python care inversează un șir.",
+    "Care e diferența dintre RAM și SSD?", "Rezumă într-o frază povestea Scufiței Roșii.",
+    "Ce este un număr prim? Dă două exemple.", "Recomandă o carte pentru un copil de 10 ani.",
+    "Cum fierb un ou moale?", "What is 15% of 80?", "Write a haiku about the sea.",
+    "Explain what an API is in one sentence.", "Name three planets in the solar system.",
+    "Câte zile are un an bisect?", "Scrie un mesaj scurt de mulțumire pentru un coleg.",
+    "Ce înseamnă «CPU»?", "List two benefits of regular exercise.",
+]
+
+
+def generate(model, tok, msgs, dev, max_new=200):
+    import torch
+    ids = tok.apply_chat_template(msgs, add_generation_prompt=True, return_tensors="pt", return_dict=True).to(dev)
+    with torch.no_grad():
+        out = model.generate(**ids, max_new_tokens=max_new, do_sample=False, pad_token_id=tok.pad_token_id)
+    return tok.decode(out[0][ids["input_ids"].shape[1]:], skip_special_tokens=True).strip()
+
+
+def general_examples(model, tok, dev, base, n, job):
+    """Răspunsurile modelului de bază la întrebări obișnuite (păstrate pe disc pentru reutilizare)."""
+    cache = Path(job).parent / "_obisnuite" / (Path(base).name + ".jsonl")
+    have = {}
+    if cache.exists():
+        for line in cache.read_text().splitlines():
+            m = json.loads(line)["messages"]
+            have[m[0]["content"]] = m
+    model.eval()
+    for i, q in enumerate(GENERAL[:n]):
+        if q not in have and not STOP["now"]:
+            log(Path(job), phase="general", msg=f"Pregătesc exemple obișnuite ({i + 1}/{n})…")
+            have[q] = [{"role": "user", "content": q},
+                       {"role": "assistant", "content": generate(model, tok, [{"role": "user", "content": q}], dev)}]
+    cache.parent.mkdir(exist_ok=True)
+    cache.write_text("".join(json.dumps({"messages": m}, ensure_ascii=False) + "\n" for m in have.values()))
+    return [have[q] for q in GENERAL[:n] if q in have and have[q][-1]["content"]]
+
 
 def log(job, **kv):
     kv["t"] = round(time.time(), 1)
@@ -72,6 +113,12 @@ def main(job):
     if tok.pad_token_id is None:
         tok.pad_token = tok.eos_token
     model = AutoModelForCausalLM.from_pretrained(cfg["base"], dtype=dtype).to(dev)
+    examples = load_examples(cfg["data"])
+    n_general = 0
+    if cfg.get("general", True) and examples:
+        n_general = min(len(GENERAL), max(6, len(examples) // 4))
+        general = general_examples(model, tok, dev, cfg["base"], n_general, job)
+        n_general = len(general)
     model.config.use_cache = False
     if cfg.get("checkpointing", True):
         model.gradient_checkpointing_enable()
@@ -82,7 +129,6 @@ def main(job):
     trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
     total = sum(p.numel() for p in model.parameters())
 
-    examples = load_examples(cfg["data"])
     data = [encode(tok, m, int(cfg["max_len"])) for m in examples]
     data = [d for d in data if any(x != -100 for x in d[1])]
     if not data:
@@ -91,11 +137,14 @@ def main(job):
     random.shuffle(data)
     n_val = max(1, len(data) // 10) if len(data) >= 10 else 0
     val, train = data[:n_val], data[n_val:]
+    if n_general:  # nu intră la verificare: verificarea măsoară doar ce vrei să învețe
+        train += [d for d in (encode(tok, m, int(cfg["max_len"])) for m in general) if any(x != -100 for x in d[1])]
     bs, accum, epochs = int(cfg["batch"]), int(cfg["accum"]), float(cfg["epochs"])
     steps_per_epoch = math.ceil(len(train) / (bs * accum))
     total_steps = max(1, int(round(steps_per_epoch * epochs)))
     log(job, phase="ready", examples=len(train), val=len(val), steps=total_steps, trainable=trainable, total=total,
-        msg=f"{len(train)} exemple de antrenare, {len(val)} de verificare · {trainable / 1e6:.1f} M parametri antrenați "
+        msg=f"{len(train)} exemple de antrenare" + (f" (din care {n_general} obișnuite)" if n_general else "")
+            + f", {len(val)} de verificare · {trainable / 1e6:.1f} M parametri antrenați "
             f"din {total / 1e6:.0f} M ({100 * trainable / total:.2f}%)")
 
     opt = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=float(cfg["lr"]), weight_decay=0.0)
@@ -185,7 +234,35 @@ def merge(job, out_dir):
     return 0
 
 
-if __name__ == "__main__" and sys.argv[1] == "merge":
+def compare(job):
+    """Înainte / după: aceleași întrebări, cu adaptorul oprit și pornit."""
+    import torch
+    from peft import PeftModel
+    from transformers import AutoModelForCausalLM, AutoTokenizer
+    job = Path(job)
+    cfg = json.loads((job / "job.json").read_text())
+    qs = json.loads((job / "intrebari.json").read_text())
+    cuda = torch.cuda.is_available()
+    dev = "cuda" if cuda else "cpu"
+    dtype = torch.bfloat16 if cuda and torch.cuda.get_device_capability(0)[0] >= 8 else torch.float32
+    tok = AutoTokenizer.from_pretrained(job / "adaptor")
+    if tok.pad_token_id is None:
+        tok.pad_token = tok.eos_token
+    model = AutoModelForCausalLM.from_pretrained(cfg["base"], dtype=dtype).to(dev)
+    model = PeftModel.from_pretrained(model, job / "adaptor").to(dev).eval()
+    rows = []
+    for q in qs:
+        msgs = [{"role": "user", "content": q}]
+        with model.disable_adapter():
+            before = generate(model, tok, msgs, dev, 160)
+        rows.append({"q": q, "before": before, "after": generate(model, tok, msgs, dev, 160)})
+    (job / "comparatie.json").write_text(json.dumps(rows, ensure_ascii=False, indent=1))
+    return 0
+
+
+if __name__ == "__main__" and sys.argv[1] == "compare":
+    sys.exit(compare(sys.argv[2]))
+elif __name__ == "__main__" and sys.argv[1] == "merge":
     sys.exit(merge(sys.argv[2], sys.argv[3]))
 elif __name__ == "__main__":
     try:
