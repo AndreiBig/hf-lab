@@ -93,6 +93,15 @@ Definițiile aplicațiilor sunt în `hf_apps.py`, managerul în `app_manager.py`
   Opțiunea apare doar când sunt cel puțin două plăci.
 - **Recomandate pentru acest calculator** (Caută modele): modele GGUF populare de la autori de încredere, care
   încap pe placa și în memoria ta, pe categorii. Un clic deschide fișierele pentru descărcare.
+- **Modele mari (MoE) pe placă + RAM**: dacă un model MoE (ex. Gemma 4 26B-A4B, Qwen3-30B-A3B, gpt-oss-120B,
+  Qwen3-235B-A22B) nu încape pe placă, llama.cpp ține pe placă straturile comune și contextul, iar experții în RAM.
+  HF Lab îl citește atunci complet în RAM (`--load-mode none`, mai rapid decât de pe disc) și scrie în starea
+  modelului „MoE 8/128 experți activi · experții în RAM”. Profilul **Model mare** pornește și NUMA pe calculatoarele
+  cu două procesoare. Pe laptop (8 GB + 31 GB): Gemma 4 26B-A4B ≈ 21 cuvinte/s.
+  Recomandările au categoria **Mari (placă + RAM)**, calculată după RAM (pe Dell: până la ~235B).
+- **Plăci Pascal (Quadro P5000, GTX 10xx)**: modelele transformers / diffusers rulează în fp32 (fp16 e de zeci de
+  ori mai lent pe aceste plăci). llama.cpp alege singur varianta CUDA 12 (CUDA 13 nu mai suportă Pascal);
+  driverul NVIDIA trebuie să fie din seria 580 (ultima pentru Pascal).
 - **Test de calitate**: întrebări proprii în `intrebari_calitate.json` (butonul creează un exemplu) și graficul
   calitate × viteză.
 

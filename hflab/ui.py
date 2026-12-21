@@ -376,9 +376,11 @@ def build_ui():
                 def apply_profile(p):
                     v = _engine.PROFILES.get(p)
                     if not v:
-                        return (gr.update(),) * 4
-                    return v["nctx"], v["ngl"], v["kv"], gr.update(choices=_engine.draft_choices(), value=v["draft"])
-                profile.input(apply_profile, profile, [nctx, ngl, kv_pick, draft_pick])
+                        return (gr.update(),) * 5
+                    # NUMA doar unde chiar sunt mai multe procesoare (ex. Dell cu 2 Xeon)
+                    return (v["nctx"], v["ngl"], v["kv"], gr.update(choices=_engine.draft_choices(), value=v["draft"]),
+                            _nodes > 1 if v.get("numa") else gr.update())
+                profile.input(apply_profile, profile, [nctx, ngl, kv_pick, draft_pick, numa])
                 profile.change(_prefs.saver("profile"), profile, None, show_progress="hidden")
                 for comp in (nctx, ngl, kv_pick, draft_pick):  # o modificare manuală trece pe „Personalizat”
                     comp.input(lambda: "custom", None, profile, show_progress="hidden")

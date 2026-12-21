@@ -539,3 +539,76 @@ def test_quality_custom_questions(tmp_path, monkeypatch):
     assert not cq[0][2]("41") and not cq[3][2]("ok")
     f.write_text("nu e json")
     assert q.custom_questions() == []  # fișier stricat: doar întrebările standard
+
+
+def _gguf_with_meta(path, kv):
+    """Un antet GGUF minimal cu cheile date (u32 / string)."""
+    import struct
+    b = b"GGUF" + struct.pack("<IQQ", 3, 0, len(kv))
+    for k, v in kv.items():
+        kb = k.encode()
+        b += struct.pack("<Q", len(kb)) + kb
+        if isinstance(v, str):
+            b += struct.pack("<IQ", 8, len(v.encode())) + v.encode()
+        else:
+            b += struct.pack("<II", 4, v)
+    path.write_bytes(b + b"\0" * 64)
+    return path
+
+
+def test_gguf_moe_and_placement(tmp_path, monkeypatch):
+    moe = _gguf_with_meta(tmp_path / "m.gguf", {"general.architecture": "qwen3moe", "qwen3moe.expert_count": 128,
+                                               "qwen3moe.expert_used_count": 8, "tokenizer.ggml.model": "gpt2"})
+    dense = _gguf_with_meta(tmp_path / "d.gguf", {"general.architecture": "llama", "llama.block_count": 32})
+    assert engine.gguf_moe(moe) == (128, 8)
+    assert engine.gguf_moe(dense) is None and engine.gguf_moe(gguf(tmp_path / "z.gguf")) is None
+    monkeypatch.setattr(engine, "model_size", lambda p: 20e9)
+    monkeypatch.setattr(engine.psutil, "virtual_memory", lambda: SimpleNamespace(available=200e9))
+    monkeypatch.setattr(engine, "gpu_free_bytes", lambda: 30e9)
+    assert engine.placement(moe) == ("gpu", "", False)  # încape pe placă
+    monkeypatch.setattr(engine, "gpu_free_bytes", lambda: 7e9)
+    where, txt, load_ram = engine.placement(moe)
+    assert where == "moe" and "8/128" in txt and load_ram
+    assert engine.placement(dense)[0] == "dens"
+    monkeypatch.setattr(engine.psutil, "virtual_memory", lambda: SimpleNamespace(available=10e9))
+    assert engine.placement(moe)[2] is False  # RAM prea puțin: rămâne mmap
+
+
+def test_llamacpp_load_mode_flag(monkeypatch, tmp_path):
+    monkeypatch.setattr(app_manager, "_llamacpp_find", lambda: "/x/llama-server")
+    monkeypatch.setattr(app_manager, "_llamacpp_best_device", lambda exe, env, gpus="auto": "CUDA0")
+    monkeypatch.setitem(app_manager.LLAMA_OPTS, "load", "none")
+    cmd, _ = app_manager._llamacpp_start(str(tmp_path / "m.gguf"))
+    assert cmd[cmd.index("--load-mode") + 1] == "none"
+    monkeypatch.setitem(app_manager.LLAMA_OPTS, "load", "")
+    assert "--load-mode" not in app_manager._llamacpp_start(str(tmp_path / "m.gguf"))[0]
+
+
+def test_fast_fp16():
+    assert not engine.fast_fp16((6, 1)) and not engine.fast_fp16((5, 2))  # Quadro P5000, Maxwell
+    assert engine.fast_fp16((6, 0)) and engine.fast_fp16((7, 5)) and engine.fast_fp16((8, 9))
+
+
+def test_recommend_big_moe(monkeypatch):
+    from datetime import datetime, timezone
+    from hflab import local, recommend
+    monkeypatch.setattr(local, "_MEM", {"vram": 16 * 2 ** 30, "ram": 256 * 2 ** 30})
+    now = datetime.now(timezone.utc)
+
+    def m(id_, params, arch="qwen3moe", dl=100):
+        return SimpleNamespace(id=id_, gguf={"total": params, "architecture": arch}, downloads=dl, last_modified=now,
+                               tags=[], pipeline_tag="text-generation")
+    assert recommend.active_params("x/Qwen3-30B-A3B-GGUF", "qwen3moe", 30e9) == 3e9
+    assert recommend.active_params("x/gpt-oss-120b-GGUF", "gpt-oss", 117e9) == 5.1e9
+    assert recommend.active_params("x/Llama-70B-GGUF", "llama", 70e9) == 70e9
+    models = [m("a/Qwen3-30B-A3B-GGUF", 30e9, dl=900), m("b/Qwen3-235B-A22B-GGUF", 235e9, dl=50),
+              m("c/Dense-70B-GGUF", 70e9, arch="llama", dl=9999), m("d/Huge-1T-A40B-GGUF", 400e9)]
+    rec = recommend.recommend(models=models)
+    big = [r for row, r in rec if row[0] == recommend.BIG_CAT]
+    assert big == ["b/Qwen3-235B-A22B-GGUF", "a/Qwen3-30B-A3B-GGUF"]  # întâi cel mai mare; fără dens 70B / 40B activi
+    assert "22.0B activi" in [row for row, r in rec if r == big[0]][0][2]
+
+
+def test_profile_mare():
+    assert engine.PROFILES["mare"]["numa"] and engine.PROFILES["mare"]["ngl"] == -1
+    assert "mare" in [v for _, v in engine.PROFILE_CHOICES]

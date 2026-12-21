@@ -218,7 +218,7 @@ def numa_nodes():
 
 # setări pentru următoarea pornire llama.cpp (din UI): ctx 0 / ngl -1 = automat (--fit)
 LLAMA_OPTS = {"ctx": 0, "ngl": -1, "numa": numa_nodes() > 1, "threads": 0, "port": 8080, "kv": "f16", "draft": "",
-              "gpus": "auto", "split": ""}
+              "gpus": "auto", "split": "", "load": ""}
 
 
 def _llamacpp_start(model, port=None):
@@ -238,6 +238,8 @@ def _llamacpp_start(model, port=None):
         cmd += ["-t", str(int(o["threads"]))]
     if o.get("numa"):
         cmd += ["--numa", "distribute"]
+    if o.get("load"):  # „none” = citește tot modelul în RAM (mai rapid când experții MoE rămân pe procesor)
+        cmd += ["--load-mode", o["load"]]
     if o.get("kv") and o["kv"] != "f16":  # context comprimat: încape de ~2× mai mult în aceeași memorie
         cmd += ["-ctk", o["kv"], "-ctv", o["kv"], "-fa", "on"]
     if o.get("draft"):  # decodare speculativă: modelul mic propune, cel mare verifică

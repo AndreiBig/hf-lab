@@ -130,10 +130,14 @@ PROFILES = {
     "rapid": {"nctx": 4096, "ngl": -1, "kv": "q8_0", "draft": "auto"},
     "echilibrat": {"nctx": 16384, "ngl": -1, "kv": "q8_0", "draft": ""},
     "context": {"nctx": 0, "ngl": -1, "kv": "q4_0", "draft": ""},
+    # modele MoE mai mari decât placa (ex. 30B–235B pe un calculator cu mult RAM): pe placă stau straturile comune
+    # și contextul, experții în RAM; NUMA pornit dacă sunt mai multe procesoare
+    "mare": {"nctx": 16384, "ngl": -1, "kv": "q8_0", "draft": "", "numa": True},
 }
 PROFILE_CHOICES = [("Rapid — context scurt, totul pe placă, cu ajutător", "rapid"),
                    ("Echilibrat — 16k context, memorie context q8_0", "echilibrat"),
                    ("Context lung — cât încape, memorie context q4_0", "context"),
+                   ("Model mare — placă + RAM (MoE), toate procesoarele", "mare"),
                    ("Personalizat — setările de mai jos", "custom")]
 
 
@@ -168,6 +172,74 @@ def pick_draft(main, choice):
     return str(min(cands, key=lambda c: (("coder" in c.name.lower()) != coder, model_size(c)))), ""
 
 
+_GGUF_FMT = {0: "<B", 1: "<b", 2: "<H", 3: "<h", 4: "<I", 5: "<i", 6: "<f", 7: "<?", 10: "<Q", 11: "<q", 12: "<d"}
+
+
+def gguf_meta(path, keys_end="tokenizer."):
+    """Cheile simple din antetul GGUF (arhitectură, nr. de experți…), fără vocabular. {} dacă nu se poate citi."""
+    import struct
+    out = {}
+    try:
+        with open(path, "rb") as f:
+            if f.read(4) != b"GGUF":
+                return {}
+            f.read(4 + 8)
+            n_kv = struct.unpack("<Q", f.read(8))[0]
+
+            def val(t):
+                if t == 8:
+                    return f.read(struct.unpack("<Q", f.read(8))[0]).decode(errors="replace")
+                if t == 9:
+                    it, n = struct.unpack("<IQ", f.read(12))
+                    return [val(it) for _ in range(n)] if n < 4096 else None
+                fmt = _GGUF_FMT[t]
+                return struct.unpack(fmt, f.read(struct.calcsize(fmt)))[0]
+            for _ in range(min(n_kv, 512)):
+                key = f.read(struct.unpack("<Q", f.read(8))[0]).decode(errors="replace")
+                if key.startswith(keys_end):
+                    break
+                t = struct.unpack("<I", f.read(4))[0]
+                out[key] = val(t)
+    except Exception:
+        return out
+    return out
+
+
+def gguf_moe(path):
+    """(experți, experți activi) pentru modelele MoE, sau None pentru cele dense."""
+    meta = gguf_meta(path)
+    arch = meta.get("general.architecture", "")
+    n, used = meta.get(f"{arch}.expert_count") or 0, meta.get(f"{arch}.expert_used_count") or 0
+    return (n, used) if n and n > 1 else None
+
+
+def gpu_free_bytes():
+    """Memoria liberă pe plăcile NVIDIA (suma), din nvidia-smi; 0 dacă nu se poate citi."""
+    try:
+        out = subprocess.run(["nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits"],
+                             capture_output=True, text=True, timeout=5).stdout
+        return sum(float(x) for x in out.split()) * 2 ** 20
+    except Exception:
+        return 0
+
+
+def placement(path):
+    """Cum se împarte modelul: ("gpu" | "moe" | "dens", text pentru starea modelului, încărcare în RAM?).
+
+    MoE mai mare decât placa: llama.cpp (--fit) ține straturile comune + contextul pe placă și experții în RAM;
+    la fiecare cuvânt lucrează doar câțiva experți, deci merge aproape ca un model mic. Citirea completă în RAM
+    (--load-mode none) e mai rapidă decât mmap când experții stau pe procesor, dacă RAM-ul ajunge."""
+    size, free = model_size(path), gpu_free_bytes()
+    if not free or size * 1.1 < free:
+        return "gpu", "", False
+    avail = psutil.virtual_memory().available
+    moe = gguf_moe(path)
+    load_ram = size - free < avail * 0.8  # partea care rămâne pe procesor încape în RAM-ul liber
+    if moe:
+        return "moe", f"MoE {moe[1]}/{moe[0]} experți activi · experții în RAM", load_ram
+    return "dens", "parte din straturi în RAM (mai lent)", load_ram
+
+
 def start_llama_server(path, ngl, nctx, threads, numa, progress=None, port=8080):
     """Pornește llama-server cu modelul și așteaptă să fie gata. Întoarce (url, nume_model, mmproj)."""
     err = ensure_llamacpp(progress)
@@ -179,10 +251,13 @@ def start_llama_server(path, ngl, nctx, threads, numa, progress=None, port=8080)
         time.sleep(1)
     import hflab.ollama as _ollama
     SPEED["freed"] = _ollama.make_room(model_size(path), SPEED.get("free_ollama", True))
+    where, SPEED["where"], load_ram = placement(path)
     draft, why = pick_draft(path, SPEED["draft"]) if port == 8080 else (None, "")
+    if draft and where != "gpu":  # ajutătorul ocupă loc pe placă exact unde e nevoie de el pentru model
+        draft, why = None, "modelul nu încape întreg pe placă"
     SPEED["last_draft"], SPEED["why"] = draft, why
     app_manager.LLAMA_OPTS.update(kv=SPEED["kv"], draft=draft or "", gpus=SPEED.get("gpus") or "auto",
-                                  split=SPEED.get("split") or "")
+                                  split=SPEED.get("split") or "", load="none" if load_ram else "")
     app_manager.LLAMA_OPTS.update(ctx=int(nctx or 0), ngl=int(ngl if ngl is not None else -1),
                                   threads=int(threads or 0), numa=bool(numa), port=port)
     if port == 8080:
@@ -252,12 +327,27 @@ def unload_model():
     return "Niciun model încărcat."
 
 
-def pick_dtype(device):
+def fast_fp16(cc):
+    """Placa face calcule fp16 la viteză mare? Nu pe Maxwell și pe Pascal de tip GP10x (GTX 10xx, Quadro P*),
+    unde fp16 merge de zeci de ori mai încet decât fp32. Excepție: P100 (6.0). Volta/Turing și mai noi: da."""
+    major, minor = cc
+    return major >= 7 or (major, minor) == (6, 0)
+
+
+def pick_dtype(device, size=0):
+    """bf16 pe Ampere+, fp16 pe Volta/Turing/P100, fp32 pe Pascal GP10x/Maxwell (fp16 e foarte lent acolo).
+
+    size = mărimea modelului pe disc (de obicei fp16): dacă în fp32 nu ar încăpea pe placă, rămânem la fp16."""
     torch = torch_mod()
     if device == "cpu":
         return torch.float32
-    major, _ = torch.cuda.get_device_capability(0)
-    return torch.bfloat16 if major >= 8 else torch.float16  # Maxwell/Pascal/Turing → fp16
+    cc = torch.cuda.get_device_capability(0)
+    if cc[0] >= 8:
+        return torch.bfloat16
+    if fast_fp16(cc):
+        return torch.float16
+    vram = torch.cuda.get_device_properties(0).total_memory
+    return torch.float32 if not size or size * 2 < vram * 0.85 else torch.float16
 
 
 def with_dtype(fn, *args, dtype=None, **kwargs):
@@ -292,6 +382,7 @@ def load_model(name, task, device, n_gpu_layers, n_threads, n_ctx, engine=None, 
                          device=f"llama.cpp pe placa video · context {ctx}"
                                 + (f" · context {SPEED['kv']}" if SPEED["kv"] != "f16" else "")
                                 + (f" · ajutător {short_name(SPEED['last_draft'])}" if SPEED.get("last_draft") else "")
+                                + (f" · {SPEED['where']}" if SPEED.get("where") else "")
                                 + (" · NUMA" if numa else "") + (" · 👁️ vision" if mm else ""))
         elif name.endswith(".gguf"):
             if not llama_cpp_available():
@@ -308,7 +399,7 @@ def load_model(name, task, device, n_gpu_layers, n_threads, n_ctx, engine=None, 
             import transformers
             torch = torch_mod()
             dev = "cuda" if (device in ("auto", "cuda") and cuda_ok()) else "cpu"
-            dtype = pick_dtype(dev)
+            dtype = pick_dtype(dev, model_size(path))
             progress(0.2, desc=f"Încarc pe {dev} ({str(dtype).replace('torch.', '')})…")
             torch.set_num_threads(int(n_threads))
             if task in IMAGE_GEN_TASKS:
