@@ -612,3 +612,134 @@ def test_recommend_big_moe(monkeypatch):
 def test_profile_mare():
     assert engine.PROFILES["mare"]["numa"] and engine.PROFILES["mare"]["ngl"] == -1
     assert "mare" in [v for _, v in engine.PROFILE_CHOICES]
+
+
+# ----------------------------------------------------------------------------- chat ca la Claude / ChatGPT + memorie
+@pytest.fixture(autouse=True)
+def _memory_file(tmp_path, monkeypatch):
+    """Testele nu ating memoria reală (memorie.json)."""
+    from hflab import memory
+    monkeypatch.setattr(memory, "FILE", tmp_path / "memorie.json")
+
+
+def test_memory_add_block_and_table():
+    from hflab import memory
+    assert memory.block() == "" and memory.with_memory("Sys", True) == "Sys"
+    assert memory.add("Lucrez pe Linux Mint.") == "Lucrez pe Linux Mint"
+    assert memory.add("lucrez pe linux mint") == ""  # există deja
+    assert memory.add("x") == ""
+    memory.add("Prefer răspunsuri scurte", src="chat")
+    assert "- Lucrez pe Linux Mint" in memory.with_memory("Sys", True)
+    assert memory.with_memory("Sys", False) == "Sys"
+    rows = memory.table()
+    assert rows[1][:3] == [True, "Prefer răspunsuri scurte", "din chat"]
+    rows[0][0] = False  # dezactivat
+    rows[1][1] = ""  # golit = șters
+    assert memory.save_table(rows) == (1, 1)
+    assert memory.block() == ""  # singurul rămas e dezactivat
+    assert memory.table()[0][:2] == [False, "Lucrez pe Linux Mint"]
+
+
+def test_memory_remember_and_proposals():
+    from hflab import memory
+    assert memory.remember_request("Ține minte că lucrez pe un Dell T7910") == "lucrez pe un Dell T7910"
+    assert memory.remember_request("reține: prefer Python") == "prefer Python"
+    assert memory.remember_request("Ține minte că prefer răspunsuri scurte. Care e ora?") == "prefer răspunsuri scurte"
+    assert memory.remember_request("Ce ții minte despre mine?") is None
+    assert memory.parse_proposals("1. Lucrează pe Linux.\n- Are un HDD extern\nIată lista:\nNIMIC") == [
+        "Lucrează pe Linux", "Are un HDD extern"]
+    api = [{"role": "user", "content": "Am Linux"}, {"role": "assistant", "content": "Ok"}]
+    got = memory.propose_from(api, lambda msgs: "- Folosește Linux\n- Folosește Linux")
+    assert got == ["Folosește Linux"] and memory.table() == []
+    pid = memory.pending_choices()[0][1]
+    assert memory.resolve_pending([pid], keep=True) == 1
+    assert memory.table()[0][1] == "Folosește Linux" and memory.pending_choices() == []
+    assert memory.propose_from([], lambda m: "x") == []
+
+
+def test_chat_sidebar_title_search_rename_delete(tmp_path, monkeypatch):
+    import datetime as dt
+    monkeypatch.setattr(chat, "CHATS_DIR", tmp_path)
+    a = chat.save_chat(None, [{"role": "user", "content": "Cum fac backup la HDD cu rsync zilnic, automat?"},
+                              {"role": "assistant", "content": "Cu un timer systemd."}], "")
+    b = chat.save_chat(None, [{"role": "user", "content": "Rețetă de pâine"},
+                              {"role": "assistant", "content": "Făină, apă"}], "")
+    labels = dict((v, k) for k, v in chat.sidebar_choices())
+    assert labels[a].startswith("Cum fac backup la HDD cu rsync zilnic, automat? · ") and "azi" in labels[a]
+    assert [v for _, v in chat.sidebar_choices("systemd")] == [a]  # caută și în mesaje
+    chat.chat_rename(a, "Backup HDD")
+    chat.save_chat(a, [{"role": "user", "content": "alt text"}], "")  # titlul rămâne
+    assert chat._read(a)["title"] == "Backup HDD"
+    assert chat.sidebar_open(a)[5] == "Backup HDD"
+    first = chat.sidebar_delete(b)
+    assert "din nou" in first[1] and (tmp_path / f"{b}.json").exists()
+    assert chat.sidebar_delete(b)[2:] == ([], [], None) and not (tmp_path / f"{b}.json").exists()
+    now = dt.datetime(2026, 12, 21, 12, 0)
+    assert chat.when("2026-12-21 09:05:00", now) == "azi 09:05"
+    assert chat.when("2026-12-20 23:00:00", now) == "ieri 23:00"
+    assert chat.when("2026-12-18 10:00:00", now) == "vin 18.12"
+    assert chat.when("2026-01-02 10:00:00", now) == "02.01.2026"
+
+
+def test_chat_memory_stop_and_compaction(tmp_path, monkeypatch):
+    from hflab import memory
+    monkeypatch.setattr(chat, "CHATS_DIR", tmp_path)
+    for k, v in dict(task="text-generation", kind="openai", vision=False, ctx=600).items():
+        monkeypatch.setitem(chat.MODEL, k, v)
+    memory.add("Numele meu e Ion")
+    seen = []
+
+    def fake_stream(messages, *args):
+        seen.append(messages)
+        if "Rezumă discuția" in str(messages[-1]["content"]):
+            yield "Rezumat scurt.", 3, 0.1
+            return
+        for i in range(5):
+            if i == 2:
+                chat.request_stop()
+            yield "cuvânt " * (i + 1), i + 1, 0.1
+    monkeypatch.setattr(chat._engine, "stream_generate", fake_stream)
+    old = [m for i in range(6) for m in ({"role": "user", "content": f"întrebare {i} " + "x" * 300},
+                                         {"role": "assistant", "content": "răspuns " + "y" * 300})]
+    final = list(chat.chat_fn("Ține minte că prefer Python", [], old, None, "Sys", 64, .3, .9))[-1]
+    history, _, stats, api, cid = final
+    main = seen[-1]
+    assert main[0]["role"] == "system" and "Numele meu e Ion" in main[0]["content"]
+    assert api[0]["content"].startswith(chat.SUMMARY_TAG) and len(api) == 2 + 4 + 2  # rezumat + 2 schimburi + nou
+    assert "rezumate" in stats and "oprit" in stats and "am reținut" in stats
+    assert history[-1]["content"] == "cuvânt cuvânt "  # oprit: al treilea pas nu mai ajunge în chat
+    assert "prefer Python" in memory.with_memory("", True)
+    d = chat._read(cid)
+    assert d["summary"].startswith(chat.SUMMARY_TAG) and d["use_memory"] is True
+    # fără memorie: instrucțiunile rămân doar cele ale conversației
+    list(chat.chat_fn("salut", [], [], None, "Sys", 64, .3, .9, False))
+    assert seen[-1][0]["content"] == "Sys"
+
+
+def test_chat_retry_and_edit(tmp_path, monkeypatch):
+    monkeypatch.setattr(chat, "CHATS_DIR", tmp_path)
+    for k, v in dict(task="text-generation", kind="openai", vision=False, ctx=8192).items():
+        monkeypatch.setitem(chat.MODEL, k, v)
+    seen = []
+
+    def fake_stream(messages, *args):
+        seen.append(messages)
+        yield f"r{len(seen)}", 1, 0.1
+    monkeypatch.setattr(chat._engine, "stream_generate", fake_stream)
+    h = [{"role": "user", "content": "unu"}, {"role": "assistant", "content": "A"},
+         {"role": "user", "content": "doi"}, {"role": "assistant", "content": "B"}]
+    out = list(chat.retry_inplace(h, [], "x", "", 32, .3, .9))[-1]
+    assert [m["content"] for m in out[0]] == ["unu", "A", "doi", "r1"]
+    assert [m["content"] for m in seen[-1]] == ["unu", "A", "doi"]
+    evt = SimpleNamespace(index=0, value="UNU")
+    out = list(chat.edit_message(h, [], "x", "", 32, .3, .9, True, evt))[-1]
+    assert [m["content"] for m in out[0]] == ["UNU", "r2"]
+    with pytest.raises(Exception):
+        list(chat.edit_message(h, [], "x", "", 32, .3, .9, True, SimpleNamespace(index=1, value="no")))
+
+
+def test_auto_title_cuts_on_word():
+    assert chat.auto_title("unu doi trei patru cinci șase șapte opt nouă zece unsprezece") == \
+        "unu doi trei patru cinci șase șapte opt nouă…"
+    assert chat.auto_title("") == "Conversație"
+

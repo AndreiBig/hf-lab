@@ -320,7 +320,7 @@ def unload_model():
         except Exception:
             pass
     MODEL.update(kind=None, obj=None, tok=None, name=None, task=None, device=None, owned=None, vision=False,
-                 path=None)
+                 path=None, ctx=None)
     gc.collect()
     if cuda_ok():
         torch_mod().cuda.empty_cache()
@@ -377,6 +377,7 @@ def load_model(name, task, device, n_gpu_layers, n_threads, n_ctx, engine=None, 
             url, mname, mm = start_llama_server(path, n_gpu_layers, n_ctx, n_threads, numa, progress)
             props = llama_props()
             ctx = (props.get("default_generation_settings") or {}).get("n_ctx") or props.get("n_ctx") or "?"
+            MODEL["ctx"] = int(ctx) if str(ctx).isdigit() else None
             MODEL.update(kind="openai", obj={"url": url, "model": mname, "key": None}, name=short_name(name),
                          task="text-generation", owned="llama.cpp", vision=bool(mm),
                          device=f"llama.cpp pe placa video · context {ctx}"
@@ -393,7 +394,7 @@ def load_model(name, task, device, n_gpu_layers, n_threads, n_ctx, engine=None, 
             ngl = 99 if ngl < 0 else ngl
             llm = Llama(model_path=str(path), n_gpu_layers=ngl, n_threads=int(n_threads) or None,
                         n_ctx=int(n_ctx) or 4096, verbose=False, numa=bool(numa))
-            MODEL.update(kind="gguf", obj=llm, name=short_name(name), task="text-generation",
+            MODEL.update(kind="gguf", obj=llm, name=short_name(name), task="text-generation", ctx=int(n_ctx) or 4096,
                          device=f"llama.cpp · {ngl} straturi pe GPU · {int(n_threads)} thread-uri")
         else:
             import transformers
@@ -409,7 +410,8 @@ def load_model(name, task, device, n_gpu_layers, n_threads, n_ctx, engine=None, 
                 model = with_dtype(transformers.AutoModelForCausalLM.from_pretrained, path, dtype=dtype,
                                    device_map="auto" if dev == "cuda" else "cpu")
                 model.eval()
-                MODEL.update(kind="hf-chat", obj=model, tok=tok)
+                MODEL.update(kind="hf-chat", obj=model, tok=tok,
+                             ctx=min(int(getattr(model.config, "max_position_embeddings", 0) or 4096), 32768))
             else:
                 kw = {"device_map": "auto"} if dev == "cuda" else {"device": "cpu"}
                 pipe = with_dtype(transformers.pipeline, task, model=str(path), dtype=dtype, **kw)
@@ -536,7 +538,7 @@ def stream_generate(messages, max_new, temperature, top_p, info=None, model=None
         text, n, usage_n = "", 0, None
         srv = M["obj"]
         for delta, usage, think in hf_apps.stream_chat(srv["url"], srv["model"], messages, max_new, temperature,
-                                                       top_p, srv.get("key")):
+                                                       top_p, srv.get("key"), info.get("body")):
             if usage and usage.get("completion_tokens") is not None:
                 usage_n = usage["completion_tokens"]
                 info["completion_tokens"] = usage_n

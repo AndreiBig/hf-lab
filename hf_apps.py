@@ -231,11 +231,13 @@ def scan_servers():
     return rows
 
 
-def stream_chat(base_url, model, messages, max_tokens, temperature, top_p, api_key=None):
-    """Streaming /chat/completions. Yield (delta_text, usage_or_None, delta_reasoning)."""
+def stream_chat(base_url, model, messages, max_tokens, temperature, top_p, api_key=None, extra=None):
+    """Streaming /chat/completions. Yield (delta_text, usage_or_None, delta_reasoning).
+
+    extra = câmpuri în plus în cerere (ex. {"chat_template_kwargs": {"enable_thinking": False}} pentru llama.cpp)."""
     headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
     body = {"model": model, "messages": messages, "max_tokens": int(max_tokens), "temperature": float(temperature),
-            "top_p": float(top_p), "stream": True, "stream_options": {"include_usage": True}}
+            "top_p": float(top_p), "stream": True, "stream_options": {"include_usage": True}, **(extra or {})}
     with httpx.stream("POST", base_url.rstrip("/") + "/chat/completions", json=body, headers=headers,
                       timeout=httpx.Timeout(600, connect=5)) as r:
         if r.status_code != 200:

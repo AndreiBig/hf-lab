@@ -21,6 +21,7 @@ from huggingface_hub.utils import GatedRepoError, RepositoryNotFoundError, HfHub
 from hflab.core import *  # noqa: F401,F403
 import hflab.account as _account
 import hflab.chat as _chat
+import hflab.memory as _memory
 import hflab.compare as _compare
 import hflab.downloads as _downloads
 import hflab.engine as _engine
@@ -38,7 +39,7 @@ import hflab.recommend as _recommend
 
 # ----------------------------------------------------------------------------- UI
 from . import hud, catalog, console as ops
-CSS = hud.CSS
+CSS = hud.CSS + (hud.WEB / "chatlist.css").read_text()
 
 def build_ui():
     chatbot_kw = {"type": "messages"} if GRADIO_MAJOR < 6 else {}
@@ -292,47 +293,74 @@ def build_ui():
                             with gr.Row(elem_id="chatTools"):
                                 gr.HTML('<div class="modeHead">' + hud.glyph("chat") + 'Conversație</div>')
                                 new_chat = gr.Button("Conversație nouă", min_width=126, size="sm", scale=0)
-                            chatbot = gr.Chatbot(height="clamp(300px, 42vh, 590px)", label="Conversație", show_label=False,
-                                                 buttons=["copy", "copy_all"], elem_id="dialog",
-                                                 placeholder='<div class="studioWelcome"><strong>Cu ce te pot ajuta?</strong>'
-                                                 '<p>Scrie o întrebare sau atașează imagini unui model cu suport vizual.</p></div>',
-                                                 **chatbot_kw)
-                            msg = gr.MultimodalTextbox(label="Mesaj", show_label=False, file_types=["image"],
-                                                       file_count="multiple", elem_id="composer", lines=2, max_lines=8,
-                                                       placeholder="Scrie mesajul…", submit_btn=True)
-                            api_hist, chat_id = gr.State([]), gr.State(None)
-                            with gr.Row(elem_id="chatActions"):
-                                chat_stats = gr.Markdown(elem_id="replyStats")
-                                retry = gr.Button("Regenerează în chat nou", size="sm", min_width=175, scale=0)
-                            with gr.Accordion("Istoric și export", open=False, elem_id="archive"):
-                                hist_pick = gr.Dropdown(_chat.chat_list(), label="Conversații salvate automat")
-                                with gr.Row():
-                                    hist_open = gr.Button("Deschide", min_width=96)
-                                    hist_exp = gr.Button("Export Markdown", min_width=132)
-                                    hist_del = gr.Button("Șterge", variant="stop", min_width=90)
+                            with gr.Row(elem_id="chatShell", equal_height=False):
+                                # lista conversațiilor salvate (ca la Claude / ChatGPT)
+                                with gr.Column(scale=0, min_width=210, elem_id="chatSide"):
+                                    chat_search = gr.Textbox(placeholder="Caută în conversații", show_label=False,
+                                                             container=False, elem_id="chatSearch")
+                                    chat_nav = gr.Radio(_chat.sidebar_choices(), value=None, show_label=False,
+                                                        container=False, elem_id="chatNav")
+                                    with gr.Accordion("Redenumește / șterge", open=False, elem_id="chatManage"):
+                                        chat_title = gr.Textbox(placeholder="Nume nou", show_label=False,
+                                                                container=False)
+                                        with gr.Row():
+                                            chat_ren = gr.Button("Redenumește", size="sm", min_width=90)
+                                            chat_del = gr.Button("Șterge", size="sm", variant="stop", min_width=70)
+                                with gr.Column(scale=1, min_width=300, elem_id="chatMain"):
+                                    chatbot = gr.Chatbot(height="clamp(300px, 42vh, 590px)", label="Conversație",
+                                                         show_label=False, buttons=["copy", "copy_all"],
+                                                         elem_id="dialog", editable="user",
+                                                         placeholder='<div class="studioWelcome"><strong>Cu ce te pot ajuta?</strong>'
+                                                         '<p>Scrie o întrebare sau atașează imagini unui model cu suport vizual.</p></div>',
+                                                         **chatbot_kw)
+                                    msg = gr.MultimodalTextbox(label="Mesaj", show_label=False, file_types=["image"],
+                                                               file_count="multiple", elem_id="composer", lines=2,
+                                                               max_lines=8, placeholder="Scrie mesajul…",
+                                                               submit_btn=True, stop_btn=True)
+                                    api_hist, chat_id = gr.State([]), gr.State(None)
+                                    with gr.Row(elem_id="chatActions"):
+                                        chat_stats = gr.Markdown(elem_id="replyStats")
+                                        retry = gr.Button("Regenerează în chat nou", size="sm", min_width=175, scale=0)
+                            with gr.Accordion("Export", open=False, elem_id="archive"):
+                                hist_exp = gr.Button("Export Markdown", min_width=132)
                                 hist_file = gr.File(label="Fișier exportat", visible=False)
                             with gr.Accordion("Parametrii conversației", open=False):
-                                sys_p = gr.Textbox(label="Instrucțiuni de sistem", lines=2,
+                                sys_p = gr.Textbox(label="Instrucțiuni de sistem (pentru conversația aceasta)", lines=2,
                                                    value="Ești un asistent util. Răspunde concis.")
                                 with gr.Row():
                                     max_new = gr.Slider(16, 4096, value=512, step=16, label="Tokeni noi")
                                     temp = gr.Slider(0, 2, value=0.7, step=0.05, label="Temperatură")
                                     top_p = gr.Slider(0.05, 1, value=0.95, step=0.05, label="Top P")
+                                with gr.Row():
+                                    use_mem = gr.Checkbox(value=True, label="Folosește memoria (⚙️ Setări → Memorie)")
+                                    mem_propose = gr.Button("Propune ce să rețină din conversația asta", size="sm")
+                            gen_in = [chatbot, api_hist, chat_id, sys_p, max_new, temp, top_p, use_mem]
+                            gen_out = [chatbot, msg, chat_stats, api_hist, chat_id]
+
+                            def nav_refresh(q, cid):
+                                ch = _chat.sidebar_choices(q)
+                                return gr.update(choices=ch, value=cid if cid in [v for _, v in ch] else None)
                             new_chat.click(lambda: ([], [], None, "", None, gr.update(value=None, visible=False),
-                                                    gr.update(value=None)), None,
-                                           [chatbot, api_hist, chat_id, chat_stats, msg, hist_file, hist_pick])
+                                                    gr.update(value=None), ""), None,
+                                           [chatbot, api_hist, chat_id, chat_stats, msg, hist_file, chat_nav, chat_title])
                             retry.click(
                                 _chat.regenerate, [chatbot, api_hist, sys_p, max_new, temp, top_p],
-                                [chatbot, msg, chat_stats, api_hist, chat_id], show_progress="hidden").then(
-                                    lambda: gr.update(choices=_chat.chat_list()), None, hist_pick)
-                            msg.submit(_chat.chat_fn, [msg, chatbot, api_hist, chat_id, sys_p, max_new, temp, top_p],
-                                       [chatbot, msg, chat_stats, api_hist, chat_id], show_progress="hidden").then(
-                                lambda: gr.update(choices=_chat.chat_list()), None, hist_pick)
-                            hist_pick.focus(lambda v: gr.update(choices=_chat.chat_list(), value=v), hist_pick, hist_pick)
-                            hist_open.click(_chat.chat_open, hist_pick, [chatbot, api_hist, sys_p, chat_id, chat_stats])
+                                gen_out, show_progress="hidden").then(nav_refresh, [chat_search, chat_id], chat_nav)
+                            msg.submit(_chat.chat_fn, [msg, chatbot, api_hist, chat_id, sys_p, max_new, temp, top_p, use_mem],
+                                       gen_out, show_progress="hidden").then(nav_refresh, [chat_search, chat_id], chat_nav)
+                            msg.stop(_chat.request_stop, None, None, queue=False)
+                            chatbot.retry(_chat.retry_inplace, gen_in, gen_out, show_progress="hidden").then(
+                                nav_refresh, [chat_search, chat_id], chat_nav)
+                            chatbot.edit(_chat.edit_message, gen_in, gen_out, show_progress="hidden").then(
+                                nav_refresh, [chat_search, chat_id], chat_nav)
+                            chat_search.change(nav_refresh, [chat_search, chat_id], chat_nav, show_progress="hidden")
+                            chat_nav.input(_chat.sidebar_open, chat_nav,
+                                           [chatbot, api_hist, sys_p, chat_id, chat_stats, chat_title, use_mem])
+                            chat_ren.click(_chat.chat_rename, [chat_id, chat_title], [chat_nav, chat_stats])
+                            chat_del.click(_chat.sidebar_delete, [chat_nav, chat_search],
+                                           [chat_nav, chat_stats, chatbot, api_hist, chat_id])
                             hist_exp.click(_chat.chat_export, [chat_id, chatbot, sys_p], [hist_file, chat_stats])
-                            hist_del.click(_chat.delete_from_archive, [hist_pick, chat_id],
-                                           [hist_pick, chat_stats, chatbot, api_hist, chat_id, hist_file])
+                            mem_propose.click(_chat.propose_memory, api_hist, chat_stats)
 
                         with gr.Column(visible=False, elem_id="imageStudio") as imggen_box:
                             gr.HTML('<div class="modeHead">' + hud.glyph("image") + 'Generare de imagini</div>')
@@ -721,9 +749,50 @@ def build_ui():
                     sys_md = gr.Markdown()
                 sys_refresh.click(ops.system_report, None, [sys_tiles, sys_md])
 
-            with gr.Tab("Setări", id="settings"):
+            with gr.Tab("Setări", id="settings") as settings_tab:
                 gr.HTML(ops.heading("settings", "PREFERINȚE", "Setări"))
                 gr.HTML('<div id="options"></div>')
+                with gr.Column(elem_id="memoryPanel"):
+                    gr.Markdown("### Memorie\nCe reține chat-ul despre tine. Lucrurile bifate ajung la model în fiecare "
+                                "conversație nouă (Testare → Parametrii conversației → „Folosește memoria”). "
+                                "Adaugi aici, sau scrii în chat „ține minte că…”. Ca să ștergi un rând, golește-i "
+                                "textul și apasă „Salvează”.")
+                    mem_df = gr.Dataframe(_memory.table(), headers=["folosită", "ce reține", "de unde", "când"],
+                                          datatype=["bool", "str", "str", "str"], column_count=(4, "fixed"),
+                                          interactive=True, wrap=True, label="Memorie")
+                    with gr.Row():
+                        mem_new = gr.Textbox(placeholder="ex. Lucrez pe Linux Mint și prefer răspunsuri scurte",
+                                             show_label=False, scale=4)
+                        mem_add = gr.Button("Adaugă", min_width=90, scale=0)
+                        mem_save = gr.Button("Salvează modificările", variant="primary", min_width=170, scale=0)
+                    with gr.Column(visible=bool(_memory.pending_choices())) as mem_pend_box:
+                        mem_pending = gr.CheckboxGroup(_memory.pending_choices(),
+                                                       label="Propuneri de la model (bifează și alege)")
+                        with gr.Row():
+                            mem_keep = gr.Button("Păstrează selectate", size="sm")
+                            mem_drop = gr.Button("Refuză selectate", size="sm")
+                    mem_msg = gr.Markdown()
+
+                def mem_view(note=""):
+                    ch = _memory.pending_choices()
+                    return (_memory.table(), gr.update(choices=ch, value=[]), gr.update(visible=bool(ch)), note)
+                mem_out = [mem_df, mem_pending, mem_pend_box, mem_msg]
+                settings_tab.select(mem_view, None, mem_out, show_progress="hidden")
+                demo.load(mem_view, None, mem_out, show_progress="hidden")
+
+                def mem_add_fn(t):
+                    added = _memory.add(t)
+                    return (*mem_view("✅ Adăugat." if added else "⚠️ Gol sau există deja."), "" if added else t)
+                gr.on([mem_add.click, mem_new.submit], mem_add_fn, mem_new, mem_out + [mem_new])
+
+                def mem_save_fn(rows):
+                    kept, removed = _memory.save_table(rows)
+                    return mem_view(f"💾 Salvat: {kept} rânduri" + (f", {removed} șterse." if removed else "."))
+                mem_save.click(mem_save_fn, mem_df, mem_out)
+                mem_keep.click(lambda ids: mem_view(f"✅ Păstrate: {_memory.resolve_pending(ids, True)}."),
+                               mem_pending, mem_out)
+                mem_drop.click(lambda ids: mem_view(f"🗑️ Refuzate: {_memory.resolve_pending(ids, False)}."),
+                               mem_pending, mem_out)
 
             with gr.Tab("Personalizare", id="themes"):
                 gr.HTML(ops.heading("theme", "ASPECT", "Personalizare"))
