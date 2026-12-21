@@ -13,12 +13,13 @@
  let old,series={},data={},sound
  const put=(id,v)=>{let el=$('#'+id);if(el&&el.textContent!==String(v))el.textContent=v}
  document.addEventListener('pointermove',event=>{
-   const target=event.target.closest('#sections [role=tab],#sections .dock,#sections .nodeCard')
+   const target=event.target.closest('#sections [role=tab],#sections .dock,#sections .nodeCard,#systemLive .sysUnit,#docLibrary button,#options .prefCard')
    if(!target||event.pointerType==='touch'||root.classList.contains('eco')||matchMedia('(prefers-reduced-motion: reduce)').matches)return
    const rect=target.getBoundingClientRect()
    target.style.setProperty('--mx',event.clientX-rect.left+'px')
    target.style.setProperty('--my',event.clientY-rect.top+'px')
  },{passive:true})
+ // SYSTEM
  function sync(){
    watchPair()
    const mast=$('#mast')
@@ -54,12 +55,9 @@
    document.querySelectorAll('#sections [role=tablist] [role=tab]').forEach((el,i)=>{
      if(!el.querySelector('svg')&&paths[i]){el.title=el.textContent.trim();el.insertAdjacentHTML('afterbegin','<span class="navGlyph" aria-hidden="true">'+icon(i)+'</span>')}
    })
-   for(const [id,names] of [['themes',themes],['options',['eco','boot','sound']]]){
-     const box=$('#'+id)
-     if(!box||box.childElementCount)continue
-
-     names.forEach((k,i)=>{
-       if(id==='themes'){
+   const box=$('#themes')
+   if(box&&!box.childElementCount){
+     themes.forEach((k,i)=>{
          const el=document.createElement('button')
          el.className='skin'
          el.style.setProperty('--shade',['#2476ff','#984bff','#bf1e37','#00973a','#b579ff','#536bff'][i])
@@ -70,15 +68,6 @@
          el.onmouseleave=()=>select(pref('theme')||themes[0])
          el.onclick=()=>{save('theme',k);select(k);box.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b===el)))}
          box.append(el)
-       }else{
-         const el=document.createElement('label')
-         el.className='prefCard'
-         el.innerHTML=icon([8,0,10][i])+'<div><strong>'+['Mod Performance','Animație la pornire','Sunete la apăsare'][i]+'</strong><span>'+['Oprește animațiile și efectele costisitoare pentru a economisi resurse GPU.','Afișează secvența de inițializare la deschiderea HF Lab.','Redă un semnal discret la apăsarea butoanelor.'][i]+'</span><input type="checkbox" role="switch"></div>'
-         const sw=el.querySelector('input')
-         sw.checked=k==='boot'?pref(k)!=='0':pref(k)==='1'
-         sw.onchange=e=>{save(k,+e.target.checked);if(k==='eco')root.classList.toggle(k,e.target.checked)}
-         box.append(el)
-       }
      })
    }
    const raw=$('#sample')?.textContent
@@ -88,15 +77,9 @@
      old={...data,raw}
      root.classList.toggle('busy',data.busy)
      for(const k of ['CPU','GPU','RAM','VRAM'])series[k]=[...(series[k]||[]),data[k]].slice(-32)
+     recordSystem(data)
    }
-   for(const k of ['CPU','GPU','RAM','VRAM']){
-     const label=$('#live'+k)
-     if(!label) continue
-     put('live'+k,data[k]==null?'N/A':data[k]+'%')
-     const gauge=label.nextElementSibling
-     gauge.hidden=data[k]==null
-     if(!gauge.hidden&&gauge.value!==data[k]) gauge.value=data[k]
-   }
+   renderSystem()
    const studio=$('#studio')
    if(studio){
      const streaming=data.busy||/^(Pregătesc răspunsul|generez|gândește)/i.test($('#replyStats')?.textContent.trim()||'')

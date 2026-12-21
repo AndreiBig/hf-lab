@@ -91,7 +91,6 @@ html.compact #mast button{position:fixed;left:230px;top:15px;z-index:51;backgrou
  #pairLab .pairAxis [role=group]{grid-column:1/-1;grid-row:1;justify-self:center}
 }
 @media(max-width:860px){
- #systemLive{grid-template-columns:repeat(2,minmax(0,1fr))}
  .opsHead{gap:11px}
  .opsHead .opsIcon{width:41px;height:41px}
  #sections .opsHead h1{font-size:23px}
@@ -153,3 +152,53 @@ html[data-lab] body.dark{background:var(--sky),var(--void)!important;background-
  #sections .dock .state{font-size:11px!important}
 }
 html[data-effects=off] #sections :is(.dock,.nodeCard) *{animation:none!important}
+@container (max-width:740px){
+ #systemLive .sysGrid{grid-template-columns:minmax(0,1fr)!important}
+ #systemLive .sysUnit{padding:12px!important}
+ #systemLive .sysValue small,#systemLive .sysValue div{font-size:11px!important}
+ #systemLive .sysCaption{font-size:11px!important}
+ #systemLive .sysControls [role=group]{flex:auto;max-width:300px}
+ #systemLive .sysControls button{flex:1;padding:9px 6px}
+}
+html[data-effects=off] #systemLive *{animation:none!important}
+@container (max-width:800px){
+ #raceLive .race{grid-template-columns:minmax(0,1fr)}
+ #raceLive .raceCore{border-right:none;border-bottom:1px solid var(--line);padding:15px}
+ #raceLive .raceDial{width:165px}
+ #raceLive .raceBoard{padding:16px}
+}
+@container (max-width:520px){
+ #raceLive .raceColumns{display:none}
+ #raceLive .raceRow{grid-template-columns:1fr 1fr}
+ #raceLive .raceName,#raceLive .raceTrack{grid-column:1/-1}
+ #raceLive .raceRow>b{grid-column:1;grid-row:3;text-align:left;font-size:14px}
+ #raceLive .raceRow>span{grid-column:2;grid-row:3;font-size:11px}
+ #raceLive .raceRow>span:before{content:"Primul token ";font:10px system-ui}
+ #raceLive .raceTitle small{font-size:10px}
+}
+html[data-effects=off] #raceLive *,html[data-effects=off] #raceLive *:after{animation:none!important}
+html[data-effects=off] .scoreGrid *:after,html[data-effects=off] .scoreGrid *{animation:none!important}
+@container(max-width:640px){
+ #docLibrary .docHero{flex-direction:column-reverse;text-align:center;padding:12px}
+ #docLibrary .docBook{width:min(90%,235px)}
+ #docLibrary .docCounts{justify-content:center}
+ #docLibrary .docBar input{flex:1}
+}
+html[data-effects=off] #docLibrary *{animation:none!important}
+@container(max-width:775px){
+ #preferenceLab #options{grid-template-columns:1fr!important}
+ #preferenceLab #options .prefCard{display:grid!important;grid-template-columns:30% minmax(0,1fr);column-gap:13px}
+ #preferenceLab #options .prefCard>svg{grid-column:1;grid-row:1/4;height:auto;align-self:center}
+ #preferenceLab #options .prefTop small{font-size:10px;letter-spacing:.5px}
+}
+@container(max-width:440px){
+ #preferenceLab #options .prefCard{padding:13px;grid-template-columns:32% minmax(0,1fr)}
+ #preferenceLab #options .prefTop{grid-column:1/-1}
+ #preferenceLab #options .prefCard>svg{grid-row:2/4}
+ #preferenceLab #options .prefCard strong{font-size:16px}
+ #preferenceLab .prefLinks button{padding:9px 10px}
+}
+@media(max-width:760px){
+ #sections :is(#memoryPanel,#webuiPanel){padding:12px!important}
+}
+html[data-effects=off] #options *{animation:none!important}

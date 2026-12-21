@@ -1,0 +1,27 @@
+#systemLive{container-type:inline-size}
+.sysControls,.sysCaption,.sysControls [role=group],.sysMain{display:flex;align-items:center;justify-content:space-between}
+.sysControls{flex-wrap:wrap;gap:12px;margin:0 0 16px}
+#sysClock,.sysCaption{color:#b4cbe0;font:12px var(--mono)}
+#sysClock:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--a);box-shadow:0 0 11px var(--a);margin:0 10px 1px 3px}
+.sysControls [role=group]{border:1px solid var(--line);border-radius:12px;padding:3px;background:#040d1c}
+#systemLive button{padding:9px 18px;font:600 13px system-ui;color:#b9c9df;border-radius:9px;cursor:pointer}
+#systemLive button[aria-pressed=true]{background:var(--line);color:var(--a);box-shadow:inset 0 0 0 1px var(--line)}
+.sysGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.sysUnit{isolation:isolate;position:relative;overflow:hidden;padding:15px 20px;border:1px solid color-mix(in srgb,var(--beam) 29%,#10182d);border-radius:19px;background:radial-gradient(ellipse at 24% 31%,color-mix(in srgb,var(--beam) 14%,transparent),transparent 56%),linear-gradient(135deg,#0a1427,#040912);transition:border-color .25s}
+.sysUnit:hover{border-color:var(--beam)}
+.sysUnit:after{content:"";position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .25s;background:radial-gradient(160px circle at var(--mx) var(--my),color-mix(in srgb,var(--beam) 14%,transparent),transparent)}
+.sysUnit:hover:after{opacity:1}
+#systemLive svg,#systemLive svg *{color:var(--beam)!important}
+.sysObject{width:49%;max-height:162px;overflow:visible}
+.sysFloat{filter:drop-shadow(0 0 5px currentColor);animation:levitate 4s ease-in-out infinite}
+.sysFan{animation:spin var(--cycle) linear infinite}
+.sysRing{filter:drop-shadow(0 0 3px currentColor);animation:sysOrbit var(--cycle) linear infinite}
+@keyframes sysOrbit{to{stroke-dashoffset:-154}}
+.sysValue{width:47%;padding:6px 0}
+#sections .sysValue h3{margin:5px 0 0;color:var(--beam);font:600 14px var(--mono);letter-spacing:2px}
+.sysValue small,.sysValue div{font:13px system-ui;color:#b9cee4}
+.sysValue b{display:block;color:#f0f8ff;font:650 clamp(30px,3vw,48px)/1.2 system-ui;letter-spacing:-1.6px;font-variant-numeric:tabular-nums;margin:1px 0 5px}
+.sysChart{display:block;width:100%;height:74px;margin:10px 0 8px;overflow:visible}
+.sysChart circle,.trace{filter:drop-shadow(0 0 3px var(--beam))}
+#stationDetails .opsTiles article{background:linear-gradient(125deg,#0d1a30,#060e1e)!important;border-radius:13px!important}
+#stationDetails .opsTiles b{font-size:14px}

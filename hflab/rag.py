@@ -333,9 +333,14 @@ class KB:
         KB._cache.pop(self.name, None)
 
     # --- căutare
-    def search(self, query, k=6):
+    def search(self, query, k=6, document=None):
         """[(scor_sens, fragment)] cele mai potrivite fragmente: sens + cuvinte exacte (fuziune RRF)."""
         chunks, emb, toks = self.load()
+        if document:
+            indices = [i for i, chunk in enumerate(chunks) if chunk["doc"] == document]
+            chunks = [chunks[i] for i in indices]
+            emb = emb[indices]
+            toks = [toks[i] for i in indices]
         if not chunks:
             return []
         emb_model = Embedder(self.meta["embedder"])
@@ -379,14 +384,14 @@ def sources_md(hits):
     return "\n\n".join(lines)
 
 
-def answer(question, kb_name, history, k=6, strict=True, max_new=1024):
+def answer(question, kb_name, history, k=6, strict=True, max_new=1024, document=None):
     """Generator: (text_răspuns, surse_markdown). `history` = [(întrebare, răspuns)]."""
     kb = KB(kb_name)
     # întrebările scurte de continuare („și prețul?”) se caută împreună cu întrebarea anterioară
     query = question if len(question.split()) > 4 or not history else history[-1][0] + " " + question
-    hits = kb.search(query, k)
+    hits = kb.search(query, k, document)
     if not hits:
-        yield "Baza nu are încă documente. Adaugă fișiere în stânga.", ""
+        yield ("Documentul selectat nu mai este disponibil." if document else "Baza este goală. Adaugă fișiere."), ""
         return
     relevant = [h for h in hits if h[1]]
     if strict and not relevant:
@@ -428,12 +433,22 @@ def kb_info(kb_name):
     return f"**{kb_name}** · {len(m.get('docs', {}))} documente · {n} fragmente · căutare cu `{emb}`"
 
 
+def select_document(kb_name, evt: gr.EventData):
+    from .document_view import library, scope_label
+    rows = docs_rows(kb_name)
+    doc = evt.doc or None
+    if doc and not any(row[0] == doc for row in rows):
+        raise gr.Error("Documentul nu mai este disponibil în baza selectată.")
+    return library(kb_name, rows, doc), doc, scope_label(doc), []
+
+
 def kb_refresh(kb_name):
+    from .document_view import library, scope_label
     names = kb_list()
     kb_name = kb_name if kb_name in names else (names[0] if names else None)
     docs = docs_rows(kb_name)
     return (gr.update(choices=names, value=kb_name), docs, gr.update(choices=[r[0] for r in docs], value=None),
-            kb_info(kb_name))
+            kb_info(kb_name), library(kb_name, docs), None, scope_label(None))
 
 
 def ui_create(name):
@@ -508,7 +523,7 @@ def _history(messages):
     return pairs
 
 
-def ui_ask(question, messages, kb_name, k, strict, max_new):
+def ui_ask(question, messages, kb_name, k, strict, max_new, document=None):
     question = (question or "").strip()
     messages = list(messages or [])
     if not question:
@@ -521,7 +536,7 @@ def ui_ask(question, messages, kb_name, k, strict, max_new):
     messages.append({"role": "assistant", "content": "🔎 Caut în documente…"})
     yield messages, ""
     src = ""
-    for text, src in answer(question, kb_name, hist, int(k), bool(strict), int(max_new)):
+    for text, src in answer(question, kb_name, hist, int(k), bool(strict), int(max_new), document):
         messages[-1] = {"role": "assistant", "content": re.sub(r"\s*\[n\]", "", text) or "…"}
         yield messages, ""
     if src:

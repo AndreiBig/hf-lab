@@ -10,6 +10,7 @@ import psutil
 from hflab.core import *  # noqa: F401,F403
 import hflab.engine as _engine
 import hflab.search as _search
+from .bench_view import board
 
 
 # ----------------------------------------------------------------------------- task-uri generice
@@ -83,15 +84,38 @@ def gpu_used():
 
 
 def bench_one(prompt, max_new, runs, load_s=None):
-    """Benchmark pe modelul încărcat; salvează rezultatul pe disc. Întoarce (dict, mesaj)."""
+    for result in _measure(prompt, max_new, runs, load_s):
+        if isinstance(result, dict):
+            return result, _summary(result)
+
+
+def _summary(result):
+    return (f"**{result['model']}** · {result['tok/s']:.1f} tok/s · "
+            f"primul token {result['primul token (s)']:.2f} s")
+
+
+def _measure(prompt, max_new, runs, load_s=None):
+    """Emite estimări pe parcurs și scrie doar media testului complet."""
     msgs = [{"role": "user", "content": prompt or BENCH_PROMPT}]
     results = []
-    for _ in range(int(runs)):
-        t0 = time.time()
-        n, ttft = 0, 0
+    for index in range(int(runs)):
+        phase = f"Rulare {index+1} / {int(runs)}"
+        yield MODEL["name"], None, None, phase
+        t0 = time.perf_counter()
+        n, ttft, last = None, None, 0
         for _, n, ttft in _engine.stream_generate(msgs, max_new, 0.0, 1.0):
-            pass
-        results.append((n or 0, ttft or 0, time.time() - t0))
+            elapsed = time.perf_counter() - t0
+            if elapsed - last >= .5 and ttft is not None:
+                last = elapsed
+                rate = n / (elapsed - ttft) if n and elapsed - ttft > .25 else None
+                yield MODEL["name"], rate, ttft, phase
+        if not n or ttft is None:
+            raise ValueError("Modelul nu a generat tokeni măsurabili.")
+        duration = time.perf_counter() - t0
+        if n < 2 or duration <= ttft:
+            raise ValueError("Răspuns prea scurt pentru măsurarea vitezei. Încearcă un prompt mai amplu.")
+        results.append((n, ttft, duration))
+        yield MODEL["name"], n / max(duration - ttft, 1e-6), ttft, phase
     toks = sum(r[0] for r in results) / len(results)
     ttft = sum(r[1] for r in results) / len(results)
     tps = sum(r[0] / max(r[2] - r[1], 1e-6) for r in results) / len(results)
@@ -102,7 +126,27 @@ def bench_one(prompt, max_new, runs, load_s=None):
                                  round(tps, 1), gpu_used(), human(psutil.Process().memory_info().rss)]))
     with open(BENCH_FILE, "a") as f:
         f.write(json.dumps(d, ensure_ascii=False) + "\n")
-    return d, f"**{MODEL['name']}**: {tps:.1f} tok/s, primul token {ttft:.2f}s"
+    yield d
+
+
+def _live_frames(prompt, max_new, runs, rows, load_s=None):
+    for item in _measure(prompt, max_new, runs, load_s):
+        if isinstance(item, dict):
+            return _summary(item)
+        yield gr.skip(), board(rows, item), f"{item[3]} · {item[0]}"
+
+
+def benchmark_live(prompt, max_new, runs):
+    rows = bench_load()
+    if MODEL["task"] not in CHAT_TASKS:
+        yield rows, board(rows), "Încarcă un model de text în Testare / Chat AI."
+        return
+    try:
+        msg = yield from _live_frames(prompt, max_new, runs, rows)
+    except Exception as exc:
+        msg = friendly_error(exc)
+    rows = bench_load()
+    yield rows, board(rows), msg
 
 
 def bench_chart(rows):
@@ -142,13 +186,13 @@ def run_compare(models, prompt, max_new, runs, engine, ngl, nctx, threads, numa,
     models = list(models or [])
     if not models:
         rows = bench_load()
-        yield rows, chart_update(rows), "Bifează cel puțin un model."
+        yield rows, board(rows), "Bifează cel puțin un model."
         return
     log = []
     for i, name in enumerate(models):
         label = _engine.short_name(name)
         rows = bench_load()
-        yield rows, chart_update(rows), "\n\n".join(log + [f"⏳ ({i + 1}/{len(models)}) încarc **{label}**…"])
+        yield rows, board(rows), "\n\n".join(log + [f"⏳ ({i + 1}/{len(models)}) încarc **{label}**…"])
         t0 = time.time()
         res = _engine.load_model(name, _engine.on_pick_local(name), "auto", ngl, threads, nctx, engine, numa,
                          progress=lambda *a, **k: None)
@@ -158,21 +202,22 @@ def run_compare(models, prompt, max_new, runs, engine, ngl, nctx, threads, numa,
             continue
         load_s = time.time() - t0
         rows = bench_load()
-        yield rows, chart_update(rows), "\n\n".join(log + [f"⏱️ ({i + 1}/{len(models)}) măsor **{label}**…"])
+        yield rows, board(rows), "\n\n".join(log + [f"⏱️ ({i + 1}/{len(models)}) măsor **{label}**…"])
         try:
-            _, msg = bench_one(prompt, max_new, runs, load_s)
+            msg = yield from _live_frames(prompt, max_new, runs, rows, load_s)
             log.append(f"✅ {msg} · încărcare {load_s:.0f}s")
         except Exception as e:
             log.append(f"❌ {label}: {friendly_error(e)}")
-        _engine.unload_model()
+        finally:
+            _engine.unload_model()
     rows = bench_load()
-    yield rows, chart_update(rows), "\n\n".join(log + ["**Gata.** Rezultatele sunt salvate și rămân după repornire."])
+    yield rows, board(rows), "\n\n".join(log + ["**Gata.** Rezultatele sunt salvate și rămân după repornire."])
 
 
 def bench_clear():
     if BENCH_FILE.exists():
         BENCH_FILE.unlink()
-    return [], chart_update([]), "Istoric benchmark șters."
+    return [], board([]), "Istoric benchmark șters."
 
 
 def export_bench():

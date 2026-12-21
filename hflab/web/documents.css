@@ -1,0 +1,37 @@
+#docLibrary{container-type:inline-size;background:transparent!important;border:none!important;padding:0!important}
+.docHero{display:flex;align-items:center;justify-content:space-between;overflow:hidden;padding:12px 4%;border:1px solid var(--line);border-radius:20px;background:radial-gradient(ellipse at 78% 55%,color-mix(in srgb,var(--b) 30%,transparent),transparent 52%),linear-gradient(125deg,#0c192d,#040916)}
+.docHero>div{min-width:0;padding:16px 0}
+#docLibrary .docHero h1{font:670 clamp(27px,3vw,46px)/1.15 system-ui;letter-spacing:-1.3px;color:#f3faff;margin:10px 0;overflow-wrap:anywhere}
+.docHero small,.docCard small{color:var(--beam,var(--a));font:600 11px var(--mono);letter-spacing:1.3px}
+#docLibrary p,.docCounts{font:14px/1.5 system-ui;color:#b1c9df;margin:0}
+.docCounts{display:flex;flex-wrap:wrap;gap:12px 22px;margin-top:18px}
+.docCounts b{color:var(--a);font:600 20px var(--mono);text-shadow:0 0 15px var(--line)}
+#docLibrary svg,#docLibrary svg *{color:var(--beam,var(--a))!important}
+.docBook{width:min(43%,390px);flex:none;filter:drop-shadow(0 0 13px var(--line))}
+.docFloat{animation:docRise 4s ease-in-out infinite;filter:drop-shadow(0 0 4px currentColor)}
+.docLoop{animation:docPulse 7s linear infinite;filter:drop-shadow(0 0 4px currentColor)}
+@keyframes docRise{50%{transform:translateY(-5px)}}
+@keyframes docPulse{to{stroke-dashoffset:-156}}
+.docSteps,.docGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(252px,100%),1fr));gap:13px;margin:15px 0 0}
+.docGrid{max-height:365px;overflow:auto;scrollbar-color:var(--line) transparent;padding:2px}
+#docLibrary button{display:flex;align-items:center;gap:13px;isolation:isolate;position:relative;overflow:hidden;border:1px solid color-mix(in srgb,var(--beam,var(--a)) 25%,#10192c);border-radius:15px;padding:15px;text-align:left;background:radial-gradient(ellipse at left,color-mix(in srgb,var(--beam,var(--a)) 10%,transparent),transparent 75%),#071122;cursor:pointer}
+#docLibrary button:is(:hover,[aria-pressed=true]){border-color:var(--beam,var(--a))!important;box-shadow:inset 0 0 24px color-mix(in srgb,var(--beam,var(--a)) 16%,transparent)}
+#docLibrary button:hover:after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(140px at var(--mx,50%) var(--my,50%),color-mix(in srgb,var(--beam,var(--a)) 16%,transparent),transparent)}
+#docLibrary button[hidden]{display:none}
+.docSteps i{display:grid;place-items:center;flex:none;width:38px;height:38px;border:1px solid var(--line);color:var(--a);background:#040b19;font:600 14px var(--mono);border-radius:50%;box-shadow:0 0 18px var(--line)}
+#docLibrary button span{min-width:0}
+#docLibrary button strong{display:block;color:#ebf9ff;font:600 15px system-ui;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:3px 0}
+#docLibrary button em{display:block;color:#a8bed6;font:12px/1.5 system-ui}
+.docCard svg{width:62px;flex:none}
+.docCard[aria-pressed=true]:before{content:"";position:absolute;top:10px;right:10px;width:7px;height:7px;border-radius:50%;background:var(--beam);box-shadow:0 0 10px var(--beam)}
+.docBar{display:flex;flex-wrap:wrap;gap:10px;margin-top:15px;justify-content:space-between}
+#docLibrary .docBar button,.docBar input{color:var(--a);padding:10px 15px;font:550 13px system-ui;border-radius:12px}
+#docLibrary .docBar input{min-width:0;max-width:100%;border:1px solid var(--line);background:#030b18;color:#ecf6ff}
+#docDesk .opsPanel{background:linear-gradient(145deg,#0c192f,#060c19)!important;border-color:var(--line)!important}
+#docDesk h3{border-left:3px solid var(--a);padding-left:12px}
+#docDesk #docFiles{background:linear-gradient(115deg,var(--line),transparent)!important;border:1px dashed var(--a)!important;border-radius:14px}
+#docDesk button.primary{box-shadow:0 0 18px var(--line)}
+.scopeLabel{color:#b4cbe0;font:13px system-ui;overflow-wrap:anywhere}
+.scopeLabel strong{color:var(--a)}
+.docGrid{grid-template-columns:repeat(auto-fill,minmax(min(238px,100%),1fr))}
+#docDesk button.primary,#docDesk button.secondary{padding-inline:10px;font-size:14px;white-space:normal;overflow-wrap:normal}

@@ -11,13 +11,14 @@ from . import local, engine, chat
 from .core import MODELS_DIR, MODEL, human
 
 WEB = Path(__file__).with_name("web")
-CSS = "\n".join((WEB / f).read_text() for f in ("themes.css", "lab.css", "library.css", "catalog.css", "studio.css", "comparison.css", "ops.css", "dashboard.css", "navigation.css"))
+CSS = "\n".join((WEB / f).read_text() for f in ("themes.css", "lab.css", "library.css", "catalog.css", "studio.css", "comparison.css", "ops.css", "dashboard.css", "navigation.css", "system.css", "bench.css", "documents.css", "settings.css"))
 JS = (WEB / "lab.js").read_text().replace("// ICONS", (WEB / "icons.js").read_text())
+JS = JS.replace("// SYSTEM", (WEB / "system.js").read_text())
 JS = JS.replace("// COMPARISON", (WEB / "comparison.js").read_text())
 
 
 def telemetry():
-    gpu = vram = temp = watts = None
+    gpu = vram = temp = watts = used = total = None
     try:
         row = subprocess.check_output([
             "nvidia-smi", "--id=0", "--query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw",
@@ -28,9 +29,11 @@ def telemetry():
             vram = round(100 * used / total, 1)
     except (OSError, ValueError, subprocess.TimeoutExpired):
         pass
+    memory = psutil.virtual_memory()
     cpu = psutil.cpu_times()
     data = dict(total=sum(cpu[:8]), idle=cpu.idle + getattr(cpu, "iowait", 0),
-                RAM=psutil.virtual_memory().percent, GPU=gpu, VRAM=vram, temp=temp, watts=watts,
+                RAM=memory.percent, ramFree=round(memory.available / 2**30, 1), threads=psutil.cpu_count(),
+                videoUsed=used, videoTotal=total, GPU=gpu, VRAM=vram, temp=temp, watts=watts,
                 model=engine.short_name(MODEL["name"]) if MODEL.get("kind") else None,
                 speed=chat.last_rate, busy=bool(chat.generating),
                 count=sum(local._first_shard_only(n) and not local.missing_weights(MODELS_DIR / n) for n in local.list_local_models()))

@@ -744,6 +744,27 @@ def test_auto_title_cuts_on_word():
     assert chat.auto_title("") == "Conversație"
 
 
+def test_document_cards_scoped_search(tmp_path, monkeypatch):
+    from hflab import rag
+    from types import SimpleNamespace
+    monkeypatch.setattr(rag, "KB_DIR", tmp_path / "kb")
+    monkeypatch.setattr(rag.Embedder, "embed", _fake_embed)
+    monkeypatch.setattr(rag.Embedder, "best", staticmethod(lambda: rag.Embedder("test:fake")))
+    name = "Test documente"
+    rag.ui_create(name)
+    docs = ["<contract>.txt", "ghid.md"]
+    for doc in docs:
+        (tmp_path / doc).write_text("Informații despre contract și concediu. " * 10)
+    result = rag.ui_add(name, [str(tmp_path / d) for d in docs], "")
+    assert result[4].count('class="docCard"') == 2
+    assert "<contract>" not in result[4]
+    library, selected, label, _ = rag.select_document(name, SimpleNamespace(doc=docs[0]))
+    assert selected == docs[0] and "&lt;contract&gt;" in label
+    assert {hit[2]["doc"] for hit in rag.KB(name).search("contract", document=selected)} == {selected}
+    assert len(rag.KB(name).search("contract")) == 2
+    assert rag.ui_remove_doc(name, selected)[4].count('class="docCard"') == 1
+
+
 def test_webui_instances(monkeypatch):
     from hflab import webui
     outs = {"ps": "aurora-ai\tghcr.io/open-webui/open-webui:main-slim\t0.0.0.0:3002->8080/tcp, [::]:3002->8080/tcp\n"
@@ -806,8 +827,6 @@ def test_llamacpp_alias_short_name(monkeypatch, tmp_path):
     monkeypatch.setattr(app_manager, "_llamacpp_best_device", lambda exe, env, gpus="auto": None)
     cmd, _ = app_manager._llamacpp_start(str(tmp_path / "Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf"))
     assert cmd[cmd.index("--alias") + 1] == "Qwen4-35B-A3B-UD-Q4_K_M"
-
-
 import hflab.dialog as D
 def test_dialog_messages_roles_and_dataset(tmp_path, monkeypatch):
     monkeypatch.setattr(D, "DIALOG_DIR", tmp_path / "dlg"); monkeypatch.setattr(D, "DATA_DIR", tmp_path / "data")

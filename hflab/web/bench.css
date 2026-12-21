@@ -1,0 +1,51 @@
+#raceLive{container-type:inline-size;padding:0!important;border:none!important;background:transparent!important}
+.race{display:grid;grid-template-columns:minmax(230px,30%) minmax(0,1fr);background:radial-gradient(ellipse at 12% 50%,color-mix(in srgb,var(--b) 22%,transparent),transparent 51%),linear-gradient(120deg,#09152a,#040b16);border:1px solid var(--line);border-radius:20px;overflow:hidden}
+.raceCore{display:flex;align-items:center;justify-content:center;flex-direction:column;padding:22px 10px;text-align:center;border-right:1px solid var(--line);min-width:0}
+.raceCore>small,.raceTitle small{color:var(--a);font:600 11px var(--mono);letter-spacing:1px;text-transform:uppercase}
+.raceDial{position:relative;width:min(100%,238px);display:grid;place-items:center;margin:10px auto 14px}
+.raceDial svg,.raceDial svg *{color:var(--a)!important}
+.raceDial svg{width:100%;overflow:visible}
+.raceArc{filter:drop-shadow(0 0 6px var(--a))}
+.raceOrbit{transform-origin:120px 112px;animation:spin 24s linear infinite}
+.race[data-running="1"] .raceOrbit{animation-duration:5s}
+.raceDial b{position:absolute;top:51%;transform:translateY(-50%);color:white;text-shadow:0 0 24px var(--a);font:650 clamp(30px,3vw,48px)/1 system-ui;letter-spacing:-.05em}
+.raceDial b small{display:block;color:var(--a);font:13px var(--mono);margin-top:7px;letter-spacing:1px}
+.raceCore strong{font:600 15px system-ui;color:#ecf8ff;overflow-wrap:anywhere;max-width:100%}
+.raceCore span,.raceBoard p,.raceFoot{font:13px/1.5 system-ui;color:#aec4df;margin:6px 0 0}
+.raceBoard{display:flex;flex-direction:column;min-width:0;padding:24px}
+.raceTitle{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+#sections .raceTitle h3{margin:0;color:white;letter-spacing:-.5px;font:650 21px system-ui}
+.raceColumns,.raceRow{display:grid;grid-template-columns:minmax(0,1fr) 106px 90px;align-items:center;column-gap:9px}
+.raceColumns{color:#97b1ca;font:11px var(--mono);margin-top:26px;padding:0 0 10px;border-bottom:1px solid #ffffff1a}
+.raceColumns span:not(:first-child),.raceRow>span,.raceRow>b{text-align:right}
+.raceList{max-height:300px;overflow:auto;scrollbar-color:var(--line) transparent;scrollbar-width:thin}
+.raceRow{--beam:var(--a);padding:17px 0;row-gap:11px;border-bottom:1px solid #ffffff10}
+.raceRow:nth-child(even){--beam:color-mix(in srgb,var(--b) 52%,#efdfff)}
+.raceRow[data-active="1"]{--beam:#58ffc9}
+.raceName{display:flex;gap:10px;align-items:center;min-width:0}
+.raceName i,.raceName small,.raceRow>b small{font:11px var(--mono);color:var(--beam)}
+.raceName strong{font:570 14px system-ui;color:#e6f4ff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.raceName small{margin-left:auto;white-space:nowrap}
+.raceRow>b,.raceRow>span{grid-row:1/3;grid-column:2;color:var(--beam);font:600 16px var(--mono)}
+.raceRow>span{grid-column:3;color:#ccdef2;font:13px var(--mono)}
+.raceTrack{height:7px;background:#ffffff0f;border-radius:4px;grid-column:1;overflow:hidden}
+.raceTrack div{height:100%;background:linear-gradient(90deg,color-mix(in srgb,var(--beam) 42%,#092c59),var(--beam));border-radius:4px;transform-origin:left;animation:raceGrow .68s ease-out;position:relative}
+.raceTrack div:after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 30%,#fff9 50%,transparent 70%);background-size:300% 100%;animation:raceFlow 3s linear infinite}
+.race[data-running="1"] .raceTrack div{animation:none}
+.raceFoot{margin-top:auto;padding-top:18px;font-size:12px}
+@keyframes raceGrow{from{transform:scaleX(0)}}
+@keyframes raceFlow{from{background-position:100% 0}to{background-position:-50% 0}}
+#sections .benchPanel{background:linear-gradient(125deg,#0d1a30,#060e1e)!important;border-color:var(--line)!important}
+#sections .benchPanel h3{border-left:3px solid var(--a);padding-left:12px}
+#sections .benchPanel button.primary{box-shadow:0 0 18px var(--line)}
+.benchPanel .min_value,.benchPanel .max_value{white-space:nowrap;flex-shrink:0}
+.benchPanel .slider_input_container input[type=range]{min-width:0;flex:1;accent-color:var(--a);--color-accent:var(--a);--slider-color:var(--a)}
+.benchPanel .slider_input_container{--color-accent:var(--a)}
+.scoreGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:12px}
+.scoreGrid article,.scoreEmpty{border:1px solid var(--line);border-radius:13px;padding:16px;background:linear-gradient(125deg,var(--line),transparent),#050c1b}
+.scoreEmpty{color:#b6cbe2;font:13px system-ui}
+.scoreGrid article{--beam:var(--a);display:grid;grid-template-columns:1fr auto;align-items:center;gap:14px}
+.scoreGrid article:nth-child(even){--beam:#bba5ff}
+.scoreGrid strong{font:550 14px system-ui;overflow-wrap:anywhere;color:white}
+.scoreGrid b{font:600 22px var(--mono);color:var(--beam)}
+.scoreGrid .raceTrack{grid-column:1/-1}

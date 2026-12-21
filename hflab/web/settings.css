@@ -1,0 +1,50 @@
+#preferenceLab{container-type:inline-size}
+.prefHead,.prefLinks,.prefLinks button,#options .prefTop{display:flex;align-items:center;gap:10px}
+.prefHead{justify-content:space-between;margin:8px 0 20px;flex-wrap:wrap}
+.prefHead small,#options .prefTop small{font:600 11px var(--mono);letter-spacing:1.3px;color:var(--beam,var(--a))}
+#sections .prefHead h1{font:670 clamp(30px,3vw,44px)/1.15 system-ui;letter-spacing:-1.3px;color:#f1faff;margin:6px 0 0}
+.prefLinks{flex-wrap:wrap}
+#sections .prefLinks button{padding:10px 14px;background:linear-gradient(120deg,var(--line),transparent),#060d1d;color:#dcf6ff;font:550 13px system-ui;border-radius:12px;border:1px solid var(--line)}
+.prefLinks svg{width:18px;height:18px;stroke:var(--a);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;fill:none}
+#preferenceLab #options{grid-template-columns:repeat(3,minmax(0,1fr));box-shadow:none}
+#preferenceLab #options .prefCard{
+ display:flex;flex-direction:column;isolation:isolate;overflow:hidden;padding:18px;gap:6px;
+ background:radial-gradient(ellipse at 50% 40%,color-mix(in srgb,var(--beam) 14%,transparent),transparent 65%),linear-gradient(135deg,#0d192e,#040915)!important;
+ border-color:color-mix(in srgb,var(--beam) 27%,#11192b)!important;letter-spacing:0;
+ transition:transform .28s,box-shadow .3s
+}
+#options .prefCard:after{content:"";position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(160px circle at var(--mx,50%) var(--my,50%),color-mix(in srgb,var(--beam) 21%,transparent),transparent);transition:opacity .28s}
+#options .prefCard:hover:after{opacity:1}
+#preferenceLab #options .prefCard:is(:hover,:focus-within){transform:translateY(-3px);border-color:var(--beam)!important}
+#preferenceLab #options .prefCard:has(:checked){border-color:color-mix(in srgb,var(--beam) 72%,transparent)!important;box-shadow:inset 0 0 26px color-mix(in srgb,var(--beam) 12%,transparent)}
+#options .prefCard .prefTop{display:flex;width:100%;margin:0;justify-content:space-between}
+#options .prefCard .prefTop input{margin:0;flex:none;box-sizing:border-box}
+#options .prefCard input:checked{background:var(--beam)!important;box-shadow:0 0 16px color-mix(in srgb,var(--beam) 42%,transparent)}
+#options .prefCard>svg{width:100%;height:145px;margin:6px auto;stroke-width:1.35;overflow:visible}
+#options .prefCard svg,#options .prefCard svg *{color:var(--beam)!important}
+#options .prefCard>span:last-child{margin:0;color:#b1c6df;font:13px/1.5 system-ui}
+#options .prefCard strong{font:620 18px system-ui;letter-spacing:-.3px}
+#options .prefGlow,#options .prefLoop{filter:drop-shadow(0 0 5px currentColor)}
+.prefFloat{animation:levitate 4s ease-in-out infinite}
+.prefSpin{transform-origin:120px 58px;animation:spin 14s linear infinite}
+.prefFlow{stroke-dasharray:6 9;animation:prefsFlow 4s linear infinite}
+.prefLoop{animation:prefsFlow 10s linear infinite}
+.prefBars path{transform-origin:120px 61px;animation:prefWave 1.2s ease-in-out infinite alternate}
+.prefBars path:nth-child(even){animation-delay:-.76s}
+.prefBars path:nth-child(3n){animation-delay:-.44s}
+.prefCard:has(:checked) .prefBars path{animation-duration:.46s}
+.prefCard:hover .prefGlow{stroke-width:3}
+@keyframes prefsFlow{to{stroke-dashoffset:-150}}
+@keyframes prefWave{to{transform:scaleY(.38)}}
+#preferenceLab .prefNote{color:#abc5dc;font:13px/1.5 system-ui;margin:16px 0 2px}
+.prefNote:before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--a);box-shadow:0 0 9px var(--a);margin:0 10px 2px 3px}
+#sections :is(#memoryPanel,#webuiPanel){
+ min-width:0!important;scroll-margin-top:16px;border:1px solid var(--line);border-radius:18px;
+ background:linear-gradient(125deg,#0d192f,#050b16);padding:20px;margin-top:8px
+}
+#sections :is(#memoryPanel,#webuiPanel):focus{outline:2px solid var(--a);outline-offset:2px}
+#sections :is(#memoryPanel,#webuiPanel) .opsHead h2{color:#effaff;font:620 23px system-ui;letter-spacing:-.5px;margin:2px 0 0}
+#sections :is(#memoryPanel,#webuiPanel) .opsHead{padding:0}
+#sections :is(#memoryPanel,#webuiPanel) p{font:14px/1.55 system-ui;color:#b7cde6}
+#sections :is(#memoryPanel,#webuiPanel) button.secondary{background:var(--glass);color:#e6f4ff;border:1px solid var(--line);border-radius:11px}
+#sections #memoryPanel button.primary{background:linear-gradient(110deg,var(--a),color-mix(in srgb,var(--b) 68%,white));border-radius:11px;color:#030a13;font-weight:650}

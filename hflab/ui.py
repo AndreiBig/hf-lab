@@ -522,29 +522,33 @@ def build_ui():
 
             # --- Documente: model care răspunde doar din documentele tale
             with gr.Tab("Documente", id="documente"):
-                gr.HTML(ops.heading("book", "DOCUMENTE", "Asistent pe documente"))
-                with gr.Row(equal_height=False, elem_classes=["opsArea"]):
+                from .document_view import library as document_library, scope_label
+                _kbs = _rag.kb_list()
+                initial_kb = _kbs[0] if _kbs else None
+                docs = _rag.docs_rows(initial_kb)
+                doc_scope = gr.State(None)
+                doc_library = gr.HTML(document_library(initial_kb, docs), elem_id="docLibrary",
+                                      js_on_load=(hud.WEB / "documents.js").read_text())
+                with gr.Row(equal_height=False, elem_classes=["opsArea"], elem_id="docDesk"):
                     with gr.Column(scale=3, min_width=280, elem_classes=["opsPanel"]):
                         gr.HTML('<h3>Surse locale</h3>')
                         with gr.Row():
                             rag_model = gr.Dropdown(_rag.chat_models(), value=None, allow_custom_value=True,
                                                     label="Model", scale=4)
-                            rag_load = gr.Button("Încarcă", variant="primary", scale=1, min_width=90)
+                            rag_load = gr.Button("Încarcă", variant="primary", scale=1, min_width=100)
                         rag_load_msg = gr.Markdown()
-                        _kbs = _rag.kb_list()
                         kb_pick = gr.Dropdown(_kbs, value=_kbs[0] if _kbs else None, label="Bază de documente",
                                               allow_custom_value=False)
                         kb_md = gr.Markdown(_rag.kb_info(_kbs[0] if _kbs else None))
                         with gr.Row():
-                            kb_new = gr.Textbox(label="Bază nouă", placeholder="ex. Regulamente firmă", scale=3)
+                            kb_new = gr.Textbox(label="Bază nouă", elem_id="docCreate", placeholder="ex. Regulamente firmă", scale=3)
                             kb_create = gr.Button("Creează", scale=1, min_width=90)
-                        kb_files = gr.File(label="Adaugă documente (PDF, Word, TXT, MD, HTML, CSV)",
+                        kb_files = gr.File(elem_id="docFiles", label="Adaugă documente (PDF, Word, TXT, MD, HTML, CSV)",
                                            file_count="multiple", file_types=sorted(_rag.EXTS))
                         kb_folder = gr.Textbox(label="…sau un folder întreg", placeholder="/media/aurora/HDD_Extern/documente")
                         kb_add = gr.Button("Adaugă în bază", variant="primary")
                         kb_msg = gr.Markdown()
-                        with gr.Accordion("Documentele din bază", open=False):
-                            docs = _rag.docs_rows(_kbs[0] if _kbs else None)
+                        with gr.Accordion("Administrare documente", open=False):
                             kb_df = gr.Dataframe(value=docs,
                                                  headers=["document", "pagini", "fragmente", "mărime", "adăugat"],
                                                  interactive=False, wrap=True, max_height=300)
@@ -559,18 +563,21 @@ def build_ui():
                             rag_max = gr.Slider(128, 4096, value=1024, step=64, label="Lungime maximă a răspunsului (tokeni)")
                     with gr.Column(scale=7, min_width=320, elem_classes=["opsPanel"]):
                         gr.HTML('<h3>Conversație cu surse</h3><p>În modul strict, modelul caută răspunsul în baza selectată.</p>')
+                        scope_info = gr.HTML(scope_label(None))
                         rag_chat = gr.Chatbot(elem_id="docChat", height="clamp(320px, 50vh, 640px)", label="Întrebări", show_label=False,
                                               buttons=["copy", "copy_all"],
                                               placeholder='<div class="studioWelcome"><strong>Întreabă documentele</strong>'
                                               '<p>Răspunsurile vin doar din documentele bazei alese, cu sursele [1], [2]…'
                                               '</p></div>', **chatbot_kw)
                         with gr.Row():
-                            rag_q = gr.Textbox(show_label=False, container=False, placeholder="Întrebarea ta…",
+                            rag_q = gr.Textbox(elem_id="docQuestion", show_label=False, container=False, placeholder="Întrebarea ta…",
                                                scale=5, lines=1, max_lines=6)
                             rag_send = gr.Button("Întreabă", variant="primary", scale=1, min_width=100)
                         rag_clear = gr.Button("Conversație nouă", size="sm")
 
-                kb_outs = [kb_pick, kb_df, kb_doc, kb_md]
+                kb_outs = [kb_pick, kb_df, kb_doc, kb_md, doc_library, doc_scope, scope_info]
+                doc_library.sourcepick(_rag.select_document, kb_pick, [doc_library, doc_scope, scope_info, rag_chat],
+                                       show_progress="hidden")
 
                 def rag_load_model(v, ngl_, threads_, nctx_, eng, numa_, progress=gr.Progress()):
                     if not v:
@@ -579,13 +586,13 @@ def build_ui():
                                               progress=progress)[0]
                 rag_load.click(rag_load_model, [rag_model, ngl, threads, nctx, engine, numa], rag_load_msg)
                 rag_model.focus(lambda v: gr.update(choices=_rag.chat_models(), value=v), rag_model, rag_model)
-                kb_pick.input(_rag.kb_refresh, kb_pick, kb_outs, show_progress="hidden")
-                kb_create.click(_rag.ui_create, kb_new, [*kb_outs, kb_new, kb_msg])
+                kb_pick.input(_rag.kb_refresh, kb_pick, kb_outs, show_progress="hidden").success(lambda: [], None, rag_chat)
+                kb_create.click(_rag.ui_create, kb_new, [*kb_outs, kb_new, kb_msg]).success(lambda: [], None, rag_chat)
                 kb_add.click(_rag.ui_add, [kb_pick, kb_files, kb_folder], [*kb_outs, kb_files, kb_folder, kb_msg],
                              concurrency_id="rag_index", concurrency_limit=1)
                 kb_rm.click(_rag.ui_remove_doc, [kb_pick, kb_doc], [*kb_outs, kb_msg])
                 kb_del.click(_rag.ui_delete_kb, kb_pick, [*kb_outs, kb_msg])
-                gr.on([rag_q.submit, rag_send.click], _rag.ui_ask, [rag_q, rag_chat, kb_pick, rag_k, rag_strict, rag_max],
+                gr.on([rag_q.submit, rag_send.click], _rag.ui_ask, [rag_q, rag_chat, kb_pick, rag_k, rag_strict, rag_max, doc_scope],
                       [rag_chat, rag_q], show_progress="hidden")
                 rag_clear.click(lambda: [], None, rag_chat)
 
@@ -680,39 +687,44 @@ def build_ui():
 
             with gr.Tab("Benchmark", id="benchmark"):
                 gr.HTML(ops.heading("speed", "PERFORMANȚĂ", "Benchmark"))
-                bench_summary = gr.HTML(ops.bench_summary())
-                with gr.Column(elem_classes=["opsPanel", "opsArea"]):
+                from .bench_view import quality_board
+                _rows = _tools.bench_load()
+                b_chart = gr.HTML(_tools.board(_rows), elem_id="raceLive")
+                queue = dict(concurrency_id="benchmark", concurrency_limit=1)
+                with gr.Column(elem_classes=["opsPanel", "opsArea", "benchPanel"]):
                     gr.HTML('<h3>Test de viteză</h3><p>Modelele rulează succesiv cu același prompt și aceiași parametri.</p>')
-                    b_prompt = gr.Textbox(label="Prompt", value=_tools.BENCH_PROMPT)
+                    b_prompt = gr.Textbox(label="Prompt", lines=2, max_lines=6, value=_tools.BENCH_PROMPT)
                     with gr.Row():
                         b_tokens = gr.Slider(32, 1024, value=256, step=32, label="Tokeni generați")
-                        b_runs = gr.Slider(1, 5, value=2, step=1, label="Rulări")
+                        b_runs = gr.Slider(1, 5, value=2, step=1, label="Rulări pe model")
                     b_models = gr.Dropdown(_local.local_choices(), multiselect=True,
                                            label="Compară mai multe modele (se încarcă pe rând, cu setările din 🧪 Testare)")
                     with gr.Row():
                         b_cmp = gr.Button("Compară modelele bifate", variant="primary")
                         b_btn = gr.Button("Doar modelul încărcat acum")
                     b_msg = gr.Markdown()
-                with gr.Column(elem_classes=["opsPanel", "opsArea"]):
+                with gr.Column(elem_classes=["opsPanel", "opsArea", "benchPanel"]):
                     gr.HTML('<h3>Rezultate și istoric</h3>')
-                    _rows = _tools.bench_load()
-                    b_chart = gr.BarPlot(_tools.bench_chart(_rows), x="model", y="viteza", y_title="tok/s", y_lim=_tools.chart_ylim(_rows), title="Viteză (ultimul rezultat per model)",
-                                         height=280)
                     b_df = gr.Dataframe(value=_rows, headers=_tools.BENCH_HEADERS, interactive=False, wrap=False, max_height=360)
                     with gr.Row():
                         b_exp = gr.Button("Exportă CSV")
                         b_clear = gr.Button("Șterge istoricul", variant="stop")
                         b_file = gr.File(label="CSV")
-                    b_btn.click(_tools.run_benchmark, [b_prompt, b_tokens, b_runs], [b_df, b_chart, b_msg])
+                    def refresh_board():
+                        rows = _tools.bench_load()
+                        return rows, _tools.board(rows)
+
+                    demo.load(refresh_board, None, [b_df, b_chart], show_progress="hidden")
+                    b_btn.click(_tools.benchmark_live, [b_prompt, b_tokens, b_runs], [b_df, b_chart, b_msg], show_progress="hidden", **queue)
                     b_cmp.click(_tools.run_compare, [b_models, b_prompt, b_tokens, b_runs, engine, ngl, nctx, threads, numa],
-                                [b_df, b_chart, b_msg])
+                                [b_df, b_chart, b_msg], show_progress="hidden", **queue)
                     b_models.focus(lambda v: gr.update(choices=_local.local_choices(), value=v), b_models, b_models)
                     b_exp.click(_tools.export_bench, None, b_file)
-                    b_clear.click(_tools.bench_clear, None, [b_df, b_chart, b_msg])
+                    b_clear.click(_tools.bench_clear, None, [b_df, b_chart, b_msg], show_progress="hidden", **queue)
 
-                b_df.change(ops.bench_summary, None, bench_summary, show_progress="hidden")
-                with gr.Column(elem_classes=["opsPanel", "opsArea"]):
-                    gr.Markdown("### 🎯 Test de calitate\n"
+
+                with gr.Column(elem_classes=["opsPanel", "opsArea", "benchPanel"]):
+                    gr.Markdown("### Test de calitate\n"
                                 f"{len(_quality.QUESTIONS)} întrebări cu răspuns cunoscut (matematică, logică, cunoștințe, română, "
                                 "respectarea instrucțiunilor, cod), notate automat. Codul generat rulează într-un proces "
                                 "separat, cu timp și memorie limitate. Folosește modelele bifate mai sus sau modelul încărcat.")
@@ -721,8 +733,13 @@ def build_ui():
                         q_cur = gr.Button("Doar modelul încărcat acum")
                         q_clear = gr.Button("Șterge scorurile", variant="stop")
                     q_msg = gr.Markdown()
+                    def latest_scores():
+                        return quality_board(_quality.quality_rows())
+
+                    score_cards = gr.HTML(latest_scores())
                     q_df = gr.Dataframe(value=_quality.quality_rows(), headers=_quality.HEADERS, interactive=False,
                                         wrap=False, max_height=320, label="Scoruri")
+                    q_df.change(latest_scores, None, score_cards, show_progress="hidden")
                     with gr.Accordion("Răspunsurile ultimului model", open=False):
                         q_det = gr.Dataframe(headers=["categorie", "întrebare", "răspuns", "corect"], interactive=False,
                                              wrap=True, max_height=420)
@@ -734,33 +751,33 @@ def build_ui():
                     q_plot = gr.ScatterPlot(_quality.quality_speed(), x="viteza", y="scor", color="model",
                                             x_title="viteză (tok/s)", y_title="scor calitate (%)", height=300,
                                             title="Calitate × viteză (sus-dreapta = cel mai bun compromis)")
-                    q_cur.click(_quality.ui_quality_current, None, [q_df, q_det, q_msg]).then(
+                    q_cur.click(_quality.ui_quality_current, None, [q_df, q_det, q_msg], **queue).then(
                         _quality.quality_speed, None, q_plot)
-                    q_cmp.click(_quality.ui_quality_compare, [b_models, engine, ngl, nctx, threads, numa], [q_df, q_det, q_msg]).then(
+                    q_cmp.click(_quality.ui_quality_compare, [b_models, engine, ngl, nctx, threads, numa], [q_df, q_det, q_msg], **queue).then(
                         _quality.quality_speed, None, q_plot)
-                    q_clear.click(_quality.quality_clear, None, [q_df, q_det, q_msg]).then(_quality.quality_speed, None, q_plot)
+                    q_clear.click(_quality.quality_clear, None, [q_df, q_det, q_msg], **queue).then(_quality.quality_speed, None, q_plot)
                     b_df.change(_quality.quality_speed, None, q_plot, show_progress="hidden")
 
             # --- Sistem
             with gr.Tab("Sistem", id="sistem"):
                 gr.HTML(ops.heading("chip", "TELEMETRIE", "Sistem"))
-                gr.HTML('<div id="systemLive" class="opsTiles">' + ''.join(
-                    f'<article><small>{key}</small><b id="live{key}">N/A</b><meter min="0" max="100" '
-                    f'aria-label="{key}" hidden></meter></article>' for key in ("CPU", "GPU", "RAM", "VRAM")) + '</div>')
-                sys_tiles = gr.HTML()
+                from .system_view import system_panel
+                gr.HTML(system_panel())
+                gr.HTML('<h3>Configurația stației</h3>')
+                sys_tiles = gr.HTML(elem_id="stationDetails")
                 sys_refresh = gr.Button("Actualizează configurația", variant="primary")
                 with gr.Accordion("Raport complet și recomandări", open=False):
                     sys_md = gr.Markdown()
                 sys_refresh.click(ops.system_report, None, [sys_tiles, sys_md])
 
             with gr.Tab("Setări", id="settings") as settings_tab:
-                gr.HTML(ops.heading("settings", "PREFERINȚE", "Setări"))
-                gr.HTML('<div id="options"></div>')
+                gr.HTML((hud.WEB / "settings.html").read_text(),
+                        js_on_load=(hud.WEB / "settings.js").read_text())
                 with gr.Column(elem_id="memoryPanel"):
-                    gr.Markdown("### Memorie\nCe reține chat-ul despre tine. Lucrurile bifate ajung la model în fiecare "
-                                "conversație nouă (Testare → Parametrii conversației → „Folosește memoria”). "
-                                "Adaugi aici, sau scrii în chat „ține minte că…”. Ca să ștergi un rând, golește-i "
-                                "textul și apasă „Salvează”.")
+                    gr.HTML(ops.heading("chip", "CONTEXT", "Memorie").replace("h1>", "h2>"))
+                    gr.Markdown("Informațiile bifate sunt trimise modelului la începutul conversațiilor noi când "
+                                "„Folosește memoria” este activată în Testare. Pentru a șterge un rând, "
+                                "golește textul și apasă „Salvează modificările”.")
                     mem_df = gr.Dataframe(_memory.table(), headers=["folosită", "ce reține", "de unde", "când"],
                                           datatype=["bool", "str", "str", "str"], column_count=(4, "fixed"),
                                           interactive=True, wrap=True, label="Memorie")
@@ -777,7 +794,8 @@ def build_ui():
                             mem_drop = gr.Button("Refuză selectate", size="sm")
                     mem_msg = gr.Markdown()
                 with gr.Column(elem_id="webuiPanel"):
-                    gr.Markdown("### Open WebUI\nButonul „Open WebUI ↗” din Testare / Chat AI deschide instanța aleasă "
+                    gr.HTML(ops.heading("api", "CONECTARE", "Open WebUI").replace("h1>", "h2>"))
+                    gr.Markdown("Butonul „Open WebUI ↗” din Testare / Chat AI deschide instanța aleasă "
                                 "aici. " + _webui.HELP)
                     with gr.Row():
                         webui_pick = gr.Dropdown(_webui.choices(), value=_webui.current_url(), label="Instanța folosită",

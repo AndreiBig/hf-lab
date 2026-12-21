@@ -1,0 +1,19 @@
+<svg class="docBook" viewBox="0 0 360 224" fill="none" stroke="currentColor" stroke-linejoin="round" aria-hidden="true">
+ <defs>
+  <linearGradient id="bookPage" x2=".8" y2="1"><stop stop-color="var(--a)" stop-opacity=".55"/><stop offset="1" stop-color="var(--b)" stop-opacity=".14"/></linearGradient>
+  <g id="bookLeaf">
+   <path d="M180 169 68 129 98 59 180 92Z" fill="var(--void)"/>
+   <path d="M180 164 72 124 102 55 180 90Z" fill="url(#bookPage)"/>
+   <path d="M180 158Q137 121 79 120L107 48Q158 55 180 87Z" fill="url(#bookPage)" stroke-width="1.5"/>
+   <path d="M110 65Q146 72 169 91M106 76Q142 83 168 102M102 87Q138 94 166 113M98 98Q124 103 143 114" stroke-width="2" opacity=".87"/>
+   <path d="M96 62 48 62 22 88H3M78 83H34M65 143H40L20 123" opacity=".48" stroke-dasharray="4 3"/>
+   <circle cx="34" cy="83" r="3"/><circle cx="20" cy="123" r="2" fill="currentColor"/>
+  </g>
+ </defs>
+ <ellipse cx="180" cy="179" rx="132" ry="29" opacity=".25"/>
+ <ellipse class="docLoop" cx="180" cy="179" rx="120" ry="24" stroke-dasharray="46 12 4 16" stroke-width="2"/>
+ <ellipse cx="180" cy="179" rx="79" ry="14" fill="url(#bookPage)"/>
+ <g class="docFloat"><use href="#bookLeaf"/><use href="#bookLeaf" transform="translate(360 0) scale(-1 1)"/>
+ <path d="M180 85V166" stroke-width="3"/><path d="M180 18 201 48 180 70 159 48Z M180 18V70 M159 48 180 39 201 48 180 56Z" fill="url(#bookPage)" stroke-width="1.7"/>
+ <path d="M138 45 150 23H163M222 45 210 23H197M180 71V85" stroke-dasharray="3 4"/></g>
+</svg>
