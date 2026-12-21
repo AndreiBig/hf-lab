@@ -199,7 +199,7 @@ html[data-effects=off] #docLibrary *{animation:none!important}
  #preferenceLab .prefLinks button{padding:9px 10px}
 }
 @media(max-width:760px){
- #sections :is(#memoryPanel,#webuiPanel){padding:12px!important}
+ #sections :is(#memoryPanel,#webuiPanel,#backupPanel){padding:12px!important}
 }
 html[data-effects=off] #options *{animation:none!important}
 @container(max-width:735px){

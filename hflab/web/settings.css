@@ -38,13 +38,13 @@
 @keyframes prefWave{to{transform:scaleY(.38)}}
 #preferenceLab .prefNote{color:#abc5dc;font:13px/1.5 system-ui;margin:16px 0 2px}
 .prefNote:before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--a);box-shadow:0 0 9px var(--a);margin:0 10px 2px 3px}
-#sections :is(#memoryPanel,#webuiPanel){
+#sections :is(#memoryPanel,#webuiPanel,#backupPanel){
  min-width:0!important;scroll-margin-top:16px;border:1px solid var(--line);border-radius:18px;
  background:linear-gradient(125deg,#0d192f,#050b16);padding:20px;margin-top:8px
 }
-#sections :is(#memoryPanel,#webuiPanel):focus{outline:2px solid var(--a);outline-offset:2px}
-#sections :is(#memoryPanel,#webuiPanel) .opsHead h2{color:#effaff;font:620 23px system-ui;letter-spacing:-.5px;margin:2px 0 0}
-#sections :is(#memoryPanel,#webuiPanel) .opsHead{padding:0}
-#sections :is(#memoryPanel,#webuiPanel) p{font:14px/1.55 system-ui;color:#b7cde6}
-#sections :is(#memoryPanel,#webuiPanel) button.secondary{background:var(--glass);color:#e6f4ff;border:1px solid var(--line);border-radius:11px}
+#sections :is(#memoryPanel,#webuiPanel,#backupPanel):focus{outline:2px solid var(--a);outline-offset:2px}
+#sections :is(#memoryPanel,#webuiPanel,#backupPanel) .opsHead h2{color:#effaff;font:620 23px system-ui;letter-spacing:-.5px;margin:2px 0 0}
+#sections :is(#memoryPanel,#webuiPanel,#backupPanel) .opsHead{padding:0}
+#sections :is(#memoryPanel,#webuiPanel,#backupPanel) p{font:14px/1.55 system-ui;color:#b7cde6}
+#sections :is(#memoryPanel,#webuiPanel,#backupPanel) button.secondary{background:var(--glass);color:#e6f4ff;border:1px solid var(--line);border-radius:11px}
 #sections #memoryPanel button.primary{background:linear-gradient(110deg,var(--a),color-mix(in srgb,var(--b) 68%,white));border-radius:11px;color:#030a13;font-weight:650}

@@ -1,12 +1,23 @@
 # HF Lab · Verificarea interfeței pe portul 7860
 
-În Chrome am parcurs cele 12 secțiuni cu JARVIS, FRIDAY, ULTRON, MATRIX, AURORA și NEBULA la 390, 820 și 1440 px. Am verificat selecția secțiunii, culoarea temei și depășirea lățimii disponibile. Am repetat verificarea la 390 px cu panourile extinse. Aceste măsurători nu acoperă fiecare stare vizuală posibilă.
+În Chrome, toate cele 252 de combinații au trecut verificările de navigare, aplicare a temei, culoare de accent și încadrare orizontală. Am parcurs cele 14 secțiuni cu JARVIS, FRIDAY, ULTRON, MATRIX, AURORA și NEBULA la 390, 820 și 1440 px. La 390 px am repetat verificarea cu panourile extinse.
 
-Am testat meniul mobil inclusiv Escape, cele trei preferințe din Setări, filtrele bibliotecii, căutarea fără rezultate, accesul din Dashboard la Servere și configurarea fiecăruia dintre cele opt servere.
+## Interacțiuni și animații
 
-## Acțiuni Gradio
+Am testat deschiderea meniului mobil și închiderea cu Escape, cele trei preferințe, saltul la arhive, memorie și Open WebUI, filtrele bibliotecii, căutarea fără rezultate și trecerea din Dashboard la Servere. În Sistem am selectat intervalele de 30, 90 și 300 de secunde.
+În Servere am deschis configurarea fiecăruia dintre cele opt servicii și am verificat numele afișat. La patru clicuri rapide consecutive, panoul s-a oprit pe ultimul serviciu selectat, Jan.
 
-Testul a apelat direct acțiunile de clic în Gradio într-o copie temporară, cu date implicite și selecții goale. Am simulat căutarea, recomandările și interogarea modelelor de pe servere. Am blocat modificările serviciilor reale. „Răspuns” indică numărul corect de ieșiri, inclusiv mesaje explicative. „Validare” indică o cerere explicită de completare a datelor. Acest test nu confirmă execuția integrală a operațiunilor cu date reale sau a etapelor ulterioare clicului. Butonul Reîmprospătează din bibliotecă are două acțiuni.
+Am înregistrat animații active în fiecare secțiune și am verificat că modul Performance le suspendă. Am selectat pe rând Lyra și Milo în Chat AI și am verificat prezența animațiilor pe ambele părți în Compară modele. Verificarea automată urmărește starea animațiilor și dimensiunile elementelor. Nu măsoară fluiditatea fiecărui efect sau calitatea vizuală a fiecărui cadru.
+
+## Teste locale
+
+Suita pytest a trecut 80 de teste. Qwen2.5 0.5B Instruct a generat text într-o conversație cu istoric. Am verificat regenerarea și exportul Markdown. DistilBERT a clasificat text, iar SD Turbo a produs o imagine de 512 × 512 px. Aceste probe nu acoperă toate modelele instalate sau fluxurile audio și video.
+
+## Butoane Gradio
+
+Am identificat 109 butoane Gradio. Open WebUI este un link local care a răspuns cu HTTP 200. Butonul Reîmprospătează din Modele instalate are două acțiuni. Am invocat cele 109 acțiuni de clic dintr-o copie temporară, cu date implicite și selecții goale. Am primit 71 de răspunsuri cu numărul corect de ieșiri și 38 de mesaje de validare. Un răspuns poate fi și un mesaj explicativ.
+
+Am simulat căutările și instalarea Unsloth în curs. Am izolat datele și am blocat acțiunile asupra serviciilor reale. Testul verifică funcțiile asociate clicurilor, fără a executa integral instalări, dezinstalări, antrenări, restaurări sau ștergeri pe datele utilizatorului. Controalele HTML personalizate sunt tratate separat în probele din browser.
 
 | Secțiune | Buton | Rezultat |
 |---|---|---|
@@ -25,8 +36,7 @@ Testul a apelat direct acțiunile de clic în Gradio într-o copie temporară, c
 | Modele instalate | Benchmark | Răspuns |
 | Modele instalate | Compară | Răspuns |
 | Modele instalate | Șterge | Răspuns |
-| Modele instalate | Reîmprospătează | Răspuns |
-| Modele instalate | Reîmprospătează | Răspuns |
+| Modele instalate | Reîmprospătează | Răspuns / Răspuns |
 | Modele instalate | Sus | Răspuns |
 | Modele instalate | Scanează | Răspuns |
 | Modele instalate | Folosește în Testare | Răspuns |
@@ -42,11 +52,13 @@ Testul a apelat direct acțiunile de clic în Gradio într-o copie temporară, c
 | Testare / Chat AI | Actualizează | Răspuns |
 | Testare / Chat AI | Descarcă ajutătorul potrivit pentru modelul ales | Răspuns |
 | Testare / Chat AI | Eliberează acum placa de Ollama | Răspuns |
+| Testare / Chat AI | Open WebUI ↗ | Link · HTTP 200 |
 | Testare / Chat AI | Conversație nouă | Răspuns |
+| Testare / Chat AI | Redenumește | Validare · Deschide întâi o conversație din listă. |
+| Testare / Chat AI | Șterge | Validare · Alege conversația din listă. |
 | Testare / Chat AI | Regenerează în chat nou | Validare · Regenerarea necesită o întrebare text. |
-| Testare / Chat AI | Deschide | Validare · Alege o conversație. |
 | Testare / Chat AI | Export Markdown | Răspuns |
-| Testare / Chat AI | Șterge | Validare · Alege conversația pe care vrei să o ștergi. |
+| Testare / Chat AI | Propune ce să rețină din conversația asta | Validare · Încarcă întâi un model de chat. |
 | Testare / Chat AI | Generează | Răspuns |
 | Testare / Chat AI | Rulează | Răspuns |
 | Compară modele | Actualizează | Răspuns |
@@ -84,9 +96,37 @@ Testul a apelat direct acțiunile de clic în Gradio într-o copie temporară, c
 | Benchmark | Șterge scorurile | Răspuns |
 | Benchmark | Creează / verifică fișierul cu întrebări proprii | Răspuns |
 | Sistem | Actualizează configurația | Răspuns |
-
-## Inferență locală
-
-Șapte modele Qwen au generat text. DistilBERT a clasificat text și SD Turbo a produs o imagine de 512 × 512 px. Aceste teste verifică funcționarea, fără evaluarea calității răspunsurilor. BAAI/bge-reranker-v2-m3 a fost omis deoarece lipsesc ponderi.
-
-Suita pytest a trecut toate cele 49 de teste.
+| Setări | Adaugă | Răspuns |
+| Setări | Salvează modificările | Răspuns |
+| Setări | Păstrează selectate | Răspuns |
+| Setări | Refuză selectate | Răspuns |
+| Setări | Caută din nou | Răspuns |
+| Setări | Exportă | Validare · Bifează ce vrei să exporți. |
+| Setări | Importă | Validare · Alege arhiva. |
+| Setări | Fă backup acum | Răspuns |
+| Dialog AI | Pregătește modelele | Validare · Alege ambele modele. |
+| Dialog AI | Oprește modelele | Răspuns |
+| Dialog AI | Start | Validare · Scrie subiectul discuției. |
+| Dialog AI | Continuă | Validare · Pornește întâi o discuție. |
+| Dialog AI | Oprește | Răspuns |
+| Dialog AI | Trimite | Validare · Pornește întâi o discuție. |
+| Dialog AI | Actualizează caietele acum | Validare · Discuția e goală. |
+| Dialog AI | Rezumat | Validare · Discuția e goală. |
+| Dialog AI | Notează automat | Validare · Nu e nicio discuție. |
+| Dialog AI | Export Markdown | Validare · Discuția e goală. |
+| Dialog AI | Deschide | Validare · Alege o discuție salvată. |
+| Dialog AI | Salvează caietul | Validare · Alege un caiet. |
+| Dialog AI | Actualizează | Răspuns |
+| Dialog AI | Antrenează din replicile bune | Validare · Nu ai încă replici cu vot pozitiv: notează replicile bune (sau „Notează automat”). |
+| Antrenare | Descarcă | Validare · Alege un model. |
+| Antrenare | Importă | Validare · Alege un fișier. |
+| Antrenare | Instalează Unsloth | Răspuns |
+| Antrenare | Dezinstalează | Validare · Așteaptă să se termine instalarea. |
+| Antrenare | Pornește antrenarea | Validare · Alege modelul de bază. |
+| Antrenare | Oprește | Răspuns |
+| Antrenare | Actualizează | Răspuns |
+| Antrenare | Topește în model | Validare · Alege o antrenare terminată (cu adaptor salvat). |
+| Antrenare | Fă GGUF | Validare · Alege o antrenare. |
+| Antrenare | Trimite în Ollama | Validare · Alege o antrenare. |
+| Antrenare | Șterge antrenarea | Validare · Alege o antrenare. |
+| Antrenare | Compară | Validare · Alege o antrenare terminată. |
