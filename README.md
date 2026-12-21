@@ -203,3 +203,9 @@ Variabile utile: `HFLAB_MODELS=/cale/disc/mare` (unde se salvează modelele), `H
 - Modele bune pentru primul test: `Qwen/Qwen2.5-0.5B-Instruct` (mic, rapid),
   `bartowski/Llama-3.2-3B-Instruct-GGUF` (GGUF), `openai/whisper-small` (audio),
   `distilbert/distilbert-base-uncased-finetuned-sst-2-english` (sentiment).
+
+## Contribuie
+
+Repo public: oricine poate propune schimbări prin pull request. Vezi [CONTRIBUTING.md](CONTRIBUTING.md).
+
+Licență: [MIT](LICENSE).
