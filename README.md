@@ -113,6 +113,21 @@ Definițiile aplicațiilor sunt în `hf_apps.py`, managerul în `app_manager.py`
 - **Test de calitate**: întrebări proprii în `intrebari_calitate.json` (butonul creează un exemplu) și graficul
   calitate × viteză.
 
+## Dialog AI (două modele vorbesc între ele)
+
+Tabul **Dialog AI** (ultimul din meniu): alegi două modele (Ollama, modelul din Testare sau GGUF-uri locale,
+pornite pe porturile 8083/8084), le dai roluri (șabloane: Profesor/Elev, Dezbatere, Interviu, Cod + recenzie,
+Brainstorming sau roluri proprii) și un subiect. Vorbesc pe rând; poți interveni oricând ca moderator.
+
+Modelele nu se schimbă singure (fișierul GGUF rămâne același). „Învățarea” se păstrează în două feluri:
+
+- **Caiete pe roluri** (`caiete_roluri.json`): la final, fiecare model scrie ce a reținut; caietul ajunge la
+  orice model pus în acel rol data viitoare. Se văd, se editează și se șterg în „Caiete pe roluri”.
+- **Date de antrenare** (`date_antrenare/*.jsonl`, format `messages`): doar replicile cu 👍 — puse de tine
+  sau de un model-arbitru („⚖️ Notează automat”: ≥7/10 → 👍, ≤4 → 👎). Sunt pentru antrenarea LoRA de mai târziu.
+
+Discuțiile se salvează în `dialoguri/` și se pot exporta ca Markdown.
+
 ## Structura codului
 
 - `app.py` — pornire; `hflab/` — modulele: `core` (configurare), `account`, `search`, `downloads`, `local`, `hdd`,

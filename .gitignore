@@ -14,3 +14,6 @@ quality_results.jsonl
 documente/
 intrebari_calitate.json
 memorie.json
+dialoguri/
+date_antrenare/
+caiete_roluri.json

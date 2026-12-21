@@ -40,7 +40,7 @@ import hflab.recommend as _recommend
 
 # ----------------------------------------------------------------------------- UI
 from . import hud, catalog, console as ops
-CSS = hud.CSS + (hud.WEB / "chatlist.css").read_text()
+CSS = hud.CSS + (hud.WEB / "chatlist.css").read_text() + (hud.WEB / "dialog.css").read_text()
 
 def build_ui():
     chatbot_kw = {"type": "messages"} if GRADIO_MAJOR < 6 else {}
@@ -821,6 +821,13 @@ def build_ui():
             with gr.Tab("Personalizare", id="themes"):
                 gr.HTML(ops.heading("theme", "ASPECT", "Personalizare"))
                 gr.HTML('<div id="themes"></div>')
+
+            # --- Dialog AI: două modele cu roluri vorbesc între ele (ultimul, ca să nu decaleze iconițele meniului)
+            with gr.Tab("Dialog AI", id="dialog") as dialog_tab:
+                from . import dialog_ui as _dialog_ui
+                _dlg_open, _dlg_in, _dlg_out = _dialog_ui.build()
+                dialog_tab.select(_dlg_open, _dlg_in, _dlg_out, show_progress="hidden")
+                demo.load(None, None, None, js=_dialog_ui.ICON_JS)
 
         dl_btn.click(_downloads.start_download, [repo, gguf_pick, dl_dest], dl_msg, concurrency_id="download", concurrency_limit=1)
         dl_dest.focus(lambda v: gr.update(choices=dest_choices(), value=v), dl_dest, dl_dest)

@@ -806,3 +806,37 @@ def test_llamacpp_alias_short_name(monkeypatch, tmp_path):
     monkeypatch.setattr(app_manager, "_llamacpp_best_device", lambda exe, env, gpus="auto": None)
     cmd, _ = app_manager._llamacpp_start(str(tmp_path / "Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf"))
     assert cmd[cmd.index("--alias") + 1] == "Qwen4-35B-A3B-UD-Q4_K_M"
+
+
+import hflab.dialog as D
+def test_dialog_messages_roles_and_dataset(tmp_path, monkeypatch):
+    monkeypatch.setattr(D, "DIALOG_DIR", tmp_path / "dlg"); monkeypatch.setattr(D, "DATA_DIR", tmp_path / "data")
+    monkeypatch.setattr(D, "NOTES_FILE", tmp_path / "notes.json")
+    d = D.new_dialog({"A": {"role": "Profesor", "persona": "răbdător"}, "B": {"role": "Elev", "persona": ""},
+                      "subject": "fracții", "goal": "", "length": "scurtă", "first": "A"})
+    assert D.next_side(d) == "A"
+    d["turns"] += [{"who": "A", "text": "Ce e 1/2?"}, {"who": "B", "text": "Jumătate."},
+                   {"who": "user", "text": "Mai greu!"}, {"who": "A", "text": "Dar 3/4?"}]
+    assert D.next_side(d) == "B"
+    ma = D.messages_for(d, "A")
+    assert [m["role"] for m in ma] == ["system", "user", "assistant", "user", "assistant"]
+    assert "Elev: Jumătate." in ma[3]["content"] and "[Moderator]: Mai greu!" in ma[3]["content"]
+    mb = D.messages_for(d, "B")
+    assert [m["role"] for m in mb] == ["system", "user", "assistant", "user"]
+    assert D.clean_reply("Elev: Da.\nProfesor: bine", d, "B") == "Da."
+    # caiet
+    D.notes_add("Profesor", ["Elevul confundă numărătorul", "elevul confundă numărătorul."])
+    assert len(D.notes_for("profesor ")) == 1 and "Caietul tău" in D.system_for(d, "A")
+    assert "Caietul" not in D.system_for(d, "A", with_notes=False)
+    assert D.parse_lines("1. Unu\n- Doi\nNIMIC\nTitlu:") == ["Unu", "Doi"]
+    # date de antrenare: doar 👍
+    D.save_dialog(d)
+    d, msg = D.rate(d, 3, True)
+    d, _ = D.rate(d, 1, False)
+    assert "1 exemple" in msg
+    ex = [json.loads(x) for x in (tmp_path / "data/toate.jsonl").read_text().splitlines()]
+    assert ex[0]["messages"][-1] == {"role": "assistant", "content": "Dar 3/4?"} and "Caiet" not in ex[0]["messages"][0]["content"]
+    assert (tmp_path / "data/rol_profesor.jsonl").exists()
+    assert D.rate(d, 2, True)[1].startswith("Mesajele moderatorului")
+    chat = D.to_chat(d)
+    assert chat[0]["role"] == chat[1]["role"] == "assistant" and chat[2]["role"] == "user" and "moderator" in chat[2]["content"]
