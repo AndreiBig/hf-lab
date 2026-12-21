@@ -75,6 +75,108 @@ def button_update(refresh=True):
     return gr.update(link=url, visible=bool(url))
 
 
-HELP = ("Modelele din **Ollama** apar direct în Open WebUI. Modelele pornite cu **llama.cpp** în HF Lab ascultă doar "
-        "pe acest calculator (127.0.0.1:8080), așa că Open WebUI din Docker nu le vede; ca să le vezi și acolo, "
-        "le poți adăuga în Ollama.")
+HELP = ("Modelele din **Ollama** apar direct în Open WebUI. Ca să apară și modelul încărcat în HF Lab cu "
+        "**llama.cpp** (GGUF de pe disc sau HDD, Strata GGUF, modele mari pe placă + RAM), pornește legătura de mai jos.")
+
+
+# ----------------------------------------------------------------------------- punte llama.cpp → Open WebUI (Docker)
+# llama.cpp din HF Lab ascultă doar pe 127.0.0.1; containerele nu ajung acolo. Puntea ascultă pe adresa plăcii de rețea
+# Docker (docker0, de obicei 172.17.0.1, nevăzută din rețeaua locală) și trimite totul la 127.0.0.1:8080.
+# În Open WebUI: Admin → Settings → Connections → OpenAI API → http://host.docker.internal:8080/v1
+BRIDGE = {"server": None, "loop": None, "addr": None, "error": ""}
+LLAMA_PORT = 8080
+CONTAINER_URL = f"http://host.docker.internal:{LLAMA_PORT}/v1"
+
+
+def docker_ip():
+    """Adresa calculatorului pe rețeaua Docker (docker0), ex. 172.17.0.1; None fără Docker."""
+    try:
+        out = subprocess.run(["ip", "-4", "-o", "addr", "show", "docker0"], capture_output=True, text=True,
+                             timeout=3).stdout
+        m = re.search(r"inet (\d+\.\d+\.\d+\.\d+)/", out)
+        return m.group(1) if m else None
+    except Exception:
+        return None
+
+
+async def _pipe(reader, writer):
+    try:
+        while data := await reader.read(65536):
+            writer.write(data)
+            await writer.drain()
+    except Exception:
+        pass
+    finally:
+        try:
+            writer.close()
+        except Exception:
+            pass
+
+
+async def _handle(c_reader, c_writer):
+    import asyncio
+    try:
+        s_reader, s_writer = await asyncio.open_connection("127.0.0.1", LLAMA_PORT)
+    except OSError:  # niciun model încărcat în HF Lab
+        body = b'{"error":{"message":"HF Lab: niciun model incarcat in llama.cpp"}}'
+        c_writer.write(b"HTTP/1.1 503 Service Unavailable\r\nContent-Type: application/json\r\nContent-Length: "
+                       + str(len(body)).encode() + b"\r\nConnection: close\r\n\r\n" + body)
+        await c_writer.drain()
+        c_writer.close()
+        return
+    await asyncio.gather(_pipe(c_reader, s_writer), _pipe(s_reader, c_writer))
+
+
+def bridge_start():
+    """Pornește puntea (o singură dată per proces). Întoarce textul de stare."""
+    import asyncio
+    import threading
+    if BRIDGE["server"]:
+        return bridge_status()
+    ip = docker_ip()
+    if not ip:
+        BRIDGE["error"] = "Docker nu are rețeaua docker0 pe acest calculator."
+        return bridge_status()
+    ready = threading.Event()
+
+    def run():
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        try:
+            BRIDGE["server"] = loop.run_until_complete(asyncio.start_server(_handle, ip, LLAMA_PORT))
+            BRIDGE.update(loop=loop, addr=f"{ip}:{LLAMA_PORT}", error="")
+        except OSError as e:
+            BRIDGE["error"] = (f"adresa {ip}:{LLAMA_PORT} e ocupată (probabil puntea rulează deja în altă "
+                               f"fereastră HF Lab, ceea ce e în regulă)" if e.errno == 98 else str(e))
+            ready.set()
+            return
+        ready.set()
+        loop.run_forever()
+    threading.Thread(target=run, daemon=True, name="webui-bridge").start()
+    ready.wait(5)
+    return bridge_status()
+
+
+def bridge_stop():
+    srv, loop = BRIDGE["server"], BRIDGE["loop"]
+    if srv and loop:
+        loop.call_soon_threadsafe(srv.close)
+        loop.call_soon_threadsafe(loop.stop)
+    BRIDGE.update(server=None, loop=None, addr=None, error="")
+    return bridge_status()
+
+
+def bridge_status():
+    if BRIDGE["server"]:
+        return (f"🟢 Legătura e activă pe `{BRIDGE['addr']}` (doar pentru containerele Docker, nu pentru rețea).\n\n"
+                f"În Open WebUI, o singură dată: **Admin → Settings → Connections → OpenAI API → +**, "
+                f"URL `{CONTAINER_URL}`, cheie `hflab` (orice text). Apoi modelul încărcat în HF Lab apare în lista de "
+                "modele din Open WebUI; când schimbi modelul în HF Lab, Open WebUI îl folosește pe cel nou.")
+    if BRIDGE["error"]:
+        return f"⚠️ {BRIDGE['error']}"
+    return "⚪ Legătura e oprită: Open WebUI vede doar modelele din Ollama."
+
+
+def bridge_toggle(on):
+    _prefs.put("webui_bridge", bool(on))
+    return bridge_start() if on else bridge_stop()

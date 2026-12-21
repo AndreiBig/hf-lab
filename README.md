@@ -102,6 +102,14 @@ Definițiile aplicațiilor sunt în `hf_apps.py`, managerul în `app_manager.py`
 - **Plăci Pascal (Quadro P5000, GTX 10xx)**: modelele transformers / diffusers rulează în fp32 (fp16 e de zeci de
   ori mai lent pe aceste plăci). llama.cpp alege singur varianta CUDA 12 (CUDA 13 nu mai suportă Pascal);
   driverul NVIDIA trebuie să fie din seria 580 (ultima pentru Pascal).
+- **Chat (Testare / Chat AI)**: conversațiile se salvează în lista din stânga (căutare, redenumire, ștergere); poți
+  edita un mesaj, regenera răspunsul sau opri generarea; conversațiile lungi se rezumă automat când se umple contextul.
+- **Memorie** (Setări → Memorie): lucruri despre tine trimise modelului în fiecare conversație. Le scrii acolo, spui în
+  chat „ține minte că…”, sau ceri modelului propuneri (Parametrii conversației) și le aprobi în Setări.
+- **Open WebUI**: butonul „Open WebUI ↗” deschide instanța aleasă în Setări (găsită automat în Docker). Bifa
+  „Legătură HF Lab → Open WebUI” face modelul încărcat în llama.cpp vizibil containerelor Docker (172.17.0.1:8080,
+  nu rețelei). În Open WebUI, o singură dată: Admin → Settings → Connections → OpenAI API →
+  `http://host.docker.internal:8080/v1`, cheie oarecare (ex. `hflab`).
 - **Test de calitate**: întrebări proprii în `intrebari_calitate.json` (butonul creează un exemplu) și graficul
   calitate × viteză.
 

@@ -761,3 +761,48 @@ def test_webui_instances(monkeypatch):
     monkeypatch.setattr(webui._prefs, "get", lambda k, d=None: "http://127.0.0.1:9999")
     assert webui.current_url() == "http://127.0.0.1:3002"  # aleasa nu mai rulează → prima
     assert "doar local" in webui.choices()[1][0]
+
+
+def test_webui_bridge_forwards_and_503(monkeypatch, tmp_path):
+    import http.server
+    import socket
+    import threading
+    import httpx
+    from hflab import webui
+    with socket.socket() as sk:
+        sk.bind(("127.0.0.1", 0))
+        port = sk.getsockname()[1]
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            body = b'{"data":[{"id":"model-hflab"}]}'
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *a):
+            pass
+    srv = http.server.HTTPServer(("127.0.0.1", port), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    monkeypatch.setattr(webui, "LLAMA_PORT", port)
+    monkeypatch.setattr(webui, "docker_ip", lambda: "127.0.0.2")
+    monkeypatch.setattr(webui._prefs, "put", lambda k, v: None)
+    try:
+        assert webui.bridge_toggle(True).startswith("🟢")
+        assert httpx.get(f"http://127.0.0.2:{port}/v1/models", timeout=3).json()["data"][0]["id"] == "model-hflab"
+        srv.shutdown()
+        srv.server_close()
+        assert httpx.get(f"http://127.0.0.2:{port}/v1/models", timeout=3).status_code == 503
+    finally:
+        assert webui.bridge_toggle(False).startswith("⚪")
+    monkeypatch.setattr(webui, "docker_ip", lambda: None)
+    assert "docker0" in webui.bridge_start()
+    webui.BRIDGE["error"] = ""
+
+
+def test_llamacpp_alias_short_name(monkeypatch, tmp_path):
+    monkeypatch.setattr(app_manager, "_llamacpp_find", lambda: "/x/llama-server")
+    monkeypatch.setattr(app_manager, "_llamacpp_best_device", lambda exe, env, gpus="auto": None)
+    cmd, _ = app_manager._llamacpp_start(str(tmp_path / "Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf"))
+    assert cmd[cmd.index("--alias") + 1] == "Qwen4-35B-A3B-UD-Q4_K_M"

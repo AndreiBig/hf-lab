@@ -783,6 +783,11 @@ def build_ui():
                         webui_pick = gr.Dropdown(_webui.choices(), value=_webui.current_url(), label="Instanța folosită",
                                                  scale=4)
                         webui_ref = gr.Button("Caută din nou", min_width=110, scale=0)
+                    webui_bridge = gr.Checkbox(value=bool(_prefs.get("webui_bridge")),
+                                               label="Legătură HF Lab → Open WebUI: modelul încărcat în llama.cpp "
+                                                     "e vizibil pentru Open WebUI (doar containerele Docker, nu rețeaua)")
+                    webui_state = gr.Markdown(_webui.bridge_start() if _prefs.get("webui_bridge")
+                                              else _webui.bridge_status())
 
                 def mem_view(note=""):
                     ch = _memory.pending_choices()
@@ -793,6 +798,7 @@ def build_ui():
                     _prefs.put("webui_url", url)
                     return _webui.button_update(refresh=False)
                 webui_pick.input(webui_set, webui_pick, webui_btn)
+                webui_bridge.input(_webui.bridge_toggle, webui_bridge, webui_state)
                 webui_ref.click(lambda: (gr.update(choices=_webui.choices(True), value=_webui.current_url()),
                                          _webui.button_update(False)), None, [webui_pick, webui_btn])
                 settings_tab.select(mem_view, None, mem_out, show_progress="hidden")

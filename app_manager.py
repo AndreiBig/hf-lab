@@ -229,7 +229,9 @@ def _llamacpp_start(model, port=None):
     env = dict(os.environ, LD_LIBRARY_PATH=":".join(libdirs + [os.environ.get("LD_LIBRARY_PATH", "")]))
     # fără -ngl: llama.cpp (--fit, implicit) pune pe GPU cât încape și restul în RAM
     o = LLAMA_OPTS
-    cmd = [exe, "-m", model, "--host", "127.0.0.1", "--port", str(port or o["port"]), "--jinja"]
+    import library
+    alias = library.SHARD.sub("", Path(model).name).removesuffix(".gguf")  # nume scurt (ex. în Open WebUI)
+    cmd = [exe, "-m", model, "--host", "127.0.0.1", "--port", str(port or o["port"]), "--jinja", "--alias", alias]
     if int(o.get("ctx") or 0) > 0:
         cmd += ["-c", str(int(o["ctx"]))]
     if int(o.get("ngl", -1)) >= 0:
@@ -246,7 +248,6 @@ def _llamacpp_start(model, port=None):
         cmd += ["-md", o["draft"], "-ngld", "99", "--spec-type", "draft-simple"]
         if o.get("kv") and o["kv"] != "f16":
             cmd += ["-ctkd", o["kv"], "-ctvd", o["kv"]]
-    import library
     mm = library.mmproj_for(model)
     if mm:
         cmd += ["--mmproj", mm]
