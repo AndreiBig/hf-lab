@@ -95,3 +95,8 @@ html.eco .loadBar i{animation:none!important}
 #library .commands a{display:grid;place-items:center;min-height:40px;padding:0 12px;border:1px solid var(--edge);border-radius:10px;color:#d5e6f4;font:550 13px system-ui;text-decoration:none;white-space:nowrap}
 #library .commands a:hover{border-color:var(--tone);color:var(--tone)}
 #library .commands button:disabled{opacity:.6;cursor:default}
+
+.faceFold{margin-top:2px}
+#sections .faceFold summary{padding:9px 18px 13px;font:12px system-ui;color:#a6bad2;text-align:center;cursor:pointer}
+#sections .faceFold summary:hover{color:#eef6ff}
+#sections .faceFold summary:focus-visible{outline:2px solid var(--a);outline-offset:-3px;border-radius:12px}

@@ -1,4 +1,4 @@
-"""Interfețele în care pot rula modelele (Personalizare → Interfețe) și filtrarea bibliotecii după ele."""
+"""Interfețele în care pot rula modelele (Interfețe) și filtrarea bibliotecii după ele."""
 import json
 import re
 from html import escape
@@ -108,19 +108,22 @@ def _card(key, chosen, number):
         second = strata_link("Deschide ↗")
     elif key in manager.APPS and manager.server_url(key):
         second = '<button type="button" data-op="server">Server</button>'
+    more = face_run.tip_row(key) + face_setup.extras(key)
+    if more:
+        more = f'<details class="faceFold"><summary aria-label="Mai multe: {escape(name)}">Mai multe</summary>{more}</details>'
     return f'''<article class="faceCard" data-face="{escape(key)}" data-up="{int(up)}" data-picked="{int(picked)}"
         style="--beam:{beam}">
         <button type="button" class="facePick" data-op="pick" aria-pressed="{str(picked).lower()}">
           {hologram}<strong>{escape(name)}</strong><small class="faceState">{escape(status)}</small>
           <span>{escape(what)}</span></button>
         <div class="faceRow"><button type="button" data-op="models">Modele · {number}</button>{second}</div>
-        {face_run.row(key)}{face_run.speed_row(key)}{face_run.tip_row(key)}{face_setup.button(key)}{face_setup.extras(key)}</article>'''
+        {face_run.row(key)}{face_run.speed_row(key)}{face_setup.button(key)}{more}</article>'''
 
 
 def html():
     chosen = current()
     number = counts([v for _, v in local.local_choices()])
-    return f'''<div class="paletteIntro"><small>HF LAB &nbsp; / &nbsp; INTERFEȚE</small><h1>Personalizare</h1>
+    return f'''<div class="paletteIntro"><small>HF LAB &nbsp; / &nbsp; SERVERE ȘI APLICAȚII</small><h1>Interfețe</h1>
         <p>Alege interfața cu care lucrezi. Pagina „Modele instalate” arată apoi doar modelele pe care le poate rula,
         iar căutarea se filtrează la fel. Instalarea, pornirea și chatul sunt direct pe card.</p></div>
         <div class="faceGrid">{"".join(_card(k, chosen, number[k]) for k in FACES)}</div>'''
@@ -293,7 +296,7 @@ def strata_action(value):
         import gradio as gr
         raise gr.Error("Model Strata necunoscut.")
     if not manager.find("strata"):
-        return "⚠️ Strata nu este instalat. Îl instalezi din Personalizare → Interfețe.", None, None
+        return "⚠️ Strata nu este instalat. Îl instalezi din Interfețe.", None, None
     running = strata_online()
     if running:
         if _norm(running) == _norm("".join(value.split("::")[1:])):

@@ -22,7 +22,7 @@ Interfață web locală (Gradio) în care:
   Docker Model Runner, Lemonade, Pi, Hermes Agent, OpenClaw. Draw Things, DiffusionBee, JoyFusion, MLX LM
   și Llama sunt marcate „doar macOS”.
 - **📤 Trimite**: pune GGUF-ul ales direct în Ollama (`ollama pull`) sau Docker Model Runner.
-- **🔌 Servere locale**: detectează ce aplicații rulează și conectează HF Lab la API-ul lor (compatibil OpenAI);
+- **Interfețe → Servere**: detectează ce aplicații rulează și conectează HF Lab la API-ul lor (compatibil OpenAI);
   chat-ul și benchmark-ul merg apoi prin aplicația aleasă, ca să compari viteza între ele.
   Ollama respectă `OLLAMA_HOST`.
 
@@ -30,7 +30,7 @@ Interfață web locală (Gradio) în care:
 - **Descarcă în…** (🔎 Caută & descarcă): alegi unde merge descărcarea: `models/` sau un folder de pe HDD (ex. `HDD_Extern/modele/mici`). Se verifică spațiul liber înainte, Stop/Resume merg la fel, iar ultima alegere e ținută minte. Un folder nou ales aici devine automat bibliotecă.
 - **🗑️ Șterge de pe disc** (secțiunea HDD): șterge definitiv modelul ales, cu confirmare (a doua apăsare în 15 s). Dacă modelul e singur în folderul lui, se șterge tot folderul; altfel doar fișierele lui GGUF. Merge doar pe discuri externe / biblioteci și refuză să șteargă un disc sau o bibliotecă întreagă.
 - Coloana **librărie** din căutare arată și formatul real al fișierelor (ex. `strata + gguf`) când autorul n-a declarat o librărie; formatele proprii (ex. `.strata`) sunt semnalate în Detalii.
-- **🧩 Instalează / dezinstalează aplicații** (tot în 🔌 Servere locale): instalare, dezinstalare, pornire și oprire
+- **🧩 Instalează / dezinstalează aplicații** (tot în Interfețe → Servere): instalare, dezinstalare, pornire și oprire
   pentru llama.cpp, Ollama, LM Studio, Jan, vLLM, SGLang, Docker Model Runner, Lemonade, Hermes Agent, Pi, OpenClaw.
   Cele „fără parolă” merg în `~/.local/share/hflab/apps`; Ollama și Docker Model Runner cer parola de
   administrator într-o fereastră a sistemului (pkexec). Dezinstalarea cere confirmare (două apăsări).
@@ -40,7 +40,7 @@ Definițiile aplicațiilor sunt în `hf_apps.py`, managerul în `app_manager.py`
 ### Strata (modele MoE foarte mari)
 
 [Strata](https://github.com/Niko1221/Strata) (MIT) rulează modele „mixture of experts” mari împărțindu-le între
-placă, RAM și SSD. În **Servere → Manager de aplicații**: bifează *Strata*, **Instalează** (instalatorul oficial,
+placă, RAM și SSD. În **Interfețe → Servere → Manager de aplicații**: bifează *Strata*, **Instalează** (instalatorul oficial,
 doar în `~/.local`, cu suma de control verificată), apoi alege la „Model pentru server” un model **⚡ Strata** și
 **Pornește**. Prima pornire descarcă motorul și modelul. API-ul OpenAI e pe `http://127.0.0.1:8180/v1`
 (8080 rămâne al llama.cpp), deci modelul apare în Testare, Compară și Dialog AI.
@@ -56,7 +56,7 @@ Pe Quadro P5000 (Pascal) Strata merge pe ruta *experimentală* a proiectului (mo
 
 ## Interfețe și golirea memoriei
 
-**Personalizare → Interfețe**: alegi Open WebUI, Ollama, llama.cpp, Strata, Unsloth, LM Studio, vLLM etc. (cu starea
+**Interfețe**: alegi Open WebUI, Ollama, llama.cpp, Strata, Unsloth, LM Studio, vLLM etc. (cu starea
 serverului pe card). „Modele instalate” arată apoi doar modelele pe care le poate rula, iar „Caută modele” se
 filtrează la fel; „Arată toate” scoate filtrul. Interfețele care lipsesc (Strata, Unsloth, LM Studio, Jan, vLLM etc.)
 se instalează de pe card, cu progres și anulare. Tot pe card:
@@ -103,7 +103,7 @@ reținut pentru fiecare model și calculator (profilul „Reglat automat”). Go
 
 - **🧪 Testare → Motor GGUF**: implicit **🦙 llama.cpp pe placa video**, instalat singur prima dată. Pe plăci NVIDIA
   se ia varianta **CUDA** (~680 MB, include bibliotecile CUDA; nu trebuie instalat CUDA în sistem), altfel Vulkan
-  sau CPU. Varianta se poate alege în 🔌 Servere locale; pentru Quadro vechi (sub RTX 20xx) alegeți CUDA 12.8.
+  sau CPU. Varianta se poate alege în Interfețe → Servere; pentru Quadro vechi (sub RTX 20xx) alegeți CUDA 12.8.
   Merge cu arhitecturile noi (Gemma 4, Qwen4…) și cu imagini. Alternativ: motorul încorporat (doar CPU).
 - **Setări avansate**: context (0 = automat), straturi pe placa video (-1 = automat), thread-uri și **NUMA**
   (pornit automat pe sisteme cu 2 procesoare, cum e T7910).

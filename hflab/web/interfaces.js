@@ -28,6 +28,16 @@ const press=event=>{
     if(['server','models','train','chat','see','install','run','remove','back'].includes(op))window.scrollTo(0,0)
 }
 element.addEventListener('click',press)
+// „Mai multe” rămâne deschis și după ce cardurile se redesenează
+const unfolded=new Set()
+element.addEventListener('toggle',event=>{
+    const face=event.target.closest('[data-face]')?.dataset.face
+    if(face!==undefined&&event.target.matches('.faceFold'))unfolded[event.target.open?'add':'delete'](face)
+},true)
+new MutationObserver(()=>{
+    for(const fold of element.querySelectorAll('.faceFold:not([open])'))
+        if(unfolded.has(fold.closest('[data-face]').dataset.face))fold.open=true
+}).observe(element,{childList:true,subtree:true})
 element.addEventListener('change',event=>{
     if(event.target.matches('select[data-op]'))trigger('model',{face:event.target.closest('[data-face]').dataset.face,model:event.target.value})
 })

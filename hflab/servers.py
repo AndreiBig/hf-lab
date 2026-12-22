@@ -47,7 +47,7 @@ def server_connect(url, model, key):
     MODEL.update(kind="openai", obj={"url": url, "model": model, "key": (key or "").strip() or None},
                  name=model, task="text-generation", device=f"server {url}",
                  vision=capabilities.get("vision"), audio=capabilities.get("audio"))
-    return (f"✅ Conectat la **{model}** pe `{url}`. Testează-l în tab-urile 🧪 Testare (chat) și ⏱️ Benchmark.",
+    return (f"✅ Conectat la **{model}** pe `{url}`. Testează-l în taburile Testare / Chat AI și Teste.",
             *_engine.task_visibility("text-generation"))
 
 

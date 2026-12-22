@@ -1,4 +1,4 @@
-"""Pornirea, oprirea și chatul de pe cardurile din Personalizare → Interfețe, plus modelul recomandat pentru fiecare."""
+"""Pornirea, oprirea și chatul de pe cardurile din Interfețe, plus modelul recomandat pentru fiecare."""
 import math
 import os
 import re

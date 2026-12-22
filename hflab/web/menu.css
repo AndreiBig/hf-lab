@@ -1,0 +1,10 @@
+/* Titlurile secțiunilor din meniu. Fișierul se încarcă în <head> (app.py): Gradio rescrie regulile @media din css= și html.compact nu s-ar mai potrivi. */
+#sections .navGroup{flex:none;align-self:stretch;display:flex;align-items:center;gap:10px;margin:12px 6px 2px 14px;font:600 11px/16px var(--mono);letter-spacing:1.6px;text-transform:uppercase;color:#8fa9c4;white-space:nowrap}
+#sections .navGroup:after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--line),transparent)}
+@media(min-width:761px){ /* meniul strâns pe iconițe: rămâne doar linia */
+ html.compact #sections .navGroup{margin:8px 6px;font-size:0;line-height:1px;gap:0}
+ html.compact #sections .navGroup:after{background:var(--line)}
+}
+@media(max-width:760px){ /* #sections de două ori: trebuie să treacă peste lățimea 0 a barei (--rail) pusă de lab.css */
+ html.compact #sections#sections [role=tablist]{width:224px!important;max-width:224px!important}
+}

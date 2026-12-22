@@ -43,6 +43,21 @@ import hflab.recommend as _recommend
 from . import hud, catalog, console as ops, visuals, interfaces, loading, face_run, face_setup, disk, autostart, updates, tune, studio
 CSS = hud.CSS + (hud.WEB / "chatlist.css").read_text() + (hud.WEB / "dialog.css").read_text() + (hud.WEB / "interfaces.css").read_text()
 
+# titlurile secțiunilor (Modele, Chat AI, Train AI, Sistem) sunt în web/lab.js, la „groups”
+MENU = [("dashboard", "Dashboard"),
+        ("cauta", "Caută modele"), ("modele", "Modele instalate"), ("teste", "Teste"), ("interfete", "Interfețe"),
+        ("testare", "Testare / Chat AI"),
+        ("dialog", "Dialog AI"), ("documente", "Documente"), ("antrenare", "Antrenare"),
+        ("settings", "Setări")]
+
+
+def pane_switch(*panes):
+    """Comutatorul de sus al unui tab: arată câte o coloană (elem_id) din cele date."""
+    buttons = "".join(f'<button type="button" data-pane="{key}" aria-pressed="{str(not i).lower()}">{title}</button>'
+                      for i, (key, title) in enumerate(panes))
+    gr.HTML(f'<div class="lookTabs">{buttons}</div>', js_on_load=(hud.WEB / "looktabs.js").read_text())
+
+
 def build_ui():
     chatbot_kw = {"type": "messages"} if GRADIO_MAJOR < 6 else {}
     phys = psutil.cpu_count(logical=False) or 4
@@ -59,13 +74,25 @@ def build_ui():
 
         scan_timer = gr.Timer(5.0)  # aici, nu în „Servere”: un temporizator dintr-o pagină nedeschisă nu pornește
         with gr.Tabs(elem_id="sections") as tabs:
-            with gr.Tab("Dashboard", id="dashboard"):
+            # ordinea din meniu; conținutul se adaugă mai jos, în taburile acestea (iconițele: lab.js, după id)
+            tab = {key: gr.Tab(title, id=key) for key, title in MENU}
+            face_tab, settings_tab = tab["interfete"], tab["settings"]
+            with tab["teste"]:
+                pane_switch(("comparePane", "Compară modele"), ("benchPane", "Benchmark"))
+            with settings_tab:
+                pane_switch(("prefsPane", "Preferințe"), ("lookPane", "Aspect"), ("accountPane", "Cont"), ("systemPane", "Sistem"))
+            with face_tab:  # întâi cardurile, apoi setările avansate ale serverelor
+                face_area = gr.Column(elem_id="facePane")
+                srv_area = gr.Accordion("Servere: configurare și administrare avansată", open=False, elem_id="serverArea")
+
+            with tab["dashboard"]:
                 flight = gr.HTML((hud.WEB / "dashboard.html").read_text(), js_on_load=(hud.WEB / "dashboard.js").read_text())
                 services = gr.HTML(js_on_load=(hud.WEB / "docks.js").read_text())
                 gr.Button("Administrează serverele", elem_id="toNodes").click(
-                    lambda: gr.Tabs(selected="servere"), None, tabs)
+                    lambda: (gr.Tabs(selected="interfete"), gr.update(open=True)), None, [tabs, srv_area]).then(
+                    None, js="() => window.hfScroll('#serverArea')")
             # --- Cont
-            with gr.Tab("Cont", id="cont"):
+            with settings_tab, gr.Column(elem_id="accountPane"):
                 gr.HTML(visuals.banner("account", "IDENTITATE", "Cont Hugging Face", "Conectează contul pentru acces la modele private și restricționate."))
                 with gr.Row(elem_classes=["opsArea"], elem_id="accessDesk"):
                     with gr.Column(elem_classes=["opsPanel"]):
@@ -85,7 +112,7 @@ def build_ui():
                                 'Gestionează tokenurile pe Hugging Face ↗</a>')
 
             # --- Căutare & descărcare
-            with gr.Tab("Caută modele", id="cauta"):
+            with tab["cauta"]:
                 gr.HTML(visuals.banner("search", "HUGGING FACE", "Caută modele",
                                        "Explorează catalogul după categorie, format și dimensiune."))
                 with gr.Row(elem_id="queryBar", equal_height=True):
@@ -171,7 +198,7 @@ def build_ui():
                 send_btn.click(_search.send_to_app, [repo, gguf_pick, send_app], send_msg)
 
             # --- Modele locale
-            with gr.Tab("Modele instalate", id="modele") as library_tab:
+            with tab["modele"] as library_tab:
                 gr.HTML(visuals.banner("library", "BIBLIOTECĂ", "Modele instalate",
                                        "Alege un model pentru chat, comparații sau teste de viteză."))
                 deck_bar = gr.HTML(interfaces.library_bar(), elem_id="deckBar",
@@ -254,7 +281,7 @@ def build_ui():
                     demo.load(lambda p: _hdd.browse_go(p)[:5] if p else (gr.update(),) * 5, hdd_path, browse_out)
 
             # --- Testare
-            with gr.Tab("Testare / Chat AI", id="testare"):
+            with tab["testare"]:
                 gr.HTML('<div id="studioHead"><div><small>HF LAB &nbsp; / &nbsp; STUDIO</small>'
                         '<h1>Testare / Chat AI</h1></div><div id="studioModel">Niciun model încărcat</div></div>')
                 load_bar = gr.HTML(loading.html(), elem_id="loadBar")
@@ -530,7 +557,7 @@ def build_ui():
                 ref_btn.click(lambda: gr.update(choices=_local.local_choices()), None, local_pick)
 
             # --- Două modele
-            with gr.Tab("Compară modele", id="compara"):
+            with tab["teste"], gr.Column(elem_id="comparePane"):
                 with gr.Column(elem_id="pairLab"):
                     with gr.Row(elem_id="pairHeading"):
                         gr.HTML('<div class="pairTitle"><small>HF LAB &nbsp; / &nbsp; TEST A/B</small>'
@@ -597,7 +624,7 @@ def build_ui():
                 demo.load(_compare.reset_pair, None, [*pair_outputs, cmp_score_md], show_progress="hidden")
 
             # --- Documente: model care răspunde doar din documentele tale
-            with gr.Tab("Documente", id="documente"):
+            with tab["documente"]:
                 from .document_view import library as document_library, scope_label
                 _kbs = _rag.kb_list()
                 initial_kb = _kbs[0] if _kbs else None
@@ -674,8 +701,7 @@ def build_ui():
                 rag_clear.click(lambda: [], None, rag_chat)
 
             # --- Servere
-            with gr.Tab("Servere", id="servere"):
-                gr.HTML(ops.heading("server", "INFRASTRUCTURĂ", "Servere"))
+            with face_tab, srv_area:
                 node_saved = gr.State({})
                 with gr.Row(elem_id="nodeToolbar", elem_classes=["opsArea"]):
                     gr.Markdown("Starea API-urilor locale · Pornirea și oprirea folosesc serviciile instalate.")
@@ -733,12 +759,10 @@ def build_ui():
                 node_out = [node_cards, scan_df, services]
                 config_out = [srv_url, srv_key, srv_model, node_model, node_help, srv_msg]
                 def open_dock(saved, evt: gr.EventData):
-                    return gr.Tabs(selected="servere"), *ops.configure(saved, evt)
+                    return gr.Tabs(selected="interfete"), gr.update(open=True), *ops.configure(saved, evt)
 
-                services.opendock(open_dock, node_saved, [tabs, node_panel, srv_preset, *config_out],
-                                  show_progress="hidden").success(None, js="""() => {
-                    requestAnimationFrame(() => document.querySelector('#nodeConfig')?.scrollIntoView({block:'start'}))
-                }""")
+                services.opendock(open_dock, node_saved, [tabs, srv_area, node_panel, srv_preset, *config_out],
+                                  show_progress="hidden").success(None, js="() => window.hfScroll('#nodeConfig')")
                 node_cards.configure(ops.configure, node_saved, [node_panel, srv_preset, *config_out],
                                      trigger_mode="always_last", show_progress="minimal").success(None, js="""() => {
                     requestAnimationFrame(() => document.querySelector('#nodeConfig')?.scrollIntoView({block:'start'}))
@@ -764,7 +788,7 @@ def build_ui():
                 srv_models_btn.click(_servers.server_list_models, srv_url, [srv_model, srv_msg])
                 srv_connect.click(_servers.server_connect, [srv_url, srv_model, srv_key], [srv_msg] + vis)
 
-            with gr.Tab("Benchmark", id="benchmark"):
+            with tab["teste"], gr.Column(elem_id="benchPane"):
                 gr.HTML(ops.heading("speed", "PERFORMANȚĂ", "Benchmark"))
                 from .bench_view import quality_board
                 _rows = _tools.bench_load()
@@ -838,7 +862,7 @@ def build_ui():
                     b_df.change(_quality.quality_speed, None, q_plot, show_progress="hidden")
 
             # --- Sistem
-            with gr.Tab("Sistem", id="sistem"):
+            with settings_tab, gr.Column(elem_id="systemPane"):
                 gr.HTML(ops.heading("chip", "TELEMETRIE", "Sistem"))
                 from .system_view import system_panel
                 gr.HTML(system_panel())
@@ -849,7 +873,7 @@ def build_ui():
                     sys_md = gr.Markdown()
                 sys_refresh.click(ops.system_report, None, [sys_tiles, sys_md])
 
-            with gr.Tab("Setări", id="settings") as settings_tab:
+            with settings_tab, gr.Column(elem_id="prefsPane"):
                 gr.HTML((hud.WEB / "settings.html").read_text(),
                         js_on_load=(hud.WEB / "settings.js").read_text())
                 with gr.Column(elem_id="appPanel"):
@@ -993,13 +1017,12 @@ def build_ui():
                 mem_drop.click(lambda ids: mem_view(f"🗑️ Refuzate: {_memory.resolve_pending(ids, False)}."),
                                mem_pending, mem_out)
 
-            with gr.Tab("Personalizare", id="themes") as face_tab:
-                gr.HTML('<div class="lookTabs"><button type="button" data-pane="lookPane" aria-pressed="true">Aspect</button>'
-                        '<button type="button" data-pane="facePane" aria-pressed="false">Interfețe</button></div>',
-                        js_on_load=(hud.WEB / "looktabs.js").read_text())
-                with gr.Column(elem_id="lookPane"):
-                    gr.HTML(visuals.gallery(), js_on_load=(hud.WEB / "palette.js").read_text())
-                with gr.Column(elem_id="facePane"):
+            with settings_tab, gr.Column(elem_id="lookPane"):
+                gr.HTML(visuals.gallery(), js_on_load=(hud.WEB / "palette.js").read_text())
+
+            # --- Interfețe
+            with face_tab:
+                with face_area:
                     face_bar = gr.HTML(face_setup.progress(), elem_id="faceBar",
                                        js_on_load=(hud.WEB / "interfaces.js").read_text())
                     bar_seen = gr.State("")
@@ -1025,8 +1048,8 @@ def build_ui():
                              show_progress="hidden")
                 deck.allmodels(lambda: pick_face(""), None, face_out, show_progress="hidden")
                 faces.train(lambda: gr.Tabs(selected="antrenare"), None, tabs, show_progress="hidden")
-                faces.opendock(open_dock, node_saved, [tabs, node_panel, srv_preset, *config_out],
-                               show_progress="hidden")
+                faces.opendock(open_dock, node_saved, [tabs, srv_area, node_panel, srv_preset, *config_out],
+                               show_progress="hidden").success(None, js="() => window.hfScroll('#nodeConfig')")
                 follow_out = [faces, face_seen, face_bar, bar_seen]
 
                 def on_install(old, bar, evt: gr.EventData):
@@ -1117,8 +1140,8 @@ def build_ui():
                 demo.load(lambda: interfaces.search_filters(interfaces.current())[::2], None, [app_f, task_f],
                           show_progress="hidden")
 
-            # --- Dialog AI: două modele cu roluri vorbesc între ele (ultimul, ca să nu decaleze iconițele meniului)
-            with gr.Tab("Dialog AI", id="dialog") as dialog_tab:
+            # --- Dialog AI: două modele cu roluri vorbesc între ele
+            with tab["dialog"] as dialog_tab:
                 training_selection = gr.State(None)
                 from . import dialog_ui as _dialog_ui
                 _dlg_open, _dlg_in, _dlg_out = _dialog_ui.build(training_selection)
@@ -1126,7 +1149,7 @@ def build_ui():
                 demo.load(None, None, None, js=_dialog_ui.ICON_JS)
 
             # --- Antrenare LoRA: din datele strânse în Dialog AI sau din fișiere proprii
-            with gr.Tab("Antrenare", id="antrenare") as train_tab:
+            with tab["antrenare"] as train_tab:
                 from . import lora_ui as _lora_ui
                 _tr_open, _tr_in, _tr_out = _lora_ui.build(training_selection)
                 train_tab.select(_tr_open, _tr_in, _tr_out, show_progress="hidden")
@@ -1154,13 +1177,15 @@ def build_ui():
         chain_load(dl_test.click(_downloads.last_download_value, None, dl_pending).then(
             to_testare, dl_pending, [local_pick, task_pick, tabs, act_msg]).success(lambda: None, None, None))
 
+        open_bench, open_pair = "() => window.hfPane('benchPane')", "() => window.hfPane('comparePane')"
+
         def to_bench(v, cur):
             if not v:
                 return gr.update(), gr.update(), "Alege întâi un model."
             cur = list(cur or [])
             return (gr.update(choices=_local.local_choices(), value=cur + [v] if v not in cur else cur),
-                    gr.Tabs(selected="benchmark"), "")
-        act_bench.click(to_bench, [act_pick, b_models], [b_models, tabs, act_msg])
+                    gr.Tabs(selected="teste"), "")
+        act_bench.click(to_bench, [act_pick, b_models], [b_models, tabs, act_msg]).then(None, js=open_bench)
 
         def to_compare(v, a, b):
             if not v:
@@ -1169,9 +1194,9 @@ def build_ui():
                 return gr.update(), gr.update(), gr.update(), "⚠️ Comparația merge doar cu modele GGUF (llama.cpp)."
             ch = _compare.cmp_choices()
             if not a or a == v:
-                return gr.update(choices=ch, value=v), gr.update(choices=ch), gr.Tabs(selected="compara"), ""
-            return gr.update(choices=ch), gr.update(choices=ch, value=v), gr.Tabs(selected="compara"), ""
-        act_cmp.click(to_compare, [act_pick, cmp_a, cmp_b], [cmp_a, cmp_b, tabs, act_msg])
+                return gr.update(choices=ch, value=v), gr.update(choices=ch), gr.Tabs(selected="teste"), ""
+            return gr.update(choices=ch), gr.update(choices=ch, value=v), gr.Tabs(selected="teste"), ""
+        act_cmp.click(to_compare, [act_pick, cmp_a, cmp_b], [cmp_a, cmp_b, tabs, act_msg]).then(None, js=open_pair)
         def open_card(evt: gr.EventData):
             return to_testare(hud.card_value(evt))
 
@@ -1241,8 +1266,8 @@ def build_ui():
             lambda: _engine.task_visibility(None) if not MODEL["kind"] else (gr.skip(),) * len(vis), None, vis,
             show_progress="hidden").then(hud.telemetry, None, sample, show_progress="hidden").then(
             None, None, None, js="() => { const b = document.querySelector('#freeModel'); if (b) delete b.dataset.busy }")
-        deck.measure(benchmark_card, b_models, [b_models, tabs, act_msg])
-        deck.pairmodel(compare_card, [cmp_a, cmp_b], [cmp_a, cmp_b, tabs, act_msg])
+        deck.measure(benchmark_card, b_models, [b_models, tabs, act_msg]).then(None, js=open_bench)
+        deck.pairmodel(compare_card, [cmp_a, cmp_b], [cmp_a, cmp_b, tabs, act_msg]).then(None, js=open_pair)
         deck.findmodel(find_card, None, [q, tabs])
         deck.rescan(_local.local_table, None, [local_df, local_info])
         load_msg.change(hud.cards, None, deck, show_progress="hidden")

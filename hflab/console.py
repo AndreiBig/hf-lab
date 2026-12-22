@@ -127,7 +127,7 @@ def _dock(key, label, url, models):
     </button>'''
 
 
-LAST = []  # rezultatele ultimei verificări, folosite de Personalizare → Interfețe
+LAST = []  # rezultatele ultimei verificări, folosite de Interfețe
 
 
 def monitor():

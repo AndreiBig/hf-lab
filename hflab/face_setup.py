@@ -1,4 +1,4 @@
-"""Instalarea interfețelor din Personalizare → Interfețe: butonul de pe card, progresul și anularea."""
+"""Instalarea interfețelor din Interfețe: butonul de pe card, progresul și anularea."""
 import os
 import signal
 import time

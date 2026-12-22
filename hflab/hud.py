@@ -35,7 +35,7 @@ def activities():
         items.append(("testare", "Generare", engine.short_name(MODEL["name"] or ""), None))
     job = manager.JOB
     if job["status"] == "running" and job["app"] in manager.APPS:
-        items.append(("servere", job["action"], manager.APPS[job["app"]]["label"], job["progress"] and round(job["progress"])))
+        items.append(("interfete", job["action"], manager.APPS[job["app"]]["label"], job["progress"] and round(job["progress"])))
     if tune.LOCK.locked():
         items.append(("testare", "Reglaj automat", "llama.cpp", None))
     if dialog.RUN["running"]:

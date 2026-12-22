@@ -61,7 +61,7 @@ def ensure_llamacpp(progress=None):
         if progress:
             progress(0.05, desc="Instalez llama.cpp (prima dată, ~30 MB)…")
         time.sleep(1)
-    return None if app_manager.find("llama.cpp") else "❌ Instalarea llama.cpp a eșuat (vezi 🔌 Servere locale → jurnal)."
+    return None if app_manager.find("llama.cpp") else "❌ Instalarea llama.cpp a eșuat (vezi Interfețe → Servere → Jurnal)."
 
 
 # setări de viteză din 🧪 Testare → Setări avansate (valabile pentru următoarea încărcare)

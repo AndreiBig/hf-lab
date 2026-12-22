@@ -9,6 +9,8 @@
  root.classList.toggle('eco',pref('eco')==='1')
  const paths=['M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z','M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M4 21q0-12 16-6l1 6','M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0L22 22','M2 7l10-5 10 5v10l-10 5-10-5z M2 7l10 5 10-5 M12 12v10','M3 3h18v14H9l-6 5z M7 9h10','M12 2v20 M2 7h7v10H2z M15 7h7v10h-7z','M2 3h20v7H2z M2 14h20v7H2z M5 6h3 M5 17h3','M2 19h20 M5 16v-6 M12 16V4 M19 16V7','M3 3h18v14H3z M12 17v4 M7 21h10','M2 6h20 M2 17h20 M7 3v6 M17 14v6','M12 2l10 10-10 10L2 12z M12 8l4 4-4 4-4-4z']
  paths.splice(6,0,'M4 2h11l5 5v15H4zM14 2v6h6M8 12h8m-8 4h6')
+ const glyphs={dashboard:0,cauta:2,modele:3,testare:4,documente:6,teste:8,interfete:7,settings:10} // Dialog AI și Antrenare au iconița lor
+ const groups={cauta:'Modele',testare:'Chat AI',dialog:'Train AI',settings:'Sistem'} // titlul stă deasupra primului tab din secțiune
  const icon=i=>'<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="'+paths[i]+'"/></svg>'
  let old,series={},data={},sound
  const put=(id,v)=>{let el=$('#'+id);if(el&&el.textContent!==String(v))el.textContent=v}
@@ -54,7 +56,12 @@
      }
    }
    mast.querySelector('time').textContent=new Date().toLocaleString('ro-RO')
-   document.querySelectorAll('#sections [role=tablist] [role=tab]').forEach((el,i)=>{
+   document.querySelectorAll('#sections [role=tablist] [role=tab]').forEach(el=>{
+     const i=glyphs[el.dataset.tabId],group=groups[el.dataset.tabId]
+     if(group&&!el.previousElementSibling?.matches('.navGroup')){
+       const title=document.createElement('div')
+       title.className='navGroup';title.textContent=group;title.setAttribute('aria-hidden','true');el.before(title)
+     }
      if(!el.querySelector('svg')&&paths[i]){el.title=el.textContent.trim();el.insertAdjacentHTML('afterbegin','<span class="navGlyph" aria-hidden="true">'+icon(i)+'</span>')}
    })
    const raw=$('#sample')?.textContent

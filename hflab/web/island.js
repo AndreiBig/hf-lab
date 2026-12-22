@@ -20,9 +20,7 @@ island.onclick=e=>{
     const route=e.target.closest('[data-route]')?.dataset.route
     if(!route)return
     expandIsland(false)
-    const tab=$('[data-tab-id="'+route+'"]')
-    tab?.click()
-    window.scrollTo(0,0)
+    goTo(route)
     liveSwitch.focus({preventScroll:true})
 }
 document.addEventListener('pointerdown',e=>{if(!island.contains(e.target))expandIsland(false)})

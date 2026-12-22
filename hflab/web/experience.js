@@ -9,13 +9,24 @@ palette.setAttribute('aria-label','Comenzi rapide și notificări')
 palette.innerHTML=`<header><strong>HF LAB</strong><button title="Închide" aria-label="Închide">Esc</button></header><input type="search" aria-label="Caută comenzi" placeholder="Caută o secțiune sau o comandă…" autocomplete="off"><div class="quickRows"></div>`
 document.body.append(dock,palette)
 const searchBox=palette.querySelector('input'),quickRows=palette.querySelector('.quickRows')
-const favorites=new Set((pref('pins')||'').split(',').filter(Boolean))
+// secțiunile mutate în alt tab: id vechi → [tab, panou, nume]
+const places={cont:['settings','accountPane','Cont'],sistem:['settings','systemPane','Sistem'],themes:['settings','lookPane','Aspect'],
+    servere:['interfete',null,'Servere'],compara:['teste','comparePane','Compară modele'],benchmark:['teste','benchPane','Benchmark']}
+const favorites=new Set((pref('pins')||'').split(',').filter(Boolean).map(id=>places[id]?.[0]||id))
+function whenReady(find,action,tries=40){ // conținutul unui tab apare abia după prima deschidere
+    const found=find()
+    if(found)action(found)
+    else if(tries)setTimeout(()=>whenReady(find,action,tries-1),75)
+}
+window.hfPane=id=>whenReady(()=>{const b=$('[data-pane='+id+']');return b?.onclick&&b.offsetParent&&b},b=>b.click())
+window.hfScroll=selector=>whenReady(()=>{const el=$(selector);return el?.offsetParent&&el},el=>el.scrollIntoView({block:'start'}))
 let journal=[],previousJobs=null,previousModel,previousTab,showAlerts=false
 const fold=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
 function goTo(id){
     if(document.body.classList.contains('cinema'))cinema(false)
-    const tab=tabs().find(t=>t.dataset.tabId===id)
-    tab?.click();window.scrollTo(0,0)
+    const [target,pane]=places[id]||[id]
+    tabs().find(t=>t.dataset.tabId===target)?.click();window.scrollTo(0,0)
+    if(pane)window.hfPane(pane)
 }
 function notice(text,id){
     journal.unshift({text,id,stamp:new Date().toLocaleTimeString('ro-RO')})
@@ -93,6 +104,7 @@ function drawCommands(){
     row('Mod Performance · '+(root.classList.contains('eco')?'oprește':'pornește'),()=>togglePreference('eco'))
     heading('Secțiuni')
     tabs().filter(t=>searchBox.value||!favorites.has(t.dataset.tabId)).forEach(addTab)
+    if(searchBox.value)for(const [id,[,,name]] of Object.entries(places))row(name,()=>goTo(id))
     if(!quickRows.querySelector('button'))heading('Niciun rezultat')
 }
 function openPalette(alerts=false){
@@ -309,7 +321,7 @@ function refreshExperience(){
         }
     }
     for(const tab of tabs())tab.classList.toggle('pinnedTab',favorites.has(tab.dataset.tabId))
-    if(active?.dataset.tabId==='servere'){
+    if(active?.dataset.tabId==='interfete'){
         const nodes=$('#nodes')
         if(nodes&&watchedNodes!==nodes){
             monitorCards.disconnect()

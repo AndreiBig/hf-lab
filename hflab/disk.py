@@ -196,7 +196,7 @@ def send_to_ollama(value):
     try:
         names = [m["name"] for m in httpx.get(ollama.api_url() + "/api/tags", timeout=2).json().get("models", [])]
     except (httpx.HTTPError, ValueError):
-        yield "⚠️ Ollama nu răspunde. Pornește-l din Personalizare → Interfețe."
+        yield "⚠️ Ollama nu răspunde. Pornește-l din Interfețe."
         return
     twin = next((m["name"] for m in ollama.list_models() if same_file(path, m["file"])), None)
     if twin or name in names:

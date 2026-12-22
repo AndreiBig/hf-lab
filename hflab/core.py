@@ -148,7 +148,7 @@ def llama_gpu_offload():
 def friendly_error(e):
     if isinstance(e, GatedRepoError):
         return ("Model „gated”: trebuie să accepți licența pe pagina modelului de pe huggingface.co "
-                "și să te loghezi cu un token în tab-ul Cont.")
+                "și să te loghezi cu un token în Setări → Cont.")
     if isinstance(e, RepositoryNotFoundError):
         return "Repo inexistent sau privat (verifică numele / token-ul)."
     if isinstance(e, HfHubHTTPError):

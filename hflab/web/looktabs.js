@@ -1,14 +1,17 @@
 const buttons=[...element.querySelectorAll('[data-pane]')]
+const key='lab.pane.'+buttons[0].dataset.pane // fiecare comutator își ține minte alegerea
 function show(id){
     for(const button of buttons){
         const on=button.dataset.pane===id
         button.setAttribute('aria-pressed',String(on))
         document.querySelector('#'+button.dataset.pane)?.classList.toggle('paneOff',!on)
     }
-    localStorage.setItem('lab.pane',id)
+    localStorage.setItem(key,id)
+    requestAnimationFrame(()=>window.dispatchEvent(new Event('resize'))) // graficele ascunse își reiau lățimea
 }
 for(const button of buttons)button.onclick=()=>show(button.dataset.pane)
-const saved=localStorage.getItem('lab.pane')
-const first=buttons.some(b=>b.dataset.pane===saved)?saved:'lookPane'
 // coloanele apar în pagină după acest element
-requestAnimationFrame(()=>show(first))
+requestAnimationFrame(()=>{
+    const saved=localStorage.getItem(key)
+    show(buttons.some(b=>b.dataset.pane===saved)?saved:buttons[0].dataset.pane)
+})

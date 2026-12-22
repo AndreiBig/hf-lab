@@ -88,7 +88,7 @@ def libraries_md():
     for lib in libs:
         ok = Path(lib).is_dir()
         lines.append(f"- {'✅' if ok else '⚠️ deconectat'} `{lib}`")
-    return "**Biblioteci salvate** (modelele de aici apar în 🧪 Testare și la 🔌 Servere locale):\n" + "\n".join(lines)
+    return "**Biblioteci salvate** (modelele de aici apar în 🧪 Testare și la Interfețe → Servere):\n" + "\n".join(lines)
 
 
 def lib_add(path):
@@ -219,7 +219,7 @@ def hdd_llamacpp(path):
     if not path or not path.endswith(".gguf"):
         return "Alege un model GGUF din listă."
     if not app_manager.find("llama.cpp"):
-        return "llama.cpp nu e instalat: instalează-l din 🔌 Servere locale → 🧩 Instalează / dezinstalează aplicații."
+        return "llama.cpp nu e instalat: instalează-l din Interfețe."
     if app_manager.server_running("llama.cpp"):
         app_manager.stop("llama.cpp")
         time.sleep(1)
@@ -227,5 +227,5 @@ def hdd_llamacpp(path):
     mm = library.mmproj_for(path)
     size = Path(path).stat().st_size
     return (msg + f"\n\nÎncărcarea de pe HDD durează ~{max(1, size / HDD_READ / 60):.0f} min; urmărește starea în "
-            "🔌 Servere locale (⏳ → 🟢). Apoi acolo: Aplicație **llama.cpp** → 🔗 Folosește pentru testare."
+            "Interfețe → Servere (⏳ → 🟢). Apoi acolo: Aplicație **llama.cpp** → 🔗 Folosește pentru testare."
             + ("\n\n👁️ Am pornit și proiectorul de imagine (vision): modelul poate primi imagini." if mm else ""))

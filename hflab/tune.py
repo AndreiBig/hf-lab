@@ -172,7 +172,7 @@ def tune(model):
         yield "Alege întâi un model GGUF în „Model local”."
         return
     if not manager.find("llama.cpp"):
-        yield "⚠️ Instalează întâi llama.cpp din Personalizare → Interfețe."
+        yield "⚠️ Instalează întâi llama.cpp din Interfețe."
         return
     why = face_run._busy() or ("rulează o descărcare sau o instalare" if downloads.DL["status"] == "running"
                                or manager.JOB["status"] == "running" else "")

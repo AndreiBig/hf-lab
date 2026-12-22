@@ -140,7 +140,7 @@ def send_to_app(repo_id, picked, app_key):
                 yield f"⏳ `{' '.join(cmd)}`\n\n{last}"
         proc.wait()
         if proc.returncode == 0:
-            yield f"✅ Modelul e acum în {a['label']}: `hf.co/{repo_id}:{q}`. Îl testezi din tab-ul 🔌 Servere locale."
+            yield f"✅ Modelul e acum în {a['label']}: `hf.co/{repo_id}:{q}`. Îl testezi din tabul Interfețe."
         else:
             hint = " Pornește întâi serverul: `ollama serve`." if app_key == "ollama" and "connect" in last.lower() else ""
             yield f"❌ {a['label']} a răspuns: {last}{hint}"
