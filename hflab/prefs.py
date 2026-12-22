@@ -19,6 +19,14 @@ def put(key, value):
     library.save_config(cfg)
 
 
+def machine():
+    """Recunoaște calculatorul: setările măsurate pe unul nu sunt bune pe altul."""
+    import os
+    import platform
+    import psutil
+    return f"{platform.node()} · {os.cpu_count()} fire · {round(psutil.virtual_memory().total / 2 ** 30)} GB"
+
+
 def saver(key, cast=None):
     """Handler Gradio care salvează valoarea primită sub `key`."""
     def _save(v):

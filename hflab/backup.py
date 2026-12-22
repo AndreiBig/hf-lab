@@ -2,13 +2,17 @@
 
 Nu intră niciodată: modelele (models/), token-ul Hugging Face (stă în ~/.cache/huggingface), mediul .venv."""
 import json
+import re
+import shutil
 import time
 import zipfile
 from pathlib import Path
 
 import gradio as gr
 
-from hflab.core import BASE, human
+import library
+from hflab import prefs
+from hflab.core import BASE, META_FILE, MODELS_DIR, human, local_dir_for
 
 EXPORT_DIR = BASE / "exporturi"
 MANIFEST = "HFLAB_EXPORT.json"
@@ -30,6 +34,85 @@ PARTS = [
     ("documente", "bazele de documente (pot fi mari)", False),
     ("outputs", "imaginile și fișierele generate (pot fi mari)", False),
 ]
+
+
+# setări care descriu calculatorul, nu preferințele tale: la mutare rămân cele de aici
+LOCAL_KEYS = ("threads", "numa", "gpus", "split", "nctx", "ngl", "tuned", "speeds", "used", "webui_url", "webui_bridge",
+              "previous_version")
+
+
+def models():
+    """Modelele descărcate de pe Hugging Face, ca lista lor să poată fi refăcută pe alt calculator."""
+    out = []
+    for meta in sorted(MODELS_DIR.glob("*/" + META_FILE)):
+        try:
+            repo = json.loads(meta.read_text())["repo_id"]
+        except (OSError, ValueError, KeyError):
+            continue
+        ggufs = [f for f in sorted(meta.parent.rglob("*.gguf")) if f.is_file()]
+        out.append({"repo": repo, "files": [f.relative_to(meta.parent).as_posix() for f in ggufs],
+                    "size": sum(f.stat().st_size for f in meta.parent.rglob("*") if f.is_file())})
+    return out
+
+
+def missing(zip_path):
+    """Modelele din arhivă care nu sunt pe calculatorul acesta."""
+    try:
+        with zipfile.ZipFile(zip_path) as z:
+            listed = json.loads(z.read(MANIFEST)).get("models") or []
+        out = []
+        for m in listed:
+            if not re.fullmatch(r"[\w.-]+/[\w.-]+", str(m["repo"])):
+                continue
+            files = [str(f) for f in m.get("files") or []]
+            here = local_dir_for(m["repo"])
+            left = [f for f in files if not (here / f).exists()]
+            if left or not (files or (here / META_FILE).exists()):
+                out.append({"repo": m["repo"], "files": left, "size": int(m.get("size") or 0)})
+        return out
+    except (OSError, ValueError, KeyError, TypeError, zipfile.BadZipFile):
+        return []
+
+
+def missing_view(zip_path):
+    todo = missing(zip_path) if zip_path else []
+    if not todo:
+        return gr.update(visible=False)
+    return gr.update(visible=True, value=f"Descarcă modelele care lipsesc ({len(todo)} · {human(sum(m['size'] for m in todo))})")
+
+
+def fetch_missing(zip_path):
+    from . import downloads
+    todo = missing(zip_path) if zip_path else []
+    if not todo:
+        return "Toate modelele din arhivă sunt deja aici."
+    size, free = sum(m["size"] for m in todo), shutil.disk_usage(MODELS_DIR).free
+    if free < size * 1.1:
+        return f"⚠️ Nu e loc pe disc: modelele au {human(size)}, liberi sunt {human(free)}."
+    for m in todo:
+        text = downloads.start_download(m["repo"], m["files"], "")
+        if text.startswith("❌"):
+            return text
+    return f"⏳ Descarc {len(todo)} modele ({human(size)}), pe rând. Progresul e în „Caută modele”."
+
+
+def _merge_config(raw, foreign):
+    """Setările din arhivă; de pe alt calculator, păstrează valorile locale care țin de hardware și de căi."""
+    new = json.loads(raw)
+    if foreign:
+        now = library.load_config()
+        ui, mine = new.setdefault("ui", {}), now.get("ui", {})
+        for k in LOCAL_KEYS:
+            ui.pop(k, None)
+            if k in mine:
+                ui[k] = mine[k]
+        if ui.get("profile") == "tuned":
+            ui["profile"] = mine.get("profile", "custom")
+        libs = [*now.get("libraries", []), *new.get("libraries", [])]
+        new["libraries"] = [p for p in dict.fromkeys(libs) if Path(p).is_dir()]
+        if not Path(new.get("download_dest") or "/").is_dir():
+            new["download_dest"] = ""
+    return json.dumps(new, indent=2, ensure_ascii=False).encode()
 
 
 def _files(rel):
@@ -76,7 +159,7 @@ def export(selected, dest=None, prefix="hflab-date"):
                 z.write(f, f.relative_to(BASE).as_posix())
                 n += 1
         z.writestr(MANIFEST, json.dumps({"created": time.strftime("%Y-%m-%d %H:%M"), "parts": selected,
-                                         "from": str(BASE)}, ensure_ascii=False, indent=1))
+                                         "from": str(BASE), "machine": prefs.machine(), "models": models()}, ensure_ascii=False, indent=1))
     return str(out), f"📦 Export gata: **{n} fișiere**, {human(out.stat().st_size)} → `{out.relative_to(BASE)}`"
 
 
@@ -123,15 +206,21 @@ def restore(zip_path, confirm):
         safety, _ = export(current)  # copie de siguranță înainte de suprascriere
     n = 0
     with zipfile.ZipFile(zip_path) as z:
+        man = json.loads(z.read(MANIFEST)) if MANIFEST in z.namelist() else {}
+        foreign = man.get("machine", prefs.machine()) != prefs.machine()
         for m in _safe_members(z):
             dest = BASE / m.filename
             dest.parent.mkdir(parents=True, exist_ok=True)
-            with z.open(m) as src, open(dest, "wb") as out:
-                out.write(src.read())
+            if m.filename == "hflab_config.json":
+                dest.write_bytes(_merge_config(z.read(m), foreign))
+            else:
+                with z.open(m) as src, open(dest, "wb") as out:
+                    shutil.copyfileobj(src, out)
             n += 1
     note = f" Copia datelor de dinainte: `{Path(safety).relative_to(BASE)}`." if safety else ""
     return (f"✅ Am importat **{n} fișiere**.{note} Repornește HF Lab ca setările și memoria să fie citite din nou. "
-            "Căile spre HDD-uri din setări pot fi diferite pe acest calculator: verifică-le în „Modele instalate”.")
+            + ("Arhiva vine de pe alt calculator: am păstrat setările de aici pentru placă, procesor și HDD-uri."
+               if foreign else ""))
 
 
 # ----------------------------------------------------------------------------- backup automat

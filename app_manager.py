@@ -228,14 +228,14 @@ LLAMA_OPTS = {"ctx": 0, "ngl": -1, "numa": numa_nodes() > 1, "threads": 0, "port
               "gpus": "auto", "split": "", "load": ""}
 
 
-def _llamacpp_start(model, port=None):
+def _llamacpp_start(model, port=None, opts=None):
     exe = _llamacpp_find()
     if not model or not model.endswith(".gguf"):
         raise RuntimeError("Alege un model GGUF local (din models/ sau de pe HDD).")
     libdirs = [str(Path(exe).parent)] + glob.glob(str(APPS_DIR / "llama.cpp" / "cudart-*"))
     env = dict(os.environ, LD_LIBRARY_PATH=":".join(libdirs + [os.environ.get("LD_LIBRARY_PATH", "")]))
     # fără -ngl: llama.cpp (--fit, implicit) pune pe GPU cât încape și restul în RAM
-    o = LLAMA_OPTS
+    o = opts or LLAMA_OPTS
     import library
     alias = library.SHARD.sub("", Path(model).name).removesuffix(".gguf")  # nume scurt (ex. în Open WebUI)
     cmd = [exe, "-m", model, "--host", "127.0.0.1", "--port", str(port or o["port"]), "--jinja", "--alias", alias]

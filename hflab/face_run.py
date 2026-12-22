@@ -126,9 +126,10 @@ def speed_row(key):
 
 
 def _busy():
-    from . import chat, dialog, loading
+    from . import chat, dialog, loading, tune
     return ("se încarcă un model" if loading.STATE["state"] == "loading" else "se generează un răspuns" if chat.generating
-            else "rulează Dialog AI" if dialog.RUN["running"] else "rulează o antrenare" if lora.running() else "")
+            else "rulează Dialog AI" if dialog.RUN["running"] else "rulează o antrenare" if lora.running()
+            else "rulează un reglaj" if tune.LOCK.locked() else "")
 
 
 def _model(key, model):
@@ -234,6 +235,9 @@ def start(key, model=None, force=False):
     elif key == "openwebui" or not manager.APPS[key].get("needs_model"):
         text = servers.mgr_action("start", [key], None, False)
     else:
+        if key == "llama.cpp" and model:
+            from . import tune
+            manager.LLAMA_OPTS.update(tune.card_options(model))
         text = console.act(key, "start", model)
     started = text.startswith(("🟢", "⏳", "Pornire solicitată")) or not text
     if started and model:

@@ -139,6 +139,7 @@ PROFILE_CHOICES = [("Rapid — context scurt, totul pe placă, cu ajutător", "r
                    ("Echilibrat — 16k context, memorie context q8_0", "echilibrat"),
                    ("Context lung — cât încape, memorie context q4_0", "context"),
                    ("Model mare — placă + RAM (MoE), toate procesoarele", "mare"),
+                   ("Reglat automat — ce s-a măsurat pentru fiecare model; la celelalte, setările de mai jos", "tuned"),
                    ("Personalizat — setările de mai jos", "custom")]
 
 
@@ -390,7 +391,17 @@ def _load_model(name, task, device, n_gpu_layers, n_threads, n_ctx, engine, numa
     t0 = time.time()
     try:
         if name.endswith(".gguf") and engine != ENGINES[1] and device != "cpu":
-            url, mname, mm = start_llama_server(path, n_gpu_layers, n_ctx, n_threads, numa, progress)
+            from . import tune
+            tuned = tune.active(name)
+            if tuned:
+                n_gpu_layers, n_ctx, n_threads, numa = (tuned[k] for k in ("ngl", "nctx", "threads", "numa"))
+            kept = {k: SPEED[k] for k in ("kv", "draft")}
+            try:
+                SPEED.update({k: tuned[k] for k in kept} if tuned else {})
+                url, mname, mm = start_llama_server(path, n_gpu_layers, n_ctx, n_threads, numa, progress)
+            finally:
+                kv_used = SPEED["kv"]
+                SPEED.update(kept)
             props = llama_props()
             modalities = props.get("modalities") or {}
             ctx = (props.get("default_generation_settings") or {}).get("n_ctx") or props.get("n_ctx") or "?"
@@ -399,7 +410,8 @@ def _load_model(name, task, device, n_gpu_layers, n_threads, n_ctx, engine, numa
                          task="text-generation", owned="llama.cpp", vision=modalities.get("vision", bool(mm)),
                          audio=modalities.get("audio"),
                          device=f"llama.cpp pe placa video · context {ctx}"
-                                + (f" · context {SPEED['kv']}" if SPEED["kv"] != "f16" else "")
+                                + (" · reglat automat" if tuned else "")
+                                + (f" · context {kv_used}" if kv_used != "f16" else "")
                                 + (f" · ajutător {short_name(SPEED['last_draft'])}" if SPEED.get("last_draft") else "")
                                 + (f" · {SPEED['where']}" if SPEED.get("where") else "")
                                 + (" · NUMA" if numa else "") + (" · imagini și cadre video" if modalities.get("vision", bool(mm)) else "")

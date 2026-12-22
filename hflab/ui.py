@@ -40,7 +40,7 @@ import hflab.recommend as _recommend
 
 
 # ----------------------------------------------------------------------------- UI
-from . import hud, catalog, console as ops, visuals, interfaces, loading, face_run, face_setup, disk
+from . import hud, catalog, console as ops, visuals, interfaces, loading, face_run, face_setup, disk, autostart, updates, tune
 CSS = hud.CSS + (hud.WEB / "chatlist.css").read_text() + (hud.WEB / "dialog.css").read_text() + (hud.WEB / "interfaces.css").read_text()
 
 def build_ui():
@@ -298,6 +298,11 @@ def build_ui():
                             profile = gr.Radio(_engine.PROFILE_CHOICES, value=_prefs.get("profile", "custom"),
                                                label="Profil")
                             with gr.Row():
+                                tune_btn = gr.Button("Reglează automat modelul ales", size="sm", min_width=170)
+                                tune_stop = gr.Button("Oprește reglajul", size="sm", min_width=120, visible=False)
+                            tune_msg = gr.Markdown("Pornește modelul de câteva ori, măsoară viteza și reține cele mai bune setări. "
+                                                   "Durează câteva minute și golește întâi memoria.", elem_id="tuneInfo")
+                            with gr.Row():
                                 free_oll = gr.Checkbox(value=_prefs.get("free_ollama", True),
                                                        label="Eliberează automat placa de Ollama când modelul nu încape")
                                 free_now = gr.Button("Eliberează acum placa de Ollama", size="sm")
@@ -342,7 +347,7 @@ def build_ui():
                                             js_on_load=(hud.WEB / "recorder.js").read_text())
                                     msg = gr.MultimodalTextbox(label="Mesaj", show_label=False, file_types=["image", "audio", "video"],
                                                                sources=["upload"],
-                                                               file_count="multiple", elem_id="composer", lines=2,
+                                                               file_count="multiple", elem_id="composer", lines=1,
                                                                max_lines=8, placeholder="Scrie mesajul…",
                                                                submit_btn=True, stop_btn=True)
                                     api_hist, chat_id = gr.State([]), gr.State(None)
@@ -479,6 +484,16 @@ def build_ui():
                 profile.change(_prefs.saver("profile"), profile, None, show_progress="hidden")
                 for comp in (nctx, ngl, kv_pick, draft_pick):  # o modificare manuală trece pe „Personalizat”
                     comp.input(lambda: "custom", None, profile, show_progress="hidden")
+                tuning = tune_btn.click(lambda: (gr.update(interactive=False), gr.update(visible=True)), None,
+                                        [tune_btn, tune_stop], show_progress="hidden").then(
+                    tune.tune, local_pick, tune_msg, show_progress="hidden", concurrency_id="tune", concurrency_limit=1)
+                tuning.then(lambda: (gr.update(interactive=True), gr.update(visible=False), _prefs.get("profile", "custom")),
+                            None, [tune_btn, tune_stop, profile], show_progress="hidden").then(
+                    lambda: _engine.task_visibility(None) if not MODEL["kind"] else (gr.skip(),) * len(vis), None, vis,
+                    show_progress="hidden")
+                tune_stop.click(tune.cancel, None, None, show_progress="hidden")
+                local_pick.change(lambda m: gr.skip() if tune.LOCK.locked() else tune.status(m), local_pick, tune_msg,
+                                  show_progress="hidden")
                 draft_dl.click(_engine.draft_download, local_pick, load_msg)
 
                 def set_free(v):
@@ -827,6 +842,17 @@ def build_ui():
             with gr.Tab("Setări", id="settings") as settings_tab:
                 gr.HTML((hud.WEB / "settings.html").read_text(),
                         js_on_load=(hud.WEB / "settings.js").read_text())
+                with gr.Column(elem_id="appPanel"):
+                    gr.HTML(ops.heading("start", "APLICAȚIE", "Pornire și versiune").replace("h1>", "h2>"))
+                    auto_on = gr.Checkbox(value=autostart.enabled(), label="Pornește HF Lab automat când mă autentific")
+                    auto_info = gr.Markdown(autostart.status())
+                    up_info = gr.Markdown(updates.status())
+                    with gr.Row():
+                        up_check = gr.Button("Caută versiune nouă", size="sm", min_width=150)
+                        up_go = gr.Button("Actualizează", size="sm", min_width=130, variant="primary", visible=False)
+                        up_back = gr.Button("Revino la versiunea dinainte", size="sm", min_width=190, visible=False)
+                        up_restart = gr.Button("Repornește HF Lab", size="sm", min_width=150)
+                    up_msg = gr.Markdown(elem_id="updateMsg")
                 with gr.Column(elem_id="memoryPanel"):
                     gr.HTML(ops.heading("chip", "CONTEXT", "Memorie").replace("h1>", "h2>"))
                     gr.Markdown("Informațiile bifate sunt trimise modelului la începutul conversațiilor noi când "
@@ -878,6 +904,7 @@ def build_ui():
                                                               "(fac întâi automat o copie a datelor de acum)")
                             bk_imp = gr.Button("📥 Importă", size="sm")
                             bk_res = gr.Markdown()
+                            bk_get = gr.Button("Descarcă modelele care lipsesc", size="sm", visible=False)
                     with gr.Row():
                         bk_every = gr.Radio(list(_backup.INTERVALS), value=_backup.auto_settings()[0],
                                             label="Backup automat (memorie, conversații, setări, Dialog AI, antrenări)")
@@ -885,11 +912,43 @@ def build_ui():
                                             label="Câte arhive automate păstrez", scale=0, min_width=190)
                         bk_now = gr.Button("🕒 Fă backup acum", size="sm", scale=0, min_width=170)
                     bk_auto = gr.Markdown(_backup.auto_status())
+                def up_view():
+                    return (updates.status(), gr.update(visible=bool(updates.INFO["new"])),
+                            gr.update(visible=bool(updates.previous())))
+                up_out = [up_info, up_go, up_back]
+
+                def up_checked():
+                    if updates.managed():
+                        updates.check()
+                    return up_view()
+
+                def up_restart_if(text):
+                    if (text or "").startswith("✅"):
+                        updates.restart()
+
+                def up_restart_now():
+                    why = face_run._busy()
+                    return f"⚠️ Nu am repornit: {why}." if why else "✅ Repornesc HF Lab…"
+                # pagina se reîncarcă singură după ce aplicația revine
+                reload_js = """text => { if ((text || '').startsWith('✅')) { const again = () => fetch('/', {cache: 'no-store'})
+                    .then(r => r.ok ? location.reload() : setTimeout(again, 1500)).catch(() => setTimeout(again, 1500));
+                    setTimeout(again, 6000) } return [text] }"""
+                auto_on.input(autostart.switch, auto_on, auto_info, show_progress="hidden").then(
+                    autostart.enabled, None, auto_on, show_progress="hidden")
+                settings_tab.select(up_view, None, up_out, show_progress="hidden")
+                settings_tab.select(lambda: (autostart.enabled(), autostart.status()), None, [auto_on, auto_info],
+                                    show_progress="hidden")
+                up_check.click(up_checked, None, up_out)
+                for button, action in ((up_go, updates.update), (up_back, updates.go_back), (up_restart, up_restart_now)):
+                    button.click(action, None, up_msg, concurrency_id="update", concurrency_limit=1).then(
+                        up_restart_if, up_msg, None, js=reload_js, show_progress="hidden").then(
+                        up_view, None, up_out, show_progress="hidden")
                 bk_exp.click(_backup.export, bk_parts, [bk_file, bk_msg])
                 for c in (bk_every, bk_keep):
                     c.change(_backup.auto_save, [bk_every, bk_keep], bk_auto, show_progress="hidden")
                 bk_now.click(lambda: (_backup.auto_run()[1] + "  \n" + _backup.auto_status()), None, bk_auto)
-                bk_in.change(_backup.inspect, bk_in, bk_info)
+                bk_in.change(_backup.inspect, bk_in, bk_info).then(_backup.missing_view, bk_in, bk_get, show_progress="hidden")
+                bk_get.click(_backup.fetch_missing, bk_in, bk_res)
                 bk_imp.click(_backup.restore, [bk_in, bk_ok], bk_res)
                 settings_tab.select(lambda v: gr.update(choices=_backup.choices(), value=v), bk_parts, bk_parts,
                                     show_progress="hidden")

@@ -31,6 +31,9 @@ if __name__ == "__main__":
     signal.signal(signal.SIGTERM, lambda *a: (_cleanup(), os._exit(0)))
     import hflab.backup as _backup
     _backup.start_scheduler()  # backup automat (Setări → Export / import date)
+    import hflab.updates as _updates
+    _updates.confirm_start(int(os.environ.get("HFLAB_PORT", "7860")))
+    _updates.check_later()
     host = os.environ.get("HFLAB_HOST", "127.0.0.1")
     port = int(os.environ.get("HFLAB_PORT", "7860"))
     build_ui().queue().launch(server_name=host, server_port=port, inbrowser=False, css=status.CSS + ui.CSS, js=ui.hud.JS,

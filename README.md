@@ -80,6 +80,12 @@ după confirmare; modelele încărcate nu se șterg. Butonul **În Ollama** de p
 **Dashboard → Golește modelul** scoate din memorie modelele din Testare, Comparație, Dialog AI, Ollama și Strata
 (fișierele rămân pe disc; Strata trebuie pornită din nou, Ollama reîncarcă singur la prima folosire).
 
+## Reglaj automat (llama.cpp)
+
+**Testare → Context și resurse → Reglează automat modelul ales**: pornește modelul cu câteva setări și măsoară viteza. Dacă
+încape pe placă, caută cel mai mare context fără pierdere de viteză; dacă nu, încearcă numărul de fire și NUMA. Rezultatul e
+reținut pentru fiecare model și calculator (profilul „Reglat automat”). Golește întâi memoria și poate fi oprit oricând.
+
 ## Testare, comparații și benchmark
 
 - **Bara de stare** (sus, pe toate paginile): modelul încărcat, memoria plăcii video și RAM, descărcarea în curs
@@ -223,7 +229,8 @@ Se reglează tot în Setări → Export / import date.
 **Setări → Export / import date**: o arhivă `exporturi/hflab-date-….zip` cu memoria, conversațiile, setările,
 Dialog AI (discuții, caiete), datele de antrenare și antrenările LoRA (opțional și documentele, imaginile).
 Fără modele și fără token-ul Hugging Face. La import, fișierele cu același nume sunt înlocuite după o copie
-automată a datelor existente.
+automată a datelor existente. De pe alt calculator, rămân neschimbate setările locale de placă, procesor și HDD-uri, iar
+„Descarcă modelele care lipsesc” ia din nou modelele Hugging Face din lista arhivei.
 
 ## Structura codului
 
@@ -232,7 +239,8 @@ automată a datelor existente.
   calitate), `prefs` (setări păstrate, notificări), `status` (bara de stare), `ollama` (modelele și memoria lui
   Ollama), `rag` (Documente), `recommend` (recomandări), `ui` (interfața),
   `interfaces` (filtrul pe interfețe), `face_setup` și `face_run` (instalare, pornire, recomandări pe card), `loading` (bara de încărcare, golirea memoriei),
-  `disk` (curățenia pe disc, copierea în Ollama), `usage` (ultima folosire, viteza pe interfață).
+  `disk` (curățenia pe disc, copierea în Ollama), `usage` (ultima folosire, viteza pe interfață),
+  `tune` (reglaj automat), `updates` (actualizarea HF Lab), `autostart` (pornire automată), `backup` (export / import).
 - `hf_apps.py` (aplicațiile HF), `app_manager.py` (instalare aplicații), `library.py` (HDD / biblioteci).
 - Teste: `.venv/bin/python -m pip install -r requirements-dev.txt` apoi `.venv/bin/python -m pytest -q`
   (rapide, fără internet și fără GPU). Rulează automat pe GitHub la fiecare push și pull request.
@@ -251,7 +259,14 @@ Detectează automat GPU-ul NVIDIA (sau instalează varianta CPU).
 ./start.sh
 ```
 
-Apoi deschide http://127.0.0.1:7860. Ca să-l folosești de pe alt calculator din rețea:
+Apoi deschide http://127.0.0.1:7860. Din **Setări → Pornire și versiune**:
+
+- **Pornește automat când mă autentific**: serviciul systemd al utilizatorului `hflab.service`, fără parolă de administrator.
+- **Actualizează**: ia versiunea nouă de pe GitHub și o pornește întâi separat, de probă. Dacă nu pornește, rămâne cea
+  veche; altfel HF Lab repornește singur și poți reveni cu „Revino la versiunea dinainte”. Datele tale nu sunt atinse,
+  iar dacă ai modificări proprii în cod, actualizarea nu începe.
+
+Ca să-l folosești de pe alt calculator din rețea:
 
 ```bash
 HFLAB_HOST=0.0.0.0 ./start.sh

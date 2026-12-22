@@ -38,6 +38,13 @@
 .faceTip b{color:#d6e6f7}
 .faceTip i{flex:none;font-style:normal;color:#57fbc1}
 #sections .faceTip button{flex:none;min-height:34px;padding:4px 12px;border-radius:9px;border:1px solid color-mix(in srgb,var(--beam) 45%,transparent);background:transparent;color:var(--beam);font:600 12px system-ui;cursor:pointer}
+#sections #appPanel{min-width:0!important;border:1px solid var(--line);border-radius:18px;background:linear-gradient(125deg,#0d192f,#050b16);padding:20px;margin-top:8px}
+#sections #appPanel .opsHead{padding:0}
+#sections #appPanel .opsHead h2{color:#effaff;font:620 23px system-ui;letter-spacing:-.5px;margin:2px 0 0}
+#sections #appPanel :is(p,li){font:14px/1.55 system-ui;color:#b7cde6}
+#sections #appPanel button.secondary{background:var(--glass);color:#e6f4ff;border:1px solid var(--line);border-radius:11px}
+#sections #appPanel button.primary{background:linear-gradient(110deg,var(--a),color-mix(in srgb,var(--b) 68%,white));border-radius:11px;color:#030a13;font-weight:650}
+#composer textarea{min-height:45px}
 .faceSpeed{display:flex;gap:9px;align-items:baseline;padding:0 18px 12px;font:12px/1.4 system-ui;color:#a6bad2}
 .faceSpeed b{flex:none;font:600 13px var(--mono);color:var(--beam)}
 .faceSpeed span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
