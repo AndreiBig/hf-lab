@@ -14,7 +14,7 @@ from .bench_view import board
 
 
 # ----------------------------------------------------------------------------- task-uri generice
-def run_generic(text, labels, image, audio):
+def run_generic(text, labels, image, audio, language="auto", clean_voice=False):
     if MODEL["kind"] != "hf-pipe":
         return None, "Încarcă întâi un model non-chat."
     task, pipe = MODEL["task"], MODEL["obj"]
@@ -41,7 +41,19 @@ def run_generic(text, labels, image, audio):
         elif GENERIC_TASKS.get(task) == "audio":
             if audio is None:
                 return None, "Încarcă / înregistrează audio."
-            out = pipe(audio)
+            if task == "automatic-speech-recognition" and getattr(pipe.model.config, "model_type", "") == "whisper":
+                options = {}
+                if getattr(pipe.model.generation_config, "is_multilingual", False):
+                    options = {"task": "transcribe", "num_beams": 3}
+                    if language == "ro":
+                        options["language"] = "ro"
+                if clean_voice:
+                    from .media import speech_samples
+                    audio = speech_samples(audio)
+                out = pipe(audio, generate_kwargs=options, return_timestamps=True)
+                out = {"text": out["text"].strip()}
+            else:
+                out = pipe(audio)
         else:
             out = pipe(text)
         return json.loads(json.dumps(out, default=str)), f"⏱️ {time.time() - t0:.2f}s · {MODEL['device']}"

@@ -39,7 +39,10 @@ def detect_task(path: Path):
     cfg = path / "config.json"
     if cfg.exists():
         try:
-            archs = " ".join(json.loads(cfg.read_text()).get("architectures") or [])
+            config = json.loads(cfg.read_text())
+            archs = " ".join(config.get("architectures") or [])
+            if config.get("model_type") == "whisper" or "WhisperForConditionalGeneration" in archs:
+                return "automatic-speech-recognition"
             for key, task in [("ForCausalLM", "text-generation"), ("ForConditionalGeneration", "text2text-generation"),
                               ("ForSequenceClassification", "text-classification"),
                               ("ForTokenClassification", "token-classification"), ("ForMaskedLM", "fill-mask"),

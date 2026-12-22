@@ -17,12 +17,13 @@ Am înregistrat animații active în fiecare secțiune și am verificat că modu
 
 ## Teste locale
 
-Suita pytest a trecut 95 de teste. Într-o rundă anterioară, Qwen2.5 0.5B Instruct a generat text într-o conversație cu istoric. Am verificat regenerarea și exportul Markdown. DistilBERT a clasificat text, iar SD Turbo a produs o imagine de 512 × 512 px. Aceste probe nu acoperă toate modelele instalate.
+Suita pytest a trecut 96 de teste. Într-o rundă anterioară, Qwen2.5 0.5B Instruct a generat text într-o conversație cu istoric. Am verificat regenerarea și exportul Markdown. DistilBERT a clasificat text, iar SD Turbo a produs o imagine de 512 × 512 px. Aceste probe nu acoperă toate modelele instalate.
 
 ## Audio și video în Chat AI
 
 Am verificat încărcarea și eliminarea unui WAV și a unui MP4 în Chrome la 390, 820 și 1440 px. Am înregistrat simultan 6 secunde pe cele două intrări fizice prin PipeWire. Intrarea implicită pentru căști a furnizat liniște digitală. Microfonul digital integrat a furnizat un nivel mediu de −35,3 dB și un vârf de −9 dB. În browser am folosit separat o sursă sintetică pentru a testa comanda de înregistrare, selectorul de dispozitiv, indicatorul de nivel, anularea și respingerea unei capturi fără semnal. Am testat separat inferența prin funcția de chat, cu Gemma 4 12B Q8_0, proiectorul instalat și llama.cpp local. Am verificat și conversia istoricului prin Gradio.
 
+- Proba fizică. Gemma 4 12B a indicat că nu detectează vorbire inteligibilă în proba microfonului digital. Transcrierea acesteia nu a furnizat text. Această probă nu a permis evaluarea preciziei pe voce reală. Am șters cele două capturi din memoria temporară. Setările audio ale sistemului au rămas neschimbate.
 - Audio. Gemma 4 12B a generat text pentru WAV și pentru WebM înregistrat în Chrome. A omis cuvinte și a greșit în enumerarea numerelor. În testele anterioare, trei înregistrări sintetice în engleză au ajuns la model cu eșantioane PCM identice cu originalul. Modelul a omis cuvinte și a confundat 42 cu 24. Verifică transcrierile importante. Nu am găsit un model Whisper instalat.
 - Video. Am extras patru cadre dintr-un MP4 de două secunde. După numerotarea și gruparea cadrelor, Gemma 4 12B și Strata Inkling 2 Mini SQ-10 au identificat corect roșu, roșu, albastru, albastru. Eșantionarea poate omite evenimente scurte. Pista sonoră nu este inclusă.
 - Limite. Un clip sau o înregistrare de maximum 60 de secunde pe mesaj. Conversia necesită FFmpeg și ffprobe. Probele verifică analiza fișierelor, fără generare audio sau video.
@@ -147,8 +148,12 @@ Am simulat căutările și instalarea Unsloth în curs. Am izolat datele și am 
 
 ## Comenzi rapide și interacțiuni
 
-La ultima verificare, 95 de teste automate au trecut. În Chrome am parcurs cele 14 secțiuni cu panourile extinse la 390 și 820 px. Am verificat căutarea fără diacritice, navigarea cu Enter, marcarea favoritelor, centrul de notificări, modurile Focus, Cinema și Performance, încărcarea previzualizărilor WAV și MP4 și păstrarea graficului de latență deschis după actualizare.
+La ultima verificare, 99 de teste automate au trecut. În Chrome am parcurs cele 14 secțiuni cu panourile extinse la 390 și 820 px. Am verificat căutarea fără diacritice, navigarea cu Enter, marcarea favoritelor, centrul de notificări, modurile Focus, Cinema și Performance, încărcarea previzualizărilor WAV și MP4 și păstrarea graficului de latență deschis după actualizare.
 
 Graficele măsoară răspunsul API-ului la solicitarea listei de modele. Estimările de RAM sau VRAM folosesc dimensiunea modelului și o rezervă de 15%. Rezultatul poate varia cu tipul de cuantizare, contextul, memoria disponibilă și motorul de inferență. Istoricul notificărilor păstrează ultimele 40 de evenimente observate în filă și se resetează la reîncărcare.
 
 Nu am pornit sau oprit serviciile utilizatorului pentru a verifica animațiile și nu am șters istoricul de benchmark.
+
+## Transcriere în română
+
+Am testat voce reală pe intrarea Digital Microphone prin PipeWire cu Whisper Base și Small pe CPU. Detectarea automată a confundat româna cu italiana într-o probă. Cu limba română selectată explicit, Small a recunoscut o parte din frază, dar a greșit două cuvinte. Filtrul a introdus o eroare suplimentară și este dezactivat implicit. În Chrome am verificat separat înregistrarea cu o sursă simulată și încărcarea modelului Small cu româna selectată.

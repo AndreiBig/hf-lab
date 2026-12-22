@@ -3,6 +3,8 @@ const start=panel.querySelector('.micStart'),label=start.querySelector('span')
 const cancel=panel.querySelector('.micCancel'),select=panel.querySelector('select')
 const status=panel.querySelector('small'),level=panel.querySelector('meter')
 const devices=navigator.mediaDevices
+const source=panel.closest('#mediaStudio')?'#speechClip':'#composer'
+const hasFile=()=>document.querySelector(source+' [aria-label*="Remove"], '+source+' audio[src]')
 let current=null,disposed=false
 async function listInputs(){
     try{
@@ -36,7 +38,7 @@ function finish(discard){
 cancel.onclick=()=>finish(true)
 start.onclick=async()=>{
     if(current){finish(false);return}
-    if(document.querySelector('#composer [aria-label*="Remove"]')){
+    if(hasFile()){
         status.textContent='Elimină atașamentul existent înainte de înregistrare.'
         return
     }
@@ -74,8 +76,8 @@ start.onclick=async()=>{
                 status.textContent='Nu se aude semnal. Alege alt microfon din listă și încearcă din nou.'
                 return
             }
-            const input=document.querySelector('#composer input[type=file]')
-            if(!input||document.querySelector('#composer [aria-label*="Remove"]')){
+            const input=document.querySelector(source+' input[type=file]')
+            if(!input||hasFile()){
                 status.textContent='Nu pot adăuga înregistrarea. Verifică atașamentele.'
                 return
             }

@@ -85,3 +85,21 @@ def prepare(files, image_uri):
             labels.append(f"video · {len(frames)} cadre în ordine · fără sunet")
         parts.extend({"type": "image_url", "image_url": {"url": url}} for url in urls)
     return parts, ", ".join(labels)
+
+
+def speech_samples(path):
+    """Mono la 16 kHz, cu margini scurte de liniște pentru dictare."""
+    import numpy as np
+    raw = _run("ffmpeg", path, "-vn", "-ac", "1", "-ar", "16000",
+               "-af", "highpass=f=75,afftdn=nr=7:nf=-36:tn=1", "-f", "f32le", "pipe:1")
+    samples = np.frombuffer(raw, dtype="<f4")
+    if len(samples) < 4000 or np.max(np.abs(samples)) < .0005:
+        raise ValueError("Semnal absent sau prea scurt. Alege microfonul integrat și vorbește din nou.")
+    if len(samples) >= 16000:
+        blocks = samples[:len(samples)//800*800].reshape(-1, 800)
+        levels = np.sqrt(np.mean(blocks ** 2, axis=1))
+        threshold = max(.001, min(np.percentile(levels, 15) * 2.5, .15 * levels.max()))
+        active = np.flatnonzero(levels > threshold)
+        if active.size:
+            samples = samples[max(0, (active[0]-10)*800):(active[-1]+11)*800]
+    return samples * min(6., .89 / float(np.max(np.abs(samples))))

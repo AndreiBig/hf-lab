@@ -419,11 +419,27 @@ def build_ui():
                             with gr.Group(visible=False) as image_box:
                                 g_image = gr.Image(type="pil", label="Imagine")
                             with gr.Group(visible=False) as audio_box:
-                                g_audio = gr.Audio(type="filepath", label="Audio · fișier sau microfon", sources=["upload", "microphone"])
+                                g_language = gr.Radio([("Română", "ro"), ("Detectare automată", "auto")],
+                                                      value="ro", label="Limba pentru Whisper multilingv")
+                                g_clean = gr.Checkbox(value=False, label="Reducere zgomot și reglare nivel · Whisper")
+                                gr.HTML((hud.WEB / "recorder.html").read_text(),
+                                        js_on_load=(hud.WEB / "recorder.js").read_text())
+                                g_audio = gr.Audio(type="filepath", label="Audio · fișier sau microfon",
+                                                   sources=["upload"], elem_id="speechClip")
                             g_btn = gr.Button("Rulează", variant="primary")
                             g_stats = gr.Markdown()
                             g_out = gr.JSON(label="Rezultat")
-                            g_btn.click(_tools.run_generic, [g_text, g_labels, g_image, g_audio], [g_out, g_stats])
+                            transcript = gr.Textbox(label="Transcriere", lines=4, visible=False,
+                                                    interactive=False, buttons=["copy"])
+
+                            def run_studio(text, labels, image, audio, language, clean):
+                                result, stats = _tools.run_generic(text, labels, image, audio, language, clean)
+                                speech = isinstance(result, dict) and isinstance(result.get("text"), str)
+                                return (gr.update(value=None if speech else result, visible=not speech), stats,
+                                        gr.update(visible=speech, value=result["text"] if speech else ""))
+
+                            g_btn.click(run_studio, [g_text, g_labels, g_image, g_audio, g_language, g_clean],
+                                        [g_out, g_stats, transcript])
 
                 vis = [chat_box, generic_box, text_box, image_box, audio_box, imggen_box]
                 local_pick.change(_engine.on_pick_local, local_pick, task_pick)

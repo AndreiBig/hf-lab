@@ -222,8 +222,13 @@ def chat_fn(message, history, api_hist, chat_id, system_prompt, max_new, tempera
             history[think_idx]["metadata"] = {"title": "Gândire", "status": "done",
                                               "duration": round(ttft and (time.time() - t0) or 0, 1)}
         if files and not history[-1]["content"].strip():
-            reason = ("Generare oprită." if STOP.is_set() else
-                      "Modelul nu a trimis un răspuns. Mărește limita de tokeni sau încearcă un fragment mai scurt.")
+            if STOP.is_set():
+                reason = "Generare oprită."
+            elif label == "audio" and not info["reasoning"]:
+                reason = ("Modelul nu a returnat text. Ascultă înregistrarea, verifică dacă vocea se aude "
+                          "și încearcă un fragment mai clar.")
+            else:
+                reason = "Modelul nu a trimis un răspuns. Mărește limita de tokeni sau încearcă un fragment mai scurt."
             yield history[:before_upload], message, reason, previous_api, chat_id
             return
         api_hist += [{"role": "user", "content": content if not files else

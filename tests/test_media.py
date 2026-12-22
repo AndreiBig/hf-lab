@@ -105,3 +105,46 @@ def test_api_declared_inputs(monkeypatch):
     monkeypatch.setattr(servers.httpx, "get", lookup)
     assert servers.input_modalities("http://localhost/v1", "test") == {"audio": False, "vision": True}
     assert servers.input_modalities("http://localhost/v1", "unknown") == {}
+
+
+def test_empty_audio_reply_keeps_draft(monkeypatch):
+    for k, v in dict(task="text-generation", kind="openai", audio=True).items():
+        monkeypatch.setitem(chat.MODEL, k, v)
+    monkeypatch.setattr(chat, "prepare", lambda files, image: ([{"type": "input_audio"}], "audio"))
+    monkeypatch.setattr(chat._engine, "stream_generate", lambda *args: iter([("", 1, 0.1)]))
+    msg = {"text": "Transcrie", "files": ["mic.wav"]}
+    history, draft, status, api, key = list(chat.chat_fn(msg, [], [], None, "", 100, .1, .9, False))[-1]
+    assert draft == msg and "Ascultă înregistrarea" in status
+    assert not history and not api and key is None
+
+
+def test_whisper_is_speech_not_text(tmp_path):
+    from hflab import local
+    (tmp_path / "config.json").write_text('{"architectures":["WhisperForConditionalGeneration"]}')
+    assert local.detect_task(tmp_path) == "automatic-speech-recognition"
+
+
+def test_romanian_transcription(monkeypatch):
+    from hflab import tools
+    from unittest.mock import Mock
+    pipe = Mock(return_value={"text": " Bună ziua! "})
+    pipe.model.config.model_type = "whisper"
+    pipe.model.generation_config.is_multilingual = True
+    for key, value in dict(task="automatic-speech-recognition", kind="hf-pipe", obj=pipe).items():
+        monkeypatch.setitem(tools.MODEL, key, value)
+    result, _ = tools.run_generic("", "", None, "test.wav", "ro")
+    assert result == {"text": "Bună ziua!"}
+    options = pipe.call_args.kwargs["generate_kwargs"]
+    assert options["language"] == "ro" and options["task"] == "transcribe"
+    tools.run_generic("", "", None, "test.wav", "auto")
+    assert "language" not in pipe.call_args.kwargs["generate_kwargs"]
+
+
+def test_preprocess_recording(tmp_path, ffmpeg):
+    path = tmp_path / "test.wav"
+    with wave.open(str(path), "wb") as file:
+        file.setparams((1, 2, 16000, 0, "NONE", ""))
+        file.writeframes(bytes(32000) + b"\x00\x10\x00\x10\x00\xf0\x00\xf0"*4000 + bytes(32000))
+    samples = media.speech_samples(path)
+    assert 16000 < len(samples) < 48000
+    assert 0 < abs(samples).max() < 1
