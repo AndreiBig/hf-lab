@@ -138,6 +138,8 @@ def _measure(prompt, max_new, runs, load_s=None):
                                  round(tps, 1), gpu_used(), human(psutil.Process().memory_info().rss)]))
     with open(BENCH_FILE, "a") as f:
         f.write(json.dumps(d, ensure_ascii=False) + "\n")
+    from . import usage
+    usage.note_speed(tps, toks)
     yield d
 
 

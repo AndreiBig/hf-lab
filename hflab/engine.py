@@ -438,6 +438,8 @@ def _load_model(name, task, device, n_gpu_layers, n_threads, n_ctx, engine, numa
             MODEL.update(name=short_name(name), task=task,
                          device=f"{dev} · {str(dtype).replace('torch.', '')}{MODEL.pop('extra', '')}")
         MODEL["path"] = str(path)
+        from . import usage
+        usage.mark(path)
         if MODEL.get("owned") and SPEED.get("why"):
             MODEL["device"] += f" · ⚠️ fără ajutător: {SPEED['why']}"
         if MODEL.get("owned") and SPEED.get("freed"):

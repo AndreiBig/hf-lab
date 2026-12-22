@@ -6,6 +6,7 @@ import app_manager
 from .core import MODEL
 
 STATE = {"state": "idle", "name": "", "t0": 0.0, "est": 5.0, "pct": 0.0, "desc": "", "took": None, "error": ""}
+CARD_SERVERS = ("llama.cpp", "vllm", "sglang")
 
 
 class Track:
@@ -77,6 +78,8 @@ def held():
     out += [f"Dialog {s}: {p['name']}" for s, p in dialog.PART.items() if p and p.get("owned")]
     active = MODEL.get("name") if MODEL.get("kind") else None  # chatul poate folosi chiar modelul din Ollama / Strata
     out += [f"Ollama: {n}" for n, _ in status.ollama_loaded() if n != active]
+    out += [f"{r[1]}: {m}" for r in console.LAST if r[0] in CARD_SERVERS and r[5] and MODEL.get("owned") != r[0]
+            for m in (r[3] or []) if m != active]
     out += [f"Strata: {m}" for r in console.LAST if r[0] == "strata" for m in (r[3] or []) if m != active]
     return out
 
@@ -96,6 +99,10 @@ def free_all():
         if compare.CMP[side]:
             done.append(f"Comparație {side}")
             compare.cmp_stop(side)
+    for key in CARD_SERVERS:  # pornite de pe cardul interfeței, nu din Testare
+        if app_manager.server_running(key):
+            (done if app_manager.stop(key).startswith("⏹️") else failed).append(app_manager.APPS[key]["label"])
+            console.LAST[:] = [r for r in console.LAST if r[0] != key]
     if any(p and p.get("owned") for p in dialog.PART.values()):
         done.append("Dialog AI")
         dialog.unload_models()

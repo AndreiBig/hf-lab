@@ -74,7 +74,8 @@ def state(key):
         have = bool(manager.find(key))
         return bool(url), ("Pornit · :" + url.rsplit(":", 1)[-1] if url else "Oprit" if have else "Neinstalat")
     if face_setup.can(key) and face_setup.busy(key):
-        return False, "Se instalează…"
+        removing = key != "unsloth" and manager.JOB["action"] == "Dezinstalare"
+        return False, "Se dezinstalează…" if removing else "Se instalează…"
     if key == "unsloth":
         if lora.running():
             return True, "Antrenare în curs"
@@ -107,7 +108,7 @@ def _card(key, chosen, number):
           {hologram}<strong>{escape(name)}</strong><small class="faceState">{escape(status)}</small>
           <span>{escape(what)}</span></button>
         <div class="faceRow"><button type="button" data-op="models">Modele · {number}</button>{second}</div>
-        {face_run.row(key)}{face_run.tip_row(key)}{face_setup.button(key)}</article>'''
+        {face_run.row(key)}{face_run.speed_row(key)}{face_run.tip_row(key)}{face_setup.button(key)}{face_setup.extras(key)}</article>'''
 
 
 def html():
@@ -129,7 +130,7 @@ def refresh(old):
 def follow(old_cards, old_bar):
     """Urmărește instalările: bara în fiecare secundă, cardurile doar când se schimbă starea lor."""
     import gradio as gr
-    bar = face_setup.progress() + face_run.progress()
+    bar = face_run.question() + face_setup.progress() + face_run.progress()
     if bar == old_bar:
         return (gr.skip(),) * 4
     modes = [re.findall(r'data-mode="\w+"', b or "") for b in (bar, old_bar)]

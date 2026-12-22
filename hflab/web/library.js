@@ -39,7 +39,14 @@ element.addEventListener('click',e=>{
     if(!button)return
     if(button.dataset.filter){filter=button.dataset.filter; organize(); return}
     const action = button.dataset.op
-    if(['runmodel','measure','pairmodel','findmodel','rescan','allmodels','strata'].includes(action)){
+    if(button.dataset.ask&&!button.dataset.asked){ // prima apăsare arată cât spațiu ocupă copia
+        const title=button.textContent
+        button.dataset.asked='1'
+        button.textContent=button.dataset.ask
+        setTimeout(()=>{delete button.dataset.asked;button.textContent=title},8000)
+        return
+    }
+    if(['runmodel','measure','pairmodel','findmodel','rescan','allmodels','strata','toollama'].includes(action)){
         trigger(action,{model:button.closest('.unit')?.dataset.model})
         if(!['rescan','allmodels'].includes(action)) window.scrollTo(0,0)
     }

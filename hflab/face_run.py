@@ -9,7 +9,7 @@ from html import escape
 import app_manager as manager
 import hf_apps
 import library
-from . import console, local, lora, prefs
+from . import console, local, lora, prefs, usage
 from .core import MODEL, MODELS_DIR, api, human
 
 FITS = "încape pe placă"
@@ -115,6 +115,16 @@ def row(key):
     return f'<div class="faceRun">{pick}{buttons}</div>' if buttons else ""
 
 
+def speed_row(key):
+    """Viteza măsurată la ultimul răspuns sau benchmark pe interfața aceasta."""
+    last = usage.speed(key)
+    if not last:
+        return ""
+    rate = f"{last['rate']:g}".replace(".", ",")
+    name = last["model"].rsplit("/", 1)[-1]
+    return (f'<div class="faceSpeed"><b>{rate} tok/s</b><span>{escape(name)} · {escape(last["date"])}</span></div>')
+
+
 def _busy():
     from . import chat, dialog, loading
     return ("se încarcă un model" if loading.STATE["state"] == "loading" else "se generează un răspuns" if chat.generating
@@ -130,14 +140,95 @@ def _plain(text):
     return re.sub(r"[*`]|^[❌⚠️ℹ️☝️]+\s*", "", text or "").strip()
 
 
-def start(key, model=None):
-    """Pornește serverul; întoarce o avertizare sau un text gol."""
+HEAVY = ("llama.cpp", "strata", "vllm", "sglang")
+ASK = {"key": None, "model": None, "text": "", "t": 0.0}  # pornirea care așteaptă decizia utilizatorului
+GB = 2 ** 30
+
+
+def _need(key, model):
+    """(octeți pe placă, octeți în total) necesari, estimativ."""
+    vram = local.mem_totals()[0]
+    if key == "strata":
+        return vram * .7, 0  # Strata își împarte singură modelul între placă, RAM și SSD
+    size = engine_size(model)
+    if key in ("vllm", "sglang"):
+        return vram * .85, 0  # rezervă de la început aproape toată placa
+    return min(size * 1.15 + .6 * GB, vram * .85), size * 1.1
+
+
+def engine_size(model):
+    from . import engine
+    return engine.model_size(model) if model else 0
+
+
+def obstacle(key, model):
+    """De ce ar merge prost pornirea acum: cine ocupă placa sau cât RAM lipsește. Gol dacă e loc."""
+    import psutil
+    from . import loading, ollama
+    if key not in HEAVY:
+        return ""
+    card, total = _need(key, model)
+    free = ollama.gpu_free() if local.mem_totals()[0] else None
+    held = ", ".join(loading.held())
+    if free is not None and free < card:
+        who = f"Ocupată de: {held}." if held else "Este ocupată de alte programe."
+        return f"Placa are liberi {human(free)}, iar modelul are nevoie de ~{human(card)}. {who}"
+    ram = psutil.virtual_memory().available
+    if total > (free or 0) + ram:
+        return (f"Modelul are nevoie de ~{human(total)}, iar liberi sunt {human((free or 0) + ram)} pe placă și în RAM. "
+                + (f"În memorie: {held}." if held else "Ar merge foarte lent, citind de pe disc."))
+    return ""
+
+
+def question():
+    """Întrebarea de sus când nu e loc în memorie; dispare după două minute."""
+    key = ASK["key"]
+    if not key or time.time() - ASK["t"] > 120:
+        return ""
+    from . import loading
+    free = '<button type="button" data-op="freerun">Golește și pornește</button>' if loading.held() else ""
+    return (f'<div class="loadBar" data-mode="ask" data-face="{escape(key)}" role="alert"><div class="loadLine">'
+            f'<b>{escape(manager.APPS[key]["label"])} nu a pornit încă</b><span>Memorie puțină</span></div>'
+            f'<small>{escape(ASK["text"])}</small>{free}<button type="button" data-op="anyway">Pornește oricum</button>'
+            f'<button type="button" data-op="forget">Renunță</button></div>')
+
+
+def forget():
+    ASK.update(key=None, model=None, text="")
+
+
+def answer(op):
+    """Răspunsul la întrebare: „freerun” golește memoria întâi, „anyway” pornește direct."""
+    from . import loading, ollama
+    key, model = ASK["key"], ASK["model"]
+    if not key:
+        return "Întrebarea nu mai este valabilă. Apasă din nou Pornește."
+    if op == "freerun":
+        text = loading.free_all()
+        if text.startswith("⚠️"):
+            return _plain(text)
+        card = _need(key, model)[0]
+        for _ in range(20):  # driverul eliberează memoria în câteva secunde
+            if (ollama.gpu_free() or card) >= card:
+                break
+            time.sleep(.5)
+    forget()
+    return start(key, model, force=True)
+
+
+def start(key, model=None, force=False):
+    """Pornește serverul; întoarce o avertizare sau un text gol. Dacă nu e loc în memorie, pune întâi întrebarea."""
     from . import interfaces, servers
     if key not in manager.APPS or not manager.find(key):
         return "Interfața nu este instalată."
     if key in ("llama.cpp", "strata", "vllm", "sglang") and _busy():
         return f"Nu am pornit nimic: {_busy()}."
     model = _model(key, model)
+    why = "" if force else obstacle(key, model)
+    if why:
+        ASK.update(key=key, model=model, text=why, t=time.time())
+        return ""
+    forget()
     if key == "strata":
         text = interfaces.strata_action(model)[0]
     elif key == "openwebui" or not manager.APPS[key].get("needs_model"):
@@ -145,6 +236,8 @@ def start(key, model=None):
     else:
         text = console.act(key, "start", model)
     started = text.startswith(("🟢", "⏳", "Pornire solicitată")) or not text
+    if started and model:
+        usage.mark(model)
     return "" if started else _plain(text)
 
 

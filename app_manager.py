@@ -199,6 +199,13 @@ def _llamacpp_install(opts):
         with tarfile.open(arc) as t:
             t.extractall(new, filter="data")
         arc.unlink()
+    exe = next(new.glob("**/llama-server"), None)
+    libs = ":".join([str(exe.parent)] + glob.glob(str(new / "cudart-*"))) if exe else ""
+    test = exe and subprocess.run([str(exe), "--version"], capture_output=True, text=True, timeout=60,
+                                  env=dict(os.environ, LD_LIBRARY_PATH=libs))
+    if not test or test.returncode != 0:
+        shutil.rmtree(new)
+        raise RuntimeError("versiunea nouă nu pornește pe acest calculator; am păstrat-o pe cea veche")
     if d.exists():  # versiunea veche se șterge abia după ce cea nouă e gata
         shutil.rmtree(d)
     new.rename(d)
@@ -424,7 +431,42 @@ def _strata_install(opts):
     if not want or want != got:
         raise RuntimeError("instalatorul descărcat nu corespunde sumei de control a versiunii; nu l-am rulat")
     log("Suma de control a instalatorului: ok.")
+    old = installed_version("strata")
     run(["sh", str(d / "install.sh")], cwd=str(d))
+    try:
+        run([str(LOCAL_BIN / "strata"), "--version"])
+    except Exception:
+        if old:
+            _strata_link(old)
+            log(f"Am revenit la versiunea {old}.")
+        raise
+    if old and old != installed_version("strata"):
+        write_info("strata", previous=old)
+
+
+def _strata_link(version):
+    """Pune versiunea dată ca versiune curentă (instalatorul le păstrează pe cele vechi alături)."""
+    target = STRATA_DATA / "terminal" / version
+    if not (target / "bin/strata").is_file():
+        raise RuntimeError(f"versiunea {version} nu mai este pe disc")
+    tmp = STRATA_DATA / "terminal/current.nou"
+    tmp.unlink(missing_ok=True)
+    tmp.symlink_to(target)
+    os.replace(tmp, STRATA_DATA / "terminal/current")
+
+
+def previous_version(key):
+    """Versiunea la care se poate reveni după o actualizare, dacă mai e pe disc."""
+    old = read_info(key).get("previous") if key == "strata" else None
+    ok = old and old != installed_version(key) and (STRATA_DATA / "terminal" / old / "bin/strata").is_file()
+    return old if ok else None
+
+
+def go_back(key):
+    old = previous_version(key)
+    if not old:
+        return "Nu există o versiune anterioară."
+    return start_job(key, "Revenire", lambda: _strata_link(old))
 
 
 def _strata_uninstall(opts):

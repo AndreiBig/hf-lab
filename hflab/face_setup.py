@@ -16,8 +16,10 @@ DETAILS = {
 }
 NEW_GPU = ("unsloth", "vllm", "sglang")  # cer o placă NVIDIA cu CC 7.0+ (P5000 are 6.1)
 UPDATABLE = ("strata", "unsloth", "openwebui", "jan", "llama.cpp")
-ACTIONS = ("Instalare", "Actualizare", "Descărcare model")
-DONE = {"Instalare": "Instalat", "Actualizare": "Actualizat", "Descărcare model": "Model descărcat"}
+ACTIONS = ("Instalare", "Actualizare", "Dezinstalare", "Revenire", "Descărcare model", "Copiere model")
+CHANGES = ACTIONS[:4]  # cele care schimbă aplicația însăși
+DONE = {"Instalare": "Instalat", "Actualizare": "Actualizat", "Descărcare model": "Model descărcat",
+        "Copiere model": "Model copiat", "Dezinstalare": "Dezinstalat", "Revenire": "Versiunea veche e din nou activă"}
 SHOW_DONE = 30  # secunde cât rămâne pe ecran mesajul de reușită
 _ENDED = {}  # (cheie, rulare) → momentul când am văzut că s-a terminat
 
@@ -38,7 +40,7 @@ def busy(key):
     if key == "unsloth":
         p = lora.INSTALL["proc"]
         return bool(p and p.poll() is None)
-    return manager.JOB["status"] == "running" and manager.JOB["app"] == key and manager.JOB["action"] in ACTIONS[:2]
+    return manager.JOB["status"] == "running" and manager.JOB["app"] == key and manager.JOB["action"] in CHANGES
 
 
 def new_version(key):
@@ -65,7 +67,7 @@ def button(key):
     if key != "unsloth" and manager.APPS[key]["root"]:
         ask += " · cere parola"
     if busy(key):
-        return '<div class="faceSetup"><button type="button" disabled>Se instalează…</button></div>'
+        return '<div class="faceSetup"><button type="button" disabled>Se lucrează…</button></div>'
     return (f'<div class="faceSetup"><button type="button" data-op="install" data-ask="{escape(ask)}"'
             f' aria-label="{title} {escape(_name(key))}">{title}</button></div>')
 
@@ -83,8 +85,8 @@ def install(key):
     if key == "unsloth":
         if lora.running():
             return "Așteaptă să se termine antrenarea, apoi actualizează Unsloth."
-        lora.unsloth_install()
-        return ""
+        text = lora.unsloth_install()
+        return text if (text or "").startswith("⚠️") else ""
     if have and key not in UPDATABLE:
         return f"{_name(key)} este deja instalat."
     if have:
@@ -96,6 +98,50 @@ def install(key):
         text = manager.update(key)
     else:
         text = manager.install(key)
+    return "" if text.startswith("⏳") else text
+
+
+def extras(key):
+    """Rândul discret de jos: revenirea la versiunea veche și dezinstalarea."""
+    if not can(key) or not installed(key) or busy(key):
+        return ""
+    old = manager.previous_version(key)
+    back = f'<button type="button" data-op="back" data-ask="Confirmă: {escape(old)}">Revino la {escape(old)}</button>' if old else ""
+    root = key != "unsloth" and manager.APPS[key]["root"]
+    ask = "Confirmă: cere parola" if root else "Confirmă dezinstalarea"
+    return (f'<div class="faceMore">{back}<button type="button" data-op="remove" data-ask="{ask}"'
+            f' aria-label="Dezinstalează {escape(_name(key))}">Dezinstalează</button></div>')
+
+
+def _occupied(key):
+    from . import face_run, interfaces
+    if manager.JOB["status"] == "running":
+        return "rulează altă instalare"
+    if key == "strata" and interfaces.strata_online():
+        return "Strata rulează; oprește-o întâi"
+    if key != "openwebui" and key in manager.APPS and manager.server_running(key):
+        return f"{_name(key)} rulează; oprește-l întâi"
+    return face_run._busy()
+
+
+def back(key):
+    why = _occupied(key)
+    text = f"Nu am schimbat nimic: {why}." if why else manager.go_back(key)
+    return "" if text.startswith("⏳") else text
+
+
+def remove(key):
+    """Dezinstalează aplicația; modelele, conturile și conversațiile rămân. Întoarce o avertizare sau un text gol."""
+    if not can(key) or not installed(key):
+        return "Interfața nu este instalată."
+    why = "se instalează acum" if busy(key) else _occupied(key)
+    if why:
+        return f"Nu am dezinstalat nimic: {why}."
+    if key == "unsloth":
+        lora.unsloth_uninstall()
+        lora.INSTALL["proc"] = None
+        return ""
+    text = manager.uninstall(key)
     return "" if text.startswith("⏳") else text
 
 
@@ -123,7 +169,7 @@ def _state(key):
             lines = []
         code = p.poll()
         mode = "loading" if code is None else "ready" if code == 0 else "error"
-        return mode, None, "Anulat." if code and code < 0 else (lines or [""])[-1], p.pid
+        return mode, None, "Anulat." if code and (code < 0 or code == 143) else (lines or [""])[-1], p.pid
     job = manager.JOB
     if job["app"] != key or job["action"] not in ACTIONS or job["status"] == "idle":
         return None
@@ -146,7 +192,7 @@ def progress():
         width = pct if mode == "loading" and pct is not None else 100
         detail = line[-180:]
         if mode == "ready":
-            detail = DETAILS.get(key, "") if key == "unsloth" or manager.JOB["action"] in ACTIONS[:2] else ""
+            detail = DETAILS.get(key, "") if key == "unsloth" or manager.JOB["action"] in CHANGES[:2] else ""
         stop = (f'<button type="button" data-op="cancel" data-face="{escape(key)}">Anulează</button>'
                 if mode == "loading" else "")
         out.append(f'<div class="loadBar" data-mode="{mode}"><div class="loadLine"><b>{escape(_name(key))}</b>'

@@ -24,6 +24,7 @@ def clean(monkeypatch, tmp_path):
     monkeypatch.setattr(local, "mem_totals", lambda: (8 * GB, 31 * GB))
     monkeypatch.setattr(local, "local_choices", lambda: [
         ("mare · placă + RAM", "mare-Q4_K_M.gguf"), ("mic · încape pe placă", "mic-Q4_K_M.gguf")])
+    monkeypatch.setattr(face_run, "obstacle", lambda key, model: "")  # memoria reală nu contează aici
     monkeypatch.setitem(chat.__dict__, "generating", 0)
     for key, value in dict(MODEL).items():
         monkeypatch.setitem(MODEL, key, None if key in ("kind", "name", "owned", "obj") else value)

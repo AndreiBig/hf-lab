@@ -93,7 +93,7 @@ def models_dirs():
     dirs += [Path("/usr/share/ollama/.ollama/models"), Path.home() / ".ollama/models"]
     out = []
     for d in dirs:
-        if (d / "manifests").is_dir() and d.resolve() not in [x.resolve() for x in out]:
+        if ((d / "manifests").is_dir() or (d / "manifests-v2").is_dir()) and d.resolve() not in [x.resolve() for x in out]:
             out.append(d)
     return out
 
@@ -110,37 +110,66 @@ def _is_gguf(p):
         return False
 
 
+def manifests():
+    """[(folder Ollama, nume ca în API, manifest GGUF, toate digesturile)] din formatul vechi și din cel nou.
+
+    Versiunile noi scriu în manifests-v2 (legături spre blobs/); modelele create local apar doar acolo."""
+    out = {}
+    for root in models_dirs():
+        for tree in ("manifests-v2", "manifests"):
+            for mf in sorted((root / tree).rglob("*")):
+                host, *rest = mf.relative_to(root / tree).parts
+                if len(rest) < 2 or not mf.is_file():
+                    continue
+                parts = [p for p in rest[:-1] if p != "library"]
+                name = "/".join(parts if host in ("registry.ollama.ai", "ollama.com") else [host, *parts]) + ":" + rest[-1]
+                if (root, name) in out:
+                    continue
+                try:
+                    man = json.loads(mf.read_text())
+                    main, sizes = man, {}
+                    if "manifests" in man:  # un model cu mai multe variante (GGUF, MLX)
+                        main = None
+                        for x in man["manifests"]:
+                            f = _blob(root, x["digest"])
+                            if f.exists():  # doar varianta descărcată e pe disc
+                                one = json.loads(f.read_text())
+                                sizes.update({i["digest"]: i["size"] for i in [one["config"], *one["layers"]]})
+                                main = one if main is None or x.get("format") == "gguf" else main
+                    if not main:
+                        continue
+                    sizes.update({i["digest"]: i["size"] for i in [main["config"], *main["layers"]]})
+                except (OSError, ValueError, KeyError):
+                    continue
+                out[root, name] = (root, name, main, {d: s for d, s in sizes.items() if _blob(root, d).exists()})
+    return list(out.values())
+
+
 def list_models():
     """[{name, file, mmproj, quant, family, size}] modelele GGUF de chat ale lui Ollama, citite din manifeste."""
     out = []
-    for root in models_dirs():
-        for mf in (root / "manifests").rglob("*"):
-            if not mf.is_file():
-                continue
-            try:
-                man = json.loads(mf.read_text())
-                cfg = json.loads(_blob(root, man["config"]["digest"]).read_text())
-            except Exception:
-                continue
-            fam = cfg.get("model_family", "")
-            if fam in EMBED_FAMILIES:
-                continue  # modelele de embeddings nu sunt de chat
-            layers = {l["mediaType"].rsplit(".", 1)[-1]: l for l in man.get("layers", [])}
-            if "model" not in layers:
-                continue
-            f = _blob(root, layers["model"]["digest"])
-            if not _is_gguf(f):
-                continue  # formatele noi ale lui Ollama (nu GGUF) nu pot fi citite de llama.cpp
-            rel = mf.relative_to(root / "manifests").parts  # registry/namespace/model/tag
-            repo = "/".join(p for p in rel[1:-1] if p != "library")
-            quant = cfg.get("file_type", "")
-            quant = "" if quant in ("unknown", "") else quant
-            if not quant and re.match(r"(?i)q\d|iq\d|f16|bf16", rel[-1]):
-                quant = rel[-1].upper()
-            name = f"{repo}:{rel[-1]}"
-            out.append({"name": name, "file": f,
-                        "mmproj": _blob(root, layers["projector"]["digest"]) if "projector" in layers else None,
-                        "quant": quant, "family": fam, "size": f.stat().st_size})
+    for root, name, man, _ in manifests():
+        try:
+            cfg = json.loads(_blob(root, man["config"]["digest"]).read_text())
+        except Exception:
+            continue
+        fam = cfg.get("model_family", "")
+        if fam in EMBED_FAMILIES:
+            continue  # modelele de embeddings nu sunt de chat
+        layers = {l["mediaType"].rsplit(".", 1)[-1]: l for l in man.get("layers", [])}
+        if "model" not in layers:
+            continue
+        f = _blob(root, layers["model"]["digest"])
+        if not _is_gguf(f):
+            continue  # formatele noi ale lui Ollama (nu GGUF) nu pot fi citite de llama.cpp
+        tag = name.rsplit(":", 1)[-1]
+        quant = cfg.get("file_type", "")
+        quant = "" if quant in ("unknown", "") else quant
+        if not quant and re.match(r"(?i)q\d|iq\d|f16|bf16", tag):
+            quant = tag.upper()
+        out.append({"name": name.removeprefix("hf.co/"), "file": f,
+                    "mmproj": _blob(root, layers["projector"]["digest"]) if "projector" in layers else None,
+                    "quant": quant, "family": fam, "size": f.stat().st_size})
     return out
 
 

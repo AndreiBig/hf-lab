@@ -40,7 +40,7 @@ import hflab.recommend as _recommend
 
 
 # ----------------------------------------------------------------------------- UI
-from . import hud, catalog, console as ops, visuals, interfaces, loading, face_run, face_setup
+from . import hud, catalog, console as ops, visuals, interfaces, loading, face_run, face_setup, disk
 CSS = hud.CSS + (hud.WEB / "chatlist.css").read_text() + (hud.WEB / "dialog.css").read_text() + (hud.WEB / "interfaces.css").read_text()
 
 def build_ui():
@@ -196,6 +196,18 @@ def build_ui():
                     local_df.change(hud.cards, None, deck, show_progress="hidden")
                     refresh_local.click(_local.local_table, None, [local_df, local_info])
                     removal = del_btn.click(_local.delete_local, del_name, [del_msg, local_df, local_info])
+
+                with gr.Accordion("Curățenie pe disc", open=False, elem_id="diskArea") as disk_area:
+                    disk_view = gr.HTML(js_on_load=(hud.WEB / "disk.js").read_text())
+                    disk_msg = gr.Markdown()
+
+                    def on_wipe(evt: gr.EventData):
+                        ok, text = disk.wipe(evt.id)
+                        return ("✅ " if ok else "⚠️ ") + text, disk.html()
+
+                    disk_area.expand(disk.html, None, disk_view)
+                    disk_view.wipe(on_wipe, None, [disk_msg, disk_view], show_progress="hidden",
+                                   concurrency_id="disk", concurrency_limit=1).then(hud.cards, None, deck, show_progress="hidden")
 
                 with gr.Accordion("Explorator HDD și biblioteci externe", open=False):
                     _drives = library.drives()
@@ -994,6 +1006,28 @@ def build_ui():
                     event.then(ops.monitor, None, node_out, show_progress="hidden").then(
                         interfaces.refresh, face_seen, [faces, face_seen], show_progress="hidden")
 
+                def simple(action):
+                    def run(old, bar, evt: gr.EventData):
+                        warning = action(evt.face)
+                        if warning:
+                            gr.Warning(warning)
+                        return interfaces.follow(old, bar)
+                    return run
+
+                def on_answer(op):
+                    def run(old, bar):
+                        warning = face_run.forget() if op == "forget" else face_run.answer(op)
+                        if warning:
+                            gr.Warning(warning)
+                        return interfaces.follow(old, bar)
+                    return run
+
+                after(faces.remove(simple(face_setup.remove), [face_seen, bar_seen], follow_out, show_progress="hidden"))
+                after(faces.back(simple(face_setup.back), [face_seen, bar_seen], follow_out, show_progress="hidden"))
+                for op in ("freerun", "anyway", "forget"):
+                    after(getattr(face_bar, op)(on_answer(op), [face_seen, bar_seen], follow_out, show_progress="hidden").then(
+                        lambda: _engine.task_visibility(None) if not MODEL["kind"] else (gr.skip(),) * len(vis), None, vis,
+                        show_progress="hidden"))
                 after(faces.run(on_run, [face_seen, bar_seen], follow_out, show_progress="hidden"))
                 for source in (faces, face_bar):
                     after(source.halt(on_halt, None, vis, show_progress="hidden"))
@@ -1086,6 +1120,10 @@ def build_ui():
             answer, *views = _servers.server_connect(url, model, "")
             return answer, gr.Tabs(selected="testare"), *views
 
+        def ollama_card(evt: gr.EventData):
+            yield from disk.send_to_ollama(evt.model)
+
+        deck.toollama(ollama_card, None, act_msg, show_progress="hidden").then(hud.cards, None, deck, show_progress="hidden")
         deck.strata(strata_card, None, [act_msg, tabs, *vis])
         flight.freemodel(loading.free_all, None, load_msg, show_progress="hidden").then(
             lambda: _engine.task_visibility(None) if not MODEL["kind"] else (gr.skip(),) * len(vis), None, vis,

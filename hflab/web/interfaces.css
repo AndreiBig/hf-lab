@@ -33,11 +33,33 @@
 #sections .faceRun button[data-op=halt]{border-color:var(--line);background:transparent;color:#d6e6f7}
 #sections .faceRun button:disabled{opacity:.55;cursor:default}
 .faceRun select:focus-visible{outline:2px solid var(--a);outline-offset:2px}
-.faceTip{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 18px 14px;padding-top:11px;border-top:1px solid var(--line);font:12px/1.45 system-ui;color:#a6bad2}
+.faceTip{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 18px;padding:11px 0 14px;border-top:1px solid var(--line);font:12px/1.45 system-ui;color:#a6bad2}
 .faceTip span{min-width:0;overflow-wrap:anywhere}
 .faceTip b{color:#d6e6f7}
 .faceTip i{flex:none;font-style:normal;color:#57fbc1}
 #sections .faceTip button{flex:none;min-height:34px;padding:4px 12px;border-radius:9px;border:1px solid color-mix(in srgb,var(--beam) 45%,transparent);background:transparent;color:var(--beam);font:600 12px system-ui;cursor:pointer}
+.faceSpeed{display:flex;gap:9px;align-items:baseline;padding:0 18px 12px;font:12px/1.4 system-ui;color:#a6bad2}
+.faceSpeed b{flex:none;font:600 13px var(--mono);color:var(--beam)}
+.faceSpeed span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.faceMore{display:flex;justify-content:center;gap:16px;padding:0 18px 13px;margin-top:-4px}
+#sections .faceMore button{background:transparent;border:0;padding:6px 4px;font:12px system-ui;color:#a6bad2;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+#sections .faceMore button:hover{color:#eef6ff}
+.loadBar[data-mode=ask]{--tone:#ffcf70;border-color:#ffcf70}
+#sections #faceBar button[data-op=freerun]{border-color:var(--a);color:#f0f8ff;margin-right:8px}
+#sections #faceBar button[data-op=anyway]{margin-right:8px}
+.diskTotals{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px}
+.diskTotals span{display:grid;gap:3px;padding:11px 16px;border:1px solid var(--line);border-radius:12px;background:#07101f;font:12px system-ui;color:#a6bad2}
+.diskTotals b{font:600 17px var(--mono);color:#eef6ff}
+#sections .diskView ul{list-style:none;margin:0;padding:0}
+#sections .diskView li{display:flex;align-items:center;gap:14px;margin:0;padding:11px 4px;border-top:1px solid var(--line)}
+.diskView li div{flex:1;min-width:0;display:grid;gap:3px;overflow-wrap:anywhere}
+.diskView strong{font:600 14px system-ui;color:#eef6ff}
+.diskView small,.diskView i{font:12px/1.4 system-ui;color:#a6bad2}
+.diskView em{font:600 12px system-ui;color:#ffcf70}
+.diskView li>b{flex:none;font:13px var(--mono);color:#d6e6f7}
+.diskView li>i{flex:none;max-width:130px}
+#sections .diskView button{flex:none;min-height:36px;padding:5px 14px;border:1px solid var(--line);border-radius:10px;background:transparent;color:#d6e6f7;font:600 12px system-ui;cursor:pointer}
+#sections .diskView button[data-asked]{border-color:#ff7a70;color:#ff9d95}
 #faceBar .loadBar{margin-bottom:10px}
 #sections #faceBar button{margin-top:9px;padding:7px 16px;border:1px solid var(--line);border-radius:10px;background:transparent;color:#d6e6f7;font:600 13px system-ui;cursor:pointer}
 .faceFilter{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:11px 15px;margin-bottom:18px;border:1px solid var(--a);border-radius:12px;background:var(--line);color:#d6e6f7}

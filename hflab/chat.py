@@ -25,6 +25,7 @@ from huggingface_hub.utils import GatedRepoError, RepositoryNotFoundError, HfHub
 from hflab.core import *  # noqa: F401,F403
 import hflab.engine as _engine
 import hflab.memory as _memory
+import hflab.usage as _usage
 
 
 CHATS_DIR = BASE / "chats"
@@ -240,6 +241,7 @@ def chat_fn(message, history, api_hist, chat_id, system_prompt, max_new, tempera
                             params={"max_new": max_new, "temperature": temperature, "top_p": top_p})
         elapsed = time.time() - t0 - (ttft or 0)
         last_rate = round(n / elapsed, 1) if n and elapsed > 0 else None
+        _usage.note_speed(last_rate, n)
         used = est_tokens([{"role": "system", "content": system}] + api_hist)
         ctx_note = f" · context ~{used:,} / {ctx_size():,}".replace(",", ".")
         yield history, empty, _engine.stats_line(n, ttft, time.time() - t0) + ctx_note + note, api_hist, chat_id

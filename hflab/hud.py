@@ -6,6 +6,7 @@ import re
 import subprocess
 import psutil
 import gradio as gr
+import app_manager as manager
 import library
 from . import local, engine, chat, loading
 from .core import MODELS_DIR, MODEL, human
@@ -32,6 +33,9 @@ def activities():
         items.append(("testare", "Încărcare model", loading.STATE["name"], loading.percent()))
     if chat.generating:
         items.append(("testare", "Generare", engine.short_name(MODEL["name"] or ""), None))
+    job = manager.JOB
+    if job["status"] == "running" and job["app"] in manager.APPS:
+        items.append(("servere", job["action"], manager.APPS[job["app"]]["label"], job["progress"] and round(job["progress"])))
     if dialog.RUN["running"]:
         items.append(("dialog", "Dialog AI", "Conversație în curs", None))
     if lora.running():
@@ -145,6 +149,9 @@ def model_card(value):
         actions += f'<button data-op="measure" aria-label="Benchmark" title="Benchmark">{glyph("bench")}</button>'
     if gguf:
         actions += f'<button data-op="pairmodel" aria-label="Compară" title="Compară">{glyph("compare")}</button>'
+        if not str(value).startswith("_ollama/") and not library.SHARD.search(path.name) and manager.find("ollama"):
+            actions += (f'<button data-op="toollama" data-ask="Copiază {human(size)}" aria-label="Trimite în Ollama"'
+                        f' title="Trimite în Ollama">În Ollama</button>')
     if missing:
         actions = '<button data-op="findmodel">Caută modelul</button>'
     return f"""<article class="unit {kind}" data-model="{escape(str(value))}" data-size="{size}"

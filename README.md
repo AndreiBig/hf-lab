@@ -63,10 +63,19 @@ se instalează de pe card, cu progres și anulare. Tot pe card:
 
 - **Pornește / Oprește / Deschide în chat**, cu alegerea modelului (reținută între reporniri).
 - **Actualizează la …** apare doar când există o versiune mai nouă decât cea instalată (verificare la 6 ore).
+  Dacă versiunea nouă de Strata, llama.cpp sau Unsloth nu pornește, rămâne activă cea veche; la Strata poți și reveni
+  manual, cu „Revino la …”.
+- **Verificarea memoriei**: dacă modelul nu are loc, cardul spune ce ocupă placa și oferă „Golește și pornește”.
+- **Viteza** măsurată la ultimul răspuns sau benchmark pe interfața respectivă (tok/s).
+- **Dezinstalează**: scoate aplicația după confirmare; modelele, conturile și conversațiile rămân.
 - **Recomandat aici**: modelul potrivit pentru placa și memoria calculatorului, cu descărcare de pe card.
 - **Open WebUI** se instalează prin Docker, în containerul `hflab-open-webui`, accesibil doar de pe acest calculator
   (`127.0.0.1`). Conturile și conversațiile stau în volumul Docker cu același nume și rămân la actualizare. Dacă
   Ollama ascultă doar pe `127.0.0.1`, containerul ajunge la el prin legătura HF Lab, deci cât timp HF Lab e pornit.
+
+**Modele instalate → Curățenie pe disc** arată cât ocupă fiecare model din HF Lab, Ollama, Strata și de pe HDD-ul extern,
+dublurile și data ultimei folosiri (înregistrată de la această versiune încolo). Ștergerea e definitivă, câte un model,
+după confirmare; modelele încărcate nu se șterg. Butonul **În Ollama** de pe un model GGUF îl copiază în Ollama.
 
 **Dashboard → Golește modelul** scoate din memorie modelele din Testare, Comparație, Dialog AI, Ollama și Strata
 (fișierele rămân pe disc; Strata trebuie pornită din nou, Ollama reîncarcă singur la prima folosire).
@@ -222,7 +231,8 @@ automată a datelor existente.
   `engine` (încărcare + generare), `chat`, `compare`, `servers`, `tools` (benchmark, sistem), `quality` (test de
   calitate), `prefs` (setări păstrate, notificări), `status` (bara de stare), `ollama` (modelele și memoria lui
   Ollama), `rag` (Documente), `recommend` (recomandări), `ui` (interfața),
-  `interfaces` (filtrul pe interfețe), `face_setup` și `face_run` (instalare, pornire, recomandări pe card), `loading` (bara de încărcare, golirea memoriei).
+  `interfaces` (filtrul pe interfețe), `face_setup` și `face_run` (instalare, pornire, recomandări pe card), `loading` (bara de încărcare, golirea memoriei),
+  `disk` (curățenia pe disc, copierea în Ollama), `usage` (ultima folosire, viteza pe interfață).
 - `hf_apps.py` (aplicațiile HF), `app_manager.py` (instalare aplicații), `library.py` (HDD / biblioteci).
 - Teste: `.venv/bin/python -m pip install -r requirements-dev.txt` apoi `.venv/bin/python -m pytest -q`
   (rapide, fără internet și fără GPU). Rulează automat pe GitHub la fiecare push și pull request.

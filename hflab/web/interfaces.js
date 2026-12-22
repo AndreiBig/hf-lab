@@ -1,5 +1,5 @@
 // numele evenimentelor trebuie scrise aici: Gradio le caută în text
-const events=['install','cancel','run','halt','chat','model','get','see','pick','models','train','opendock']
+const events=['install','cancel','run','halt','chat','model','get','see','pick','models','train','opendock','remove','back','freerun','anyway','forget']
 const press=event=>{
     const button=event.target.closest('button[data-op]')
     if(!button)return
@@ -19,13 +19,13 @@ const press=event=>{
         clearTimeout(button.back)
         delete button.dataset.asked
     }
-    if(['install','run','halt','get'].includes(op)){ // o singură apăsare; cardul redesenat îl reactivează
+    if(['install','run','halt','get','remove','back','freerun','anyway'].includes(op)){ // o singură apăsare; cardul redesenat îl reactivează
         button.disabled=true
         setTimeout(()=>{button.disabled=false},6000)
     }
     if(op==='server')trigger('opendock',{key:face})
     else if(events.includes(op))trigger(op,{face,model:box.querySelector('select')?.value??null})
-    if(['server','models','train','chat','see','install','run'].includes(op))window.scrollTo(0,0)
+    if(['server','models','train','chat','see','install','run','remove','back'].includes(op))window.scrollTo(0,0)
 }
 element.addEventListener('click',press)
 element.addEventListener('change',event=>{

@@ -636,12 +636,20 @@ def unsloth_install():
         return "Instalarea rulează deja…"
     d = unsloth_dir()
     d.mkdir(parents=True, exist_ok=True)
-    (d / "GATA").unlink(missing_ok=True)
+    if shutil.disk_usage(d).free < 15 * 2 ** 30:  # la actualizare, mediul vechi rămâne pe disc până la sfârșit
+        return "⚠️ Nu e loc pe disc: instalarea are nevoie de ~15 GB liberi."
+    if (d / "GATA").exists():
+        (d / "GATA").rename(d / "ERA_GATA")
     py = shutil.which("python3.12") or shutil.which("python3.13") or shutil.which("python3.11") or sys.executable
-    script = (f'set -e; "{py}" -m venv "{d}/venv"; "{d}/venv/bin/python" -m pip install -U pip; '
+    # la actualizare, mediul vechi stă deoparte și revine singur la eșec sau la anulare
+    script = (f'set -e; cd "{d}"; if [ -d venv.vechi ]; then rm -rf venv; mv venv.vechi venv; fi; '
+              f'if [ -e ERA_GATA ]; then mv venv venv.vechi; '
+              f'trap \'c=$?; if [ $c -ne 0 ]; then rm -rf venv; mv venv.vechi venv; touch GATA; '
+              f'echo "Am revenit la versiunea dinainte."; fi; rm -f ERA_GATA\' EXIT; trap "exit 143" TERM; fi; '
+              f'"{py}" -m venv "{d}/venv"; "{d}/venv/bin/python" -m pip install -U pip; '
               f'"{d}/venv/bin/python" -m pip install -U unsloth; '
               f'"{d}/venv/bin/python" -c "import unsloth, torch; print(\'unsloth\', unsloth.__version__, '
-              f'\'torch\', torch.__version__, torch.cuda.is_available())"; touch "{d}/GATA"')
+              f'\'torch\', torch.__version__, torch.cuda.is_available())"; touch "{d}/GATA"; rm -rf venv.vechi')
     log = open(d / "instalare.log", "w")
     INSTALL["proc"] = subprocess.Popen(["bash", "-c", script], stdout=log, stderr=subprocess.STDOUT,
                                        start_new_session=True)
