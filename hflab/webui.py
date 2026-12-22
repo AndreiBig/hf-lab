@@ -83,7 +83,7 @@ HELP = ("Modelele din **Ollama** apar direct în Open WebUI. Ca să apară și m
 # llama.cpp din HF Lab ascultă doar pe 127.0.0.1; containerele nu ajung acolo. Puntea ascultă pe adresa plăcii de rețea
 # Docker (docker0, de obicei 172.17.0.1, nevăzută din rețeaua locală) și trimite totul la 127.0.0.1:8080.
 # În Open WebUI: Admin → Settings → Connections → OpenAI API → http://host.docker.internal:8080/v1
-BRIDGE = {"server": None, "loop": None, "addr": None, "error": ""}
+BRIDGE = {"server": None, "ollama": None, "loop": None, "addr": None, "error": ""}
 LLAMA_PORT = 8080
 CONTAINER_URL = f"http://host.docker.internal:{LLAMA_PORT}/v1"
 
@@ -113,10 +113,10 @@ async def _pipe(reader, writer):
             pass
 
 
-async def _handle(c_reader, c_writer):
+async def _handle(c_reader, c_writer, port=None):
     import asyncio
     try:
-        s_reader, s_writer = await asyncio.open_connection("127.0.0.1", LLAMA_PORT)
+        s_reader, s_writer = await asyncio.open_connection("127.0.0.1", port or LLAMA_PORT)
     except OSError:  # niciun model încărcat în HF Lab
         body = b'{"error":{"message":"HF Lab: niciun model incarcat in llama.cpp"}}'
         c_writer.write(b"HTTP/1.1 503 Service Unavailable\r\nContent-Type: application/json\r\nContent-Length: "
@@ -125,6 +125,14 @@ async def _handle(c_reader, c_writer):
         c_writer.close()
         return
     await asyncio.gather(_pipe(c_reader, s_writer), _pipe(s_reader, c_writer))
+
+
+def _local_ollama():
+    """Portul lui Ollama, dacă ascultă doar pe acest calculator (instalarea obișnuită); altfel None."""
+    from urllib.parse import urlsplit
+    import hf_apps
+    url = urlsplit(hf_apps._ollama_url())
+    return (url.port or 11434) if url.hostname in ("127.0.0.1", "localhost") else None
 
 
 def bridge_start():
@@ -150,6 +158,13 @@ def bridge_start():
                                f"fereastră HF Lab, ceea ce e în regulă)" if e.errno == 98 else str(e))
             ready.set()
             return
+        port = _local_ollama()
+        if port:  # Ollama ascultă doar pe 127.0.0.1: containerele ajung la el tot prin punte
+            try:
+                BRIDGE["ollama"] = loop.run_until_complete(asyncio.start_server(
+                    lambda r, w: _handle(r, w, port), ip, port))
+            except OSError:
+                pass
         ready.set()
         loop.run_forever()
     threading.Thread(target=run, daemon=True, name="webui-bridge").start()
@@ -161,8 +176,10 @@ def bridge_stop():
     srv, loop = BRIDGE["server"], BRIDGE["loop"]
     if srv and loop:
         loop.call_soon_threadsafe(srv.close)
+        if BRIDGE.get("ollama"):
+            loop.call_soon_threadsafe(BRIDGE["ollama"].close)
         loop.call_soon_threadsafe(loop.stop)
-    BRIDGE.update(server=None, loop=None, addr=None, error="")
+    BRIDGE.update(server=None, ollama=None, loop=None, addr=None, error="")
     return bridge_status()
 
 

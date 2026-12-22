@@ -1,23 +1,33 @@
-element.addEventListener('click',event=>{
+// numele evenimentelor trebuie scrise aici: Gradio le caută în text
+const events=['install','cancel','run','halt','chat','model','get','see','pick','models','train','opendock']
+const press=event=>{
     const button=event.target.closest('button[data-op]')
     if(!button)return
-    const face=button.closest('[data-face]').dataset.face
+    const box=button.closest('[data-face]')
+    const face=box.dataset.face
     const op=button.dataset.op
-    if(op==='install'&&!button.dataset.asked){ // prima apăsare arată cât se descarcă
+    if(button.dataset.ask&&!button.dataset.asked){ // prima apăsare arată ce urmează (mărimea descărcării, parola)
         const title=button.textContent
+        const label=button.getAttribute('aria-label')
         button.dataset.asked='1'
         button.textContent=button.dataset.ask
         button.setAttribute('aria-label',button.dataset.ask)
-        button.back=setTimeout(()=>{delete button.dataset.asked;button.textContent=title;button.setAttribute('aria-label',title)},8000)
+        button.back=setTimeout(()=>{delete button.dataset.asked;button.textContent=title;button.setAttribute('aria-label',label)},8000)
         return
     }
-    if(op==='install'){
+    if(button.dataset.asked){
         clearTimeout(button.back)
         delete button.dataset.asked
-        button.disabled=true
     }
-    if(op==='install'||op==='cancel')trigger(op==='install'?'install':'cancel',{face})
-    else if(op==='server')trigger('opendock',{key:face})
-    else if(['pick','models','train'].includes(op))trigger(op,{face})
-    if(op!=='pick'&&op!=='cancel')window.scrollTo(0,0)
+    if(['install','run','halt','get'].includes(op)){ // o singură apăsare; cardul redesenat îl reactivează
+        button.disabled=true
+        setTimeout(()=>{button.disabled=false},6000)
+    }
+    if(op==='server')trigger('opendock',{key:face})
+    else if(events.includes(op))trigger(op,{face,model:box.querySelector('select')?.value??null})
+    if(['server','models','train','chat','see','install','run'].includes(op))window.scrollTo(0,0)
+}
+element.addEventListener('click',press)
+element.addEventListener('change',event=>{
+    if(event.target.matches('select[data-op]'))trigger('model',{face:event.target.closest('[data-face]').dataset.face,model:event.target.value})
 })

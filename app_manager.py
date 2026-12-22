@@ -464,6 +464,121 @@ def _strata_stop():
     return r.returncode == 0
 
 
+# ----------------------------------------------------------------------------- Open WebUI (container Docker, doar local)
+WEBUI_BOX = os.environ.get("HFLAB_WEBUI_NAME", "hflab-open-webui")  # doar containerul acesta e administrat de HF Lab
+WEBUI_IMAGE = "ghcr.io/open-webui/open-webui"
+WEBUI_WAIT = 300  # secunde pentru prima pornire
+
+
+def _docker(*args, timeout=60):
+    try:
+        return subprocess.run(["docker", *args], capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
+def _webui_box(name=None):
+    """„running”, „exited” etc. sau None dacă nu există containerul."""
+    r = _docker("container", "inspect", name or WEBUI_BOX, "--format", "{{.State.Status}}", timeout=5)
+    return r.stdout.strip() if r and r.returncode == 0 else None
+
+
+def _free_port(ports):
+    import socket
+    for port in ports:
+        with socket.socket() as s:
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            try:
+                s.bind(("127.0.0.1", port))
+                return port
+            except OSError:
+                pass
+    raise RuntimeError("nu am găsit un port liber pentru Open WebUI")
+
+
+def _webui_run_cmd(image, port):
+    """Publicat doar pe 127.0.0.1; Ollama și llama.cpp din HF Lab se văd prin host.docker.internal."""
+    import hf_apps
+    from urllib.parse import urlsplit
+    host = urlsplit(hf_apps._ollama_url())
+    ollama = "host.docker.internal" if host.hostname in ("127.0.0.1", "localhost") else host.hostname
+    return ["docker", "run", "-d", "--name", WEBUI_BOX, "--restart", "unless-stopped",
+            "-p", f"127.0.0.1:{port}:8080", "--add-host", "host.docker.internal:host-gateway",
+            "-v", f"{WEBUI_BOX}:/app/backend/data",
+            "-e", f"OLLAMA_BASE_URL=http://{ollama}:{host.port or 11434}",
+            "-e", "OPENAI_API_BASE_URL=http://host.docker.internal:8080/v1", "-e", "OPENAI_API_KEY=hflab", image]
+
+
+def _webui_wait(port):
+    end = time.time() + WEBUI_WAIT
+    while time.time() < end:
+        if JOB["cancel"].is_set():
+            raise RuntimeError("Anulat.")
+        try:
+            if httpx.get(f"http://127.0.0.1:{port}/health", timeout=2).status_code == 200:
+                return
+        except httpx.HTTPError:
+            pass
+        if _webui_box() not in ("running", "restarting", "created"):
+            break
+        time.sleep(1)
+    raise RuntimeError("Open WebUI nu a pornit (vezi `docker logs " + WEBUI_BOX + "`)")
+
+
+def _webui_install(opts):
+    """Instalare sau actualizare; la eșec revine la containerul vechi. Conturile și conversațiile stau în volum."""
+    if not shutil.which("docker"):
+        raise RuntimeError("Docker lipsește; instalează-l cu: sudo apt install docker.io")
+    r = _docker("info", "--format", "{{.ServerVersion}}")
+    if not r or r.returncode != 0:
+        raise RuntimeError("Docker nu răspunde sau utilizatorul tău nu e în grupul „docker”")
+    rel = httpx.get("https://api.github.com/repos/open-webui/open-webui/releases/latest", timeout=20)
+    rel.raise_for_status()
+    tag = rel.json()["tag_name"]
+    image = f"{WEBUI_IMAGE}:{tag}-slim"
+    log(f"Versiune {tag}")
+    run(["docker", "pull", image])
+    old = WEBUI_BOX + "-vechi"
+    if _webui_box():
+        if _webui_box(old):
+            run(["docker", "rm", "-f", old])
+        run(["docker", "stop", WEBUI_BOX])
+        run(["docker", "rename", WEBUI_BOX, old])
+    port = read_info("openwebui").get("port") or _free_port(range(3000, 3100))
+    try:
+        run(_webui_run_cmd(image, port))
+        log("Aștept prima pornire (poate dura un minut-două)…")
+        _webui_wait(port)
+    except Exception:
+        _docker("rm", "-f", WEBUI_BOX)
+        if _webui_box(old):
+            _docker("rename", old, WEBUI_BOX)
+            _docker("start", WEBUI_BOX)
+            log("Am revenit la versiunea dinainte.")
+        raise
+    if _webui_box(old):
+        run(["docker", "rm", old])
+    write_info("openwebui", version=tag, port=port)
+    from hflab import webui
+    webui.instances(True)
+    webui.bridge_toggle(True)  # ca Open WebUI să vadă și modelul din llama.cpp
+
+
+def _webui_uninstall(opts):
+    _docker("rm", "-f", WEBUI_BOX)
+    shutil.rmtree(APPS_DIR / "openwebui", ignore_errors=True)
+    if opts.get("purge"):
+        _docker("volume", "rm", WEBUI_BOX)
+        log("Șterse și conturile și conversațiile din Open WebUI.")
+    else:
+        log(f"Conturile și conversațiile au rămas în volumul Docker „{WEBUI_BOX}”.")
+
+
+def _webui_stop():
+    r = _docker("stop", WEBUI_BOX)
+    return bool(r and r.returncode == 0)
+
+
 _DOCKER_CACHE = {"t": 0, "ok": False}
 
 
@@ -529,6 +644,13 @@ APPS = {
         install=_lemonade_install, uninstall=_rm_app_dir("lemonade"),
         find=lambda: which("lemond", extra=[APPS_DIR / "lemonade/**/lemond"]),
         start=lambda m, port=None: ([which("lemond", extra=[APPS_DIR / "lemonade/**/lemond"])], None)),
+    "openwebui": dict(
+        label="Open WebUI", root=False, size="~900 MB",
+        note="Interfață de chat în browser, prin Docker, accesibilă doar de pe acest calculator. Vede modelele din "
+             "Ollama și modelul încărcat cu llama.cpp. La prima deschidere îți faci un cont local.",
+        install=_webui_install, uninstall=_webui_uninstall, find=lambda: WEBUI_BOX if _webui_box() else None,
+        start=lambda m, port=None: (["docker", "start", WEBUI_BOX], None), stop_cmd=_webui_stop,
+        running=lambda: _webui_box() == "running"),
     "strata": dict(
         label="Strata", root=False, size="~100 MB + modele",
         note=f"Modele MoE mari pe placă + RAM + SSD (API OpenAI pe portul {STRATA_PORT}). Alege modelul „⚡ Strata” "
@@ -584,6 +706,8 @@ def _procs(key):
 
 
 def server_running(key):
+    if APPS.get(key, {}).get("running"):
+        return APPS[key]["running"]()
     p = SERVERS.get(key)
     return (p is not None and p.poll() is None) or bool(_procs(key))
 
@@ -604,6 +728,8 @@ def server_state(key, installed):
     if url and hf_apps.server_models(url, timeout=0.4) is not None:
         return "🟢 pornit"
     if server_running(key):
+        if a.get("running"):
+            return "🟢 pornit"
         return "🪟 deschisă (pornește serverul din aplicație)" if a.get("gui") else "⏳ pornește…"
     return "⚪ oprit"
 
@@ -639,7 +765,37 @@ def status_rows(snap=None):
 # ----------------------------------------------------------------------------- actualizări
 LATEST = {"t": 0, "versions": {}}
 LATEST_SRC = {"llama.cpp": lambda: github_asset("ggml-org/llama.cpp", lambda n: "bin-ubuntu" in n)[2],
-              "jan": lambda: github_asset("janhq/jan", lambda n: n.endswith("_amd64.AppImage"))[2]}
+              "jan": lambda: github_asset("janhq/jan", lambda n: n.endswith("_amd64.AppImage"))[2],
+              "strata": lambda: _strata_latest(), "unsloth": lambda: _get_json("https://pypi.org/pypi/unsloth/json")["info"]["version"],
+              "openwebui": lambda: _get_json("https://api.github.com/repos/open-webui/open-webui/releases/latest")["tag_name"]}
+MIN_STEP = {"llama.cpp": 100}  # llama.cpp are mai multe versiuni pe zi: anunțăm abia după ~100 de versiuni
+
+
+def _get_json(url):
+    r = httpx.get(url, timeout=20, follow_redirects=True)
+    r.raise_for_status()
+    return r.json()
+
+
+def _strata_latest():
+    r = httpx.get(f"{STRATA_RELEASE}/install-manifest.txt", timeout=20, follow_redirects=True)
+    r.raise_for_status()
+    return next(ln.split()[1] for ln in r.text.splitlines() if ln.startswith("linux-x86_64 "))
+
+
+def installed_version(key):
+    if key == "strata":
+        cur = STRATA_DATA / "terminal/current"
+        return cur.resolve().name if cur.exists() else None
+    if key == "unsloth":
+        hits = glob.glob(str(APPS_DIR / "unsloth/venv/lib/python*/site-packages/unsloth-*.dist-info"))
+        return Path(hits[0]).name.removeprefix("unsloth-").removesuffix(".dist-info") if hits else None
+    return read_info(key).get("version")
+
+
+def newer(new, cur, step=1):
+    a, b = ([int(x) for x in re.findall(r"\d+", str(v))] for v in (new, cur))
+    return bool(a and b) and (a[0] - b[0] >= step if step > 1 else a > b)
 
 
 def _refresh_latest():
@@ -655,8 +811,8 @@ def update_available(key):
     if time.time() - LATEST["t"] > 6 * 3600:
         LATEST["t"] = time.time()
         threading.Thread(target=_refresh_latest, daemon=True).start()
-    new, cur = LATEST["versions"].get(key), read_info(key).get("version")
-    return new if new and cur and new != cur else None
+    new, cur = LATEST["versions"].get(key), installed_version(key)
+    return new if new and cur and newer(new, cur, MIN_STEP.get(key, 1)) else None
 
 
 def update(key, opts=None):

@@ -5,17 +5,19 @@ import time
 from html import escape
 
 import app_manager as manager
-from . import lora
+from . import lora, webui
 
 SIZES = {"unsloth": "~6,5 GB"}
 DETAILS = {
     "unsloth": "Instalat într-un mediu Python separat, fără să atingă aplicația. Apoi: Antrenare → motorul Unsloth.",
     "strata": "Instalat doar în folderul tău, cu verificarea sumei de control. "
-              "Modelul (de la 12 GB) îl alegi apoi din „Modele”.",
+              "Modelul (de la 12 GB) îl alegi apoi pe card.",
+    "openwebui": "Se deschide doar de pe acest calculator. La prima deschidere îți faci un cont local.",
 }
 NEW_GPU = ("unsloth", "vllm", "sglang")  # cer o placă NVIDIA cu CC 7.0+ (P5000 are 6.1)
-UPDATABLE = ("strata", "unsloth")
-ACTIONS = ("Instalare", "Actualizare")
+UPDATABLE = ("strata", "unsloth", "openwebui", "jan", "llama.cpp")
+ACTIONS = ("Instalare", "Actualizare", "Descărcare model")
+DONE = {"Instalare": "Instalat", "Actualizare": "Actualizat", "Descărcare model": "Model descărcat"}
 SHOW_DONE = 30  # secunde cât rămâne pe ecran mesajul de reușită
 _ENDED = {}  # (cheie, rulare) → momentul când am văzut că s-a terminat
 
@@ -36,7 +38,12 @@ def busy(key):
     if key == "unsloth":
         p = lora.INSTALL["proc"]
         return bool(p and p.poll() is None)
-    return manager.JOB["status"] == "running" and manager.JOB["app"] == key and manager.JOB["action"] in ACTIONS
+    return manager.JOB["status"] == "running" and manager.JOB["app"] == key and manager.JOB["action"] in ACTIONS[:2]
+
+
+def new_version(key):
+    """Versiunea nouă, doar dacă e mai mare decât cea instalată (verificată în fundal, la 6 ore)."""
+    return manager.update_available(key) if key in UPDATABLE else None
 
 
 def button(key):
@@ -44,9 +51,12 @@ def button(key):
     if not can(key):
         return ""
     have = installed(key)
-    if have and key not in UPDATABLE:
+    new = new_version(key) if have else None
+    if have and not new:
         return ""
-    title = "Actualizează" if have else "Instalează"
+    if key == "openwebui" and not have and webui.current_url():
+        return ""  # ai deja un Open WebUI pornit altfel; nu punem încă unul lângă el
+    title = f"Actualizează la {new}" if have else "Instalează"
     size = SIZES.get(key) or manager.APPS[key]["size"].split(" + ")[0]
     ask = f"Confirmă: {'până la ' if have else ''}{size}"
     if key in NEW_GPU and not lora.unsloth_supported()[0]:
@@ -79,8 +89,10 @@ def install(key):
         return f"{_name(key)} este deja instalat."
     if have:
         from . import interfaces
-        if key == "strata" and interfaces.strata_online():
-            return "Strata rulează acum. Golește modelul din Dashboard, apoi actualizează."
+        if key == "strata" and (interfaces.strata_online() or manager.server_running(key)):
+            return "Strata rulează acum. Oprește-o de pe card, apoi actualizează."
+        if key == "llama.cpp" and manager.server_running(key):
+            return "llama.cpp are un model încărcat. Golește modelul din Dashboard, apoi actualizează."
         text = manager.update(key)
     else:
         text = manager.install(key)
@@ -129,10 +141,12 @@ def progress():
         mode, pct, line, run = state
         if mode == "ready" and time.monotonic() - _ENDED.setdefault((key, run), time.monotonic()) > SHOW_DONE:
             continue
-        note = {"loading": f"{pct:.0f}%" if pct is not None else "în lucru…", "ready": "Instalat",
+        note = {"loading": f"{pct:.0f}%" if pct is not None else "în lucru…", "ready": DONE.get(manager.JOB["action"], "Instalat") if key != "unsloth" else "Instalat",
                 "error": "Neterminat"}[mode]
         width = pct if mode == "loading" and pct is not None else 100
-        detail = DETAILS.get(key, "") if mode == "ready" else line[-180:]
+        detail = line[-180:]
+        if mode == "ready":
+            detail = DETAILS.get(key, "") if key == "unsloth" or manager.JOB["action"] in ACTIONS[:2] else ""
         stop = (f'<button type="button" data-op="cancel" data-face="{escape(key)}">Anulează</button>'
                 if mode == "loading" else "")
         out.append(f'<div class="loadBar" data-mode="{mode}"><div class="loadLine"><b>{escape(_name(key))}</b>'

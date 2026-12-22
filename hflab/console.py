@@ -187,14 +187,17 @@ def save_config(label, url, model, saved):
 
 def control(saved, evt: gr.EventData):
     key = service(evt)
+    return act(key, evt.op, saved.get(manager.APPS[key]["label"], {}).get("model"))
+
+
+def act(key, op, model=None):
     app = manager.APPS[key]
     label = app["label"]
-    if evt.op not in ("start", "stop") or not (app.get("start") or app.get("start_root")):
+    if op not in ("start", "stop") or not (app.get("start") or app.get("start_root")):
         raise gr.Error("Acțiunea nu este disponibilă pentru acest serviciu.")
     if not manager.find(key):
         raise gr.Error(f"{label} nu este instalat.")
-    model = saved.get(label, {}).get("model")
-    if evt.op == "start":
+    if op == "start":
         if app.get("needs_model") and not model:
             return f"Pentru **{label}**, alege modelul în Configurare și salvează înainte de pornire."
         if app.get("needs_model") == "gguf" and (not model.endswith(".gguf") or not Path(model).is_file()):
@@ -203,8 +206,8 @@ def control(saved, evt: gr.EventData):
             return f"{label} răspunde deja."
         if app.get("needs_model") == "hf" and model.lower().endswith(".gguf"):
             raise gr.Error("Alege un folder Transformers sau un identificator Hugging Face.")
-    result = servers.mgr_action(evt.op, [key], model, False)
-    if evt.op == "stop" and MODEL.get("owned") == key and not manager.server_running(key):
+    result = servers.mgr_action(op, [key], model, False)
+    if op == "stop" and MODEL.get("owned") == key and not manager.server_running(key):
         from . import engine
         MODEL["owned"] = None
         engine.unload_model()

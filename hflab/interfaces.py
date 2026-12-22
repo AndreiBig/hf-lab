@@ -1,12 +1,12 @@
 """Interfețele în care pot rula modelele (Personalizare → Interfețe) și filtrarea bibliotecii după ele."""
 import json
+import re
 from html import escape
-from pathlib import Path
 
 import app_manager as manager
 import hf_apps
 import library
-from . import console, face_setup, local, lora, prefs, webui
+from . import console, face_run, face_setup, local, lora, prefs, webui
 from .core import CHAT_TASKS, MODELS_DIR
 
 # cheie → (nume, ce modele poate rula, tipul de compatibilitate)
@@ -71,7 +71,8 @@ def state(key):
         return True, "HF Lab"
     if key == "openwebui":
         url = webui.current_url()
-        return bool(url), "Pornit · :" + url.rsplit(":", 1)[-1] if url else "Nu rulează"
+        have = bool(manager.find(key))
+        return bool(url), ("Pornit · :" + url.rsplit(":", 1)[-1] if url else "Oprit" if have else "Neinstalat")
     if face_setup.can(key) and face_setup.busy(key):
         return False, "Se instalează…"
     if key == "unsloth":
@@ -98,7 +99,7 @@ def _card(key, chosen, number):
         second = (f'<a href="{escape(webui.current_url())}" target="_blank" rel="noopener noreferrer">Deschide ↗</a>')
     elif key == "unsloth" and up:
         second = '<button type="button" data-op="train">Antrenare</button>'
-    elif key in manager.APPS:
+    elif key in manager.APPS and manager.server_url(key):
         second = '<button type="button" data-op="server">Server</button>'
     return f'''<article class="faceCard" data-face="{escape(key)}" data-up="{int(up)}" data-picked="{int(picked)}"
         style="--beam:{beam}">
@@ -106,7 +107,7 @@ def _card(key, chosen, number):
           {hologram}<strong>{escape(name)}</strong><small class="faceState">{escape(status)}</small>
           <span>{escape(what)}</span></button>
         <div class="faceRow"><button type="button" data-op="models">Modele · {number}</button>{second}</div>
-        {face_setup.button(key)}</article>'''
+        {face_run.row(key)}{face_run.tip_row(key)}{face_setup.button(key)}</article>'''
 
 
 def html():
@@ -114,7 +115,7 @@ def html():
     number = counts([v for _, v in local.local_choices()])
     return f'''<div class="paletteIntro"><small>HF LAB &nbsp; / &nbsp; INTERFEȚE</small><h1>Personalizare</h1>
         <p>Alege interfața cu care lucrezi. Pagina „Modele instalate” arată apoi doar modelele pe care le poate rula,
-        iar căutarea se filtrează la fel. Ce nu ai încă instalezi direct de pe card.</p></div>
+        iar căutarea se filtrează la fel. Instalarea, pornirea și chatul sunt direct pe card.</p></div>
         <div class="faceGrid">{"".join(_card(k, chosen, number[k]) for k in FACES)}</div>'''
 
 
@@ -128,9 +129,12 @@ def refresh(old):
 def follow(old_cards, old_bar):
     """Urmărește instalările: bara în fiecare secundă, cardurile doar când se schimbă starea lor."""
     import gradio as gr
-    bar = face_setup.progress()
+    bar = face_setup.progress() + face_run.progress()
     if bar == old_bar:
         return (gr.skip(),) * 4
+    modes = [re.findall(r'data-mode="\w+"', b or "") for b in (bar, old_bar)]
+    if modes[0] == modes[1]:  # s-a schimbat doar rândul din jurnal
+        return gr.skip(), gr.skip(), bar, bar
     return *refresh(old_cards), bar, bar
 
 
@@ -205,5 +209,5 @@ def strata_action(value):
     if running:
         if _norm(running) == _norm("".join(value.split("::")[1:])):
             return "", manager.server_url("strata"), running
-        return f"⚠️ Strata rulează deja `{running}`. Golește modelul din Dashboard, apoi pornește altul.", None, None
+        return f"⚠️ Strata rulează deja `{running}`. Oprește-o, apoi pornește alt model.", None, None
     return servers.mgr_action("start", ["strata"], value, False), None, None

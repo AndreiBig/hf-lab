@@ -40,7 +40,7 @@ import hflab.recommend as _recommend
 
 
 # ----------------------------------------------------------------------------- UI
-from . import hud, catalog, console as ops, visuals, interfaces, loading, face_setup
+from . import hud, catalog, console as ops, visuals, interfaces, loading, face_run, face_setup
 CSS = hud.CSS + (hud.WEB / "chatlist.css").read_text() + (hud.WEB / "dialog.css").read_text() + (hud.WEB / "interfaces.css").read_text()
 
 def build_ui():
@@ -57,6 +57,7 @@ def build_ui():
         status_bar = gr.HTML(_status.status_html())
         gr.Timer(3).tick(_status.status_html, None, status_bar, show_progress="hidden")
 
+        scan_timer = gr.Timer(5.0)  # aici, nu în „Servere”: un temporizator dintr-o pagină nedeschisă nu pornește
         with gr.Tabs(elem_id="sections") as tabs:
             with gr.Tab("Dashboard", id="dashboard"):
                 flight = gr.HTML((hud.WEB / "dashboard.html").read_text(), js_on_load=(hud.WEB / "dashboard.js").read_text())
@@ -720,7 +721,6 @@ def build_ui():
                 mgr_seen, mgr_ticks = gr.State(-1), gr.State(0)
                 mgr_timer.tick(_servers.mgr_poll, [mgr_pick, mgr_seen, mgr_ticks],
                                [mgr_bar, mgr_log, mgr_pick, mgr_df, mgr_seen, mgr_ticks])
-                scan_timer = gr.Timer(5.0)
                 scan_timer.tick(ops.monitor, None, node_out, show_progress="hidden")
                 scan_btn.click(ops.monitor, None, node_out, show_progress="hidden")
                 srv_url.input(lambda: gr.update(choices=[], value=None), None, srv_model, show_progress="hidden")
@@ -958,9 +958,52 @@ def build_ui():
                     face_setup.cancel(evt.face)
 
                 faces.install(on_install, [face_seen, bar_seen], follow_out, show_progress="hidden")
+                def on_run(old, bar, evt: gr.EventData):
+                    warning = face_run.start(evt.face, evt.model)
+                    if warning:
+                        gr.Warning(warning)
+                    _webui.instances(True)
+                    return interfaces.follow(old, bar)
+
+                def on_halt(evt: gr.EventData):
+                    warning = face_run.stop(evt.face)
+                    if warning:
+                        gr.Warning(warning)
+                    _webui.instances(True)
+                    return _engine.task_visibility(None) if not MODEL["kind"] else (gr.skip(),) * len(vis)
+
+                def on_chat(evt: gr.EventData):
+                    text, views = face_run.connect(evt.face, evt.model)
+                    return gr.Tabs(selected="testare"), text or gr.skip(), *(views or (gr.skip(),) * len(vis))
+
+                def on_model(evt: gr.EventData):
+                    face_run.choose(evt.face, evt.model)
+                    view = interfaces.html()
+                    return view, view
+
+                def on_get(old, bar, evt: gr.EventData):
+                    ok, text = face_run.get_model(evt.face)
+                    (gr.Info if ok else gr.Warning)(text)
+                    return interfaces.follow(old, bar)
+
+                def on_see(evt: gr.EventData):
+                    best = face_run.tip(evt.face)
+                    return (best["repo"], gr.Tabs(selected="cauta")) if best else (gr.skip(), gr.skip())
+
+                def after(event):
+                    event.then(ops.monitor, None, node_out, show_progress="hidden").then(
+                        interfaces.refresh, face_seen, [faces, face_seen], show_progress="hidden")
+
+                after(faces.run(on_run, [face_seen, bar_seen], follow_out, show_progress="hidden"))
+                for source in (faces, face_bar):
+                    after(source.halt(on_halt, None, vis, show_progress="hidden"))
+                faces.chat(on_chat, None, [tabs, load_msg, *vis], show_progress="hidden")
+                faces.model(on_model, None, [faces, face_seen], show_progress="hidden")
+                after(faces.get(on_get, [face_seen, bar_seen], follow_out, show_progress="hidden"))
+                faces.see(on_see, None, [q, tabs], show_progress="hidden")
                 face_bar.cancel(on_cancel, None, None, show_progress="hidden")
                 gr.Timer(1.0).tick(interfaces.follow, [face_seen, bar_seen], follow_out, show_progress="hidden")
-                face_tab.select(lambda old: (_webui.instances(True), interfaces.refresh(old))[1], face_seen,
+                face_tab.select(lambda old: (_webui.instances(True), face_run.prepare_tips(), interfaces.refresh(old))[2], face_seen,
                                 [faces, face_seen], show_progress="hidden")
                 scan_timer.tick(interfaces.refresh, face_seen, [faces, face_seen], show_progress="hidden")
                 demo.load(lambda: interfaces.search_filters(interfaces.current())[::2], None, [app_f, task_f],

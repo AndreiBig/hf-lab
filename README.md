@@ -59,7 +59,14 @@ Pe Quadro P5000 (Pascal) Strata merge pe ruta *experimentală* a proiectului (mo
 **Personalizare → Interfețe**: alegi Open WebUI, Ollama, llama.cpp, Strata, Unsloth, LM Studio, vLLM etc. (cu starea
 serverului pe card). „Modele instalate” arată apoi doar modelele pe care le poate rula, iar „Caută modele” se
 filtrează la fel; „Arată toate” scoate filtrul. Interfețele care lipsesc (Strata, Unsloth, LM Studio, Jan, vLLM etc.)
-se instalează de pe card, cu progres și anulare; Strata și Unsloth se și actualizează de acolo.
+se instalează de pe card, cu progres și anulare. Tot pe card:
+
+- **Pornește / Oprește / Deschide în chat**, cu alegerea modelului (reținută între reporniri).
+- **Actualizează la …** apare doar când există o versiune mai nouă decât cea instalată (verificare la 6 ore).
+- **Recomandat aici**: modelul potrivit pentru placa și memoria calculatorului, cu descărcare de pe card.
+- **Open WebUI** se instalează prin Docker, în containerul `hflab-open-webui`, accesibil doar de pe acest calculator
+  (`127.0.0.1`). Conturile și conversațiile stau în volumul Docker cu același nume și rămân la actualizare. Dacă
+  Ollama ascultă doar pe `127.0.0.1`, containerul ajunge la el prin legătura HF Lab, deci cât timp HF Lab e pornit.
 
 **Dashboard → Golește modelul** scoate din memorie modelele din Testare, Comparație, Dialog AI, Ollama și Strata
 (fișierele rămân pe disc; Strata trebuie pornită din nou, Ollama reîncarcă singur la prima folosire).
@@ -215,10 +222,10 @@ automată a datelor existente.
   `engine` (încărcare + generare), `chat`, `compare`, `servers`, `tools` (benchmark, sistem), `quality` (test de
   calitate), `prefs` (setări păstrate, notificări), `status` (bara de stare), `ollama` (modelele și memoria lui
   Ollama), `rag` (Documente), `recommend` (recomandări), `ui` (interfața),
-  `interfaces` (filtrul pe interfețe), `face_setup` (instalarea lor de pe card), `loading` (bara de încărcare, golirea memoriei).
+  `interfaces` (filtrul pe interfețe), `face_setup` și `face_run` (instalare, pornire, recomandări pe card), `loading` (bara de încărcare, golirea memoriei).
 - `hf_apps.py` (aplicațiile HF), `app_manager.py` (instalare aplicații), `library.py` (HDD / biblioteci).
 - Teste: `.venv/bin/python -m pip install -r requirements-dev.txt` apoi `.venv/bin/python -m pytest -q`
-  (rapide, fără internet și fără GPU).
+  (rapide, fără internet și fără GPU). Rulează automat pe GitHub la fiecare push și pull request.
 
 ## Instalare (pe T7910, Linux)
 

@@ -142,12 +142,18 @@ def test_install_from_card(setup, monkeypatch):
     for key in ("strata", "unsloth"):
         assert "Instalează" in face_setup.button(key) and face_setup.install(key) == ""
     assert calls == [("install", "strata"), ("install", "unsloth")]
-    assert face_setup.button("openwebui") == "" and face_setup.button("") == ""
+    monkeypatch.setattr(face_setup.webui, "current_url", lambda: "http://127.0.0.1:3002")
+    assert face_setup.button("openwebui") == ""  # există deja unul, pornit altfel
+    monkeypatch.setattr(face_setup.webui, "current_url", lambda: None)
+    assert "Instalează" in face_setup.button("openwebui") and face_setup.button("") == ""
     with pytest.raises(gr.Error):
         face_setup.install("necunoscut")
 
     monkeypatch.setattr(face_setup.manager, "find", lambda key: "exe")
-    assert "Actualizează" in face_setup.button("strata") and face_setup.button("jan") == ""
+    monkeypatch.setattr(face_setup.manager, "update_available", lambda key: None)
+    assert face_setup.button("strata") == ""  # la zi: niciun buton
+    monkeypatch.setattr(face_setup.manager, "update_available", lambda key: "9.9")
+    assert "Actualizează la 9.9" in face_setup.button("strata") and face_setup.button("vllm") == ""
     assert face_setup.install("strata") == "" and calls[-1] == ("update", "strata")
     monkeypatch.setattr(interfaces, "strata_online", lambda: "model")
     assert "rulează acum" in face_setup.install("strata") and len(calls) == 3

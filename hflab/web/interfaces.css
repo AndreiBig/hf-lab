@@ -25,6 +25,19 @@
 #sections .faceSetup button{width:100%;min-height:40px;padding:6px 10px;border-radius:10px;border:1px solid var(--beam);background:color-mix(in srgb,var(--beam) 16%,transparent);color:#f0f8ff;font:600 13px system-ui;cursor:pointer}
 #sections .faceSetup button:hover:enabled{background:color-mix(in srgb,var(--beam) 32%,transparent)}
 #sections .faceSetup button:disabled{opacity:.55;cursor:default}
+.faceRun{display:flex;flex-wrap:wrap;gap:8px;padding:0 18px 14px;margin-top:-6px}
+.faceRun small{font:12px/1.45 system-ui;color:#a6bad2}
+#sections .faceRun select{flex:1 0 100%;min-width:0;width:100%;height:40px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:#07101f;color:#d6e6f7;font:13px system-ui;text-overflow:ellipsis}
+#sections .faceRun button{flex:1;min-height:40px;padding:6px 10px;border-radius:10px;border:1px solid var(--beam);background:color-mix(in srgb,var(--beam) 16%,transparent);color:#f0f8ff;font:600 13px system-ui;cursor:pointer}
+#sections .faceRun button:hover:enabled{background:color-mix(in srgb,var(--beam) 32%,transparent)}
+#sections .faceRun button[data-op=halt]{border-color:var(--line);background:transparent;color:#d6e6f7}
+#sections .faceRun button:disabled{opacity:.55;cursor:default}
+.faceRun select:focus-visible{outline:2px solid var(--a);outline-offset:2px}
+.faceTip{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 18px 14px;padding-top:11px;border-top:1px solid var(--line);font:12px/1.45 system-ui;color:#a6bad2}
+.faceTip span{min-width:0;overflow-wrap:anywhere}
+.faceTip b{color:#d6e6f7}
+.faceTip i{flex:none;font-style:normal;color:#57fbc1}
+#sections .faceTip button{flex:none;min-height:34px;padding:4px 12px;border-radius:9px;border:1px solid color-mix(in srgb,var(--beam) 45%,transparent);background:transparent;color:var(--beam);font:600 12px system-ui;cursor:pointer}
 #faceBar .loadBar{margin-bottom:10px}
 #sections #faceBar button{margin-top:9px;padding:7px 16px;border:1px solid var(--line);border-radius:10px;background:transparent;color:#d6e6f7;font:600 13px system-ui;cursor:pointer}
 .faceFilter{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:11px 15px;margin-bottom:18px;border:1px solid var(--a);border-radius:12px;background:var(--line);color:#d6e6f7}
