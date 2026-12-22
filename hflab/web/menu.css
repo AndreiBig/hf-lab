@@ -8,3 +8,7 @@
 @media(max-width:760px){ /* #sections de două ori: trebuie să treacă peste lățimea 0 a barei (--rail) pusă de lab.css */
  html.compact #sections#sections [role=tablist]{width:224px!important;max-width:224px!important}
 }
+/* pagină rămasă de la o versiune mai veche (stale.js) */
+#staleBar{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2147483000;display:flex;align-items:center;gap:16px;width:max-content;max-width:calc(100vw - 32px);box-sizing:border-box;padding:12px 12px 12px 18px;border:1px solid var(--a);border-radius:14px;background:#071120;color:#eaf4ff;font:500 14px/1.4 system-ui;box-shadow:0 12px 40px #000a}
+#staleBar button{flex:none;min-height:40px;padding:0 16px;border:0;border-radius:10px;background:var(--a);color:#04101c;font:600 14px system-ui;cursor:pointer}
+#staleBar button:focus-visible{outline:2px solid #fff;outline-offset:2px}

@@ -36,6 +36,10 @@ if __name__ == "__main__":
     _updates.check_later()
     host = os.environ.get("HFLAB_HOST", "127.0.0.1")
     port = int(os.environ.get("HFLAB_PORT", "7860"))
-    build_ui().queue().launch(server_name=host, server_port=port, inbrowser=False, css=status.CSS + ui.CSS, js=ui.hud.JS,
-                            head="<style>" + (ui.hud.WEB / "responsive.css").read_text() + (ui.hud.WEB / "experience.css").read_text()
+    import hflab.stale as _stale
+    demo = build_ui().queue()
+    guard, app_kwargs = _stale.protect(demo)  # refuză paginile rămase deschise de la altă versiune
+    demo.launch(server_name=host, server_port=port, inbrowser=False, css=status.CSS + ui.CSS, js=ui.hud.JS,
+                            app_kwargs=app_kwargs,
+                            head=guard + "<style>" + (ui.hud.WEB / "responsive.css").read_text() + (ui.hud.WEB / "experience.css").read_text()
                                  + (ui.hud.WEB / "menu.css").read_text() + "</style>")
