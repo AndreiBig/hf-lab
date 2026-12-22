@@ -171,9 +171,12 @@ def build_ui():
                 send_btn.click(_search.send_to_app, [repo, gguf_pick, send_app], send_msg)
 
             # --- Modele locale
-            with gr.Tab("Modele instalate", id="modele"):
+            with gr.Tab("Modele instalate", id="modele") as library_tab:
                 gr.HTML(visuals.banner("library", "BIBLIOTECĂ", "Modele instalate",
                                        "Alege un model pentru chat, comparații sau teste de viteză."))
+                deck_bar = gr.HTML(interfaces.library_bar(), elem_id="deckBar",
+                                   js_on_load=(hud.WEB / "interfaces.js").read_text())
+                deck_bar_seen, deck_state = gr.State(""), gr.State("")
                 deck = gr.HTML(js_on_load=(hud.WEB / "library.js").read_text(), elem_id="library")
                 act_msg = gr.Markdown()
                 with gr.Accordion("Administrare locală și selecție manuală", open=False):
@@ -318,6 +321,10 @@ def build_ui():
                             with gr.Row(elem_id="chatTools"):
                                 gr.HTML('<div class="modeHead">' + hud.glyph("chat") + 'Conversație <button type="button" id="cinemaToggle" aria-pressed="false">Cinema</button></div>')
                                 _wurl = _webui.current_url()
+                                strata_btn = gr.Button("Strata ↗", link=interfaces.strata_page(), link_target="_blank",
+                                                       visible=face_run.online("strata") is not None, size="sm",
+                                                       min_width=90, scale=0, elem_id="strataOpen")
+                                strata_seen = gr.State(None)
                                 webui_btn = gr.Button("Open WebUI ↗", link=_wurl, link_target="_blank", visible=bool(_wurl), size="sm",
                                                       min_width=110, scale=0, elem_id="webuiOpen")
                                 new_chat = gr.Button("Conversație nouă", min_width=126, size="sm", scale=0)
@@ -1099,6 +1106,11 @@ def build_ui():
                 face_tab.select(lambda old: (_webui.instances(True), face_run.prepare_tips(), interfaces.refresh(old))[2], face_seen,
                                 [faces, face_seen], show_progress="hidden")
                 scan_timer.tick(interfaces.refresh, face_seen, [faces, face_seen], show_progress="hidden")
+
+                def strata_seen_now(old):
+                    on = face_run.online("strata") is not None
+                    return (gr.skip(), gr.skip()) if on == old else (gr.update(visible=on), on)
+                scan_timer.tick(strata_seen_now, strata_seen, [strata_btn, strata_seen], show_progress="hidden")
                 demo.load(lambda: interfaces.search_filters(interfaces.current())[::2], None, [app_f, task_f],
                           show_progress="hidden")
 
@@ -1172,18 +1184,49 @@ def build_ui():
         chain_load(deck.runmodel(open_card, None, [local_pick, task_pick, tabs, act_msg]).success(
             lambda: None, None, None))
 
-        def strata_card(evt: gr.EventData):
-            text, url, model = interfaces.strata_action(evt.model)
-            if not url:
-                return text, *(gr.skip(),) * (len(vis) + 1)
-            answer, *views = _servers.server_connect(url, model, "")
-            return answer, gr.Tabs(selected="testare"), *views
+        deck_out = [deck_bar, deck_bar_seen, deck, deck_state]
+
+        def strata_card(old, state, evt: gr.EventData):
+            warning = face_run.start("strata", evt.model)
+            if warning:
+                gr.Warning(warning)
+            return interfaces.follow_library(old, state)
+
+        def strata_chat():
+            text, views = face_run.connect("strata")
+            return gr.Tabs(selected="testare"), text or gr.skip(), *(views or (gr.skip(),) * len(vis))
+
+        def strata_halt():
+            warning = face_run.stop("strata")
+            if warning:
+                gr.Warning(warning)
+            return _engine.task_visibility(None) if not MODEL["kind"] else (gr.skip(),) * len(vis)
+
+        def deck_answer(op):
+            def run(old, state):
+                warning = face_run.forget() if op == "forget" else face_run.answer(op)
+                if warning:
+                    gr.Warning(warning)
+                return interfaces.follow_library(old, state)
+            return run
+
+        def follow_deck(event):
+            event.then(ops.monitor, None, node_out, show_progress="hidden").then(
+                interfaces.follow_library, [deck_bar_seen, deck_state], deck_out, show_progress="hidden")
 
         def ollama_card(evt: gr.EventData):
             yield from disk.send_to_ollama(evt.model)
 
         deck.toollama(ollama_card, None, act_msg, show_progress="hidden").then(hud.cards, None, deck, show_progress="hidden")
-        deck.strata(strata_card, None, [act_msg, tabs, *vis])
+        follow_deck(deck.strata(strata_card, [deck_bar_seen, deck_state], deck_out, show_progress="hidden"))
+        for chat_event in (deck.stratachat, deck_bar.chat):
+            chat_event(strata_chat, None, [tabs, load_msg, *vis], show_progress="hidden")
+        follow_deck(deck.stratahalt(strata_halt, None, vis, show_progress="hidden"))
+        follow_deck(deck_bar.halt(on_halt, None, vis, show_progress="hidden"))
+        for op in ("freerun", "anyway", "forget"):
+            follow_deck(getattr(deck_bar, op)(deck_answer(op), [deck_bar_seen, deck_state], deck_out, show_progress="hidden"))
+        with library_tab:  # temporizatorul pornește doar cu pagina deschisă
+            gr.Timer(1.0).tick(interfaces.follow_library, [deck_bar_seen, deck_state], deck_out, show_progress="hidden")
         flight.freemodel(loading.free_all, None, load_msg, show_progress="hidden").then(
             lambda: _engine.task_visibility(None) if not MODEL["kind"] else (gr.skip(),) * len(vis), None, vis,
             show_progress="hidden").then(hud.telemetry, None, sample, show_progress="hidden").then(

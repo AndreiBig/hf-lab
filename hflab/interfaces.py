@@ -100,6 +100,8 @@ def _card(key, chosen, number):
         second = (f'<a href="{escape(webui.current_url())}" target="_blank" rel="noopener noreferrer">Deschide ↗</a>')
     elif key == "unsloth" and up:
         second = '<button type="button" data-op="train">Antrenare</button>'
+    elif key == "strata" and up:
+        second = strata_link("Deschide ↗")
     elif key in manager.APPS and manager.server_url(key):
         second = '<button type="button" data-op="server">Server</button>'
     return f'''<article class="faceCard" data-face="{escape(key)}" data-up="{int(up)}" data-picked="{int(picked)}"
@@ -177,24 +179,83 @@ def strata_online():
     return models[0] if models else None
 
 
+def strata_page():
+    """Pagina proprie Strata (chat și monitor), disponibilă doar cât rulează serverul."""
+    return manager.server_url("strata").removesuffix("/").removesuffix("/v1") + "/"
+
+
+def strata_link(title="Pagina Strata ↗"):
+    return f'<a href="{escape(strata_page())}" target="_blank" rel="noopener noreferrer">{escape(title)}</a>'
+
+
+def strata_starting():
+    """Modelul Strata care se încarcă acum („strata::familie::mărime”), sau None."""
+    proc = manager.SERVERS.get("strata")
+    if not proc or proc.poll() is not None or face_run.online("strata") is not None:
+        return None
+    args = list(proc.args)
+    try:
+        return f'strata::{args[args.index("--family") + 1]}::{args[args.index("--model") + 1]}'
+    except (ValueError, IndexError):
+        return None
+
+
+def strata_loaded():
+    """(valoarea din listă sau None, numele de afișat) pentru modelul încărcat în Strata; None dacă nu rulează."""
+    models = face_run.online("strata")
+    if not models:
+        return None
+    for fam, size, label, *_ in manager.STRATA_MODELS:
+        if _norm(fam + size) == _norm(models[0]):
+            return f"strata::{fam}::{size}", label
+    return None, models[0]
+
+
+def library_bar():
+    """Bara de sus din „Modele instalate”: întrebarea despre memorie, pornirea, apoi modelul încărcat în Strata."""
+    bar = face_run.question() + face_run.progress()
+    ready = strata_loaded()
+    if ready:
+        bar += (f'<div class="loadBar" data-mode="ready" data-face="strata" role="status"><div class="loadLine">'
+                f'<b>Model încărcat în Strata: {escape(ready[1])}</b><span>Gata</span></div>'
+                f'<div class="loadTrack"><i style="width:100%"></i></div><div class="barLinks">'
+                f'<button type="button" data-op="chat">Deschide în chat</button>{strata_link()}'
+                f'<button type="button" data-op="halt">Oprește</button></div></div>')
+    return bar
+
+
+def follow_library(old_bar, old_state):
+    """Ține la zi bara din „Modele instalate”; cardurile se redesenează doar când se schimbă starea Strata."""
+    import gradio as gr
+    from . import hud
+    bar = library_bar()
+    now = f"{strata_starting()} {strata_loaded()}" if current() == "strata" else ""
+    new = (bar, bar) if bar != old_bar else (gr.skip(), gr.skip())
+    return *new, *((hud.cards(), now) if now != old_state else (gr.skip(), gr.skip()))
+
+
 def strata_cards():
     from .hud import family_mark, glyph
-    probe = next((r for r in console.LAST if r[0] == "strata"), None)
-    online = {_norm(m) for m in (probe[3] or [])} if probe else set()
+    loaded, starting = (strata_loaded() or (None,))[0], strata_starting()
     out = []
     for fam, size, label, gb, fit in manager.STRATA_MODELS:
-        ready, active = strata_ready(fam, size), _norm(fam + size) in online
-        text = "Testează" if active else "Pornește" if ready else f"Descarcă și pornește · {gb:g} GB"
+        value = f"strata::{fam}::{size}"
+        ready, active, loading = strata_ready(fam, size), value == loaded, value == starting
+        text = "Pornește" if ready else f"Descarcă și pornește · {gb:g} GB"
+        stop = '<button data-op="stratahalt">Oprește</button>'
+        buttons = (f'<button data-op="stratachat">{glyph("play")} Chat</button>{strata_link("Strata ↗")}{stop}' if active else
+                   f'<button disabled>Se încarcă…</button>{stop}' if loading else
+                   f'<button data-op="strata">{glyph("play")} {text}</button>')
         kind = "code" if fam == "coder" else "chat"
-        out.append(f'''<article class="unit {kind}" data-model="strata::{fam}::{size}" data-size="{gb * 1e9:.0f}"
+        out.append(f'''<article class="unit {kind}" data-model="{value}" data-size="{gb * 1e9:.0f}"
             data-place="local" data-name="{escape(label)}" data-missing="{int(not ready)}">
             <div class="art"><div class="sigil">{family_mark(label, kind)}</div>
             <span>{"Cod" if kind == "code" else "Conversație"}</span><small>STRATA</small></div>
-            <div class="unitBody"><div class="availability"><i></i>{"Activ" if active else "Descărcat" if ready
+            <div class="unitBody"><div class="availability"><i></i>{"Încărcat, răspunde" if active else "Se încarcă…" if loading else "Descărcat" if ready
             else "Nedescărcat"}</div><div class="unitTitle">{escape(label)}</div>
             <div class="specs"><span>Strata</span><span>~{gb:g} GB</span></div>
             <div class="fit">{escape(fit)}</div>
-            <div class="commands"><button data-op="strata">{glyph("play")} {text}</button></div></div></article>''')
+            <div class="commands">{buttons}</div></div></article>''')
     return out
 
 

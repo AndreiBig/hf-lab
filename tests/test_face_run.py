@@ -233,3 +233,28 @@ def test_bridge_also_reaches_local_ollama(monkeypatch):
     finally:
         webui.bridge_stop()
         srv.shutdown()
+
+
+def test_library_shows_strata_loading_then_ready(monkeypatch):
+    value = "strata::inkling-2-mini::SQ-10"
+    monkeypatch.setattr(interfaces, "current", lambda: "strata")
+    monkeypatch.setattr(interfaces, "strata_ready", lambda fam, size: size == "SQ-10")
+    monkeypatch.setattr(manager, "server_log", lambda key, n=5: "Loading the model… 15 s")
+    monkeypatch.setattr(face_run, "_answers", lambda key: False)
+
+    def card():
+        return next(c for c in interfaces.strata_cards() if f'data-model="{value}"' in c)
+    assert 'data-op="strata"' in card() and interfaces.library_bar() == ""
+    proc = types.SimpleNamespace(args=["strata", "launch", "--family", "inkling-2-mini", "--model", "SQ-10"], poll=lambda: None)
+    manager.SERVERS["strata"] = proc
+    assert interfaces.strata_starting() == value and "Se încarcă…" in card() and 'data-op="stratahalt"' in card()
+    assert sum("Se încarcă…" in c for c in interfaces.strata_cards()) == 1
+    bar, seen, deck, state = interfaces.follow_library("", "")
+    assert "Loading the model" in bar and "Se încarcă…" in deck
+    assert interfaces.follow_library(seen, state) == (gr.skip(),) * 4  # nimic nou: pagina nu se redesenează
+
+    proc.poll = lambda: 0
+    up("strata", ["inkling-2-mini-sq-10"])
+    bar, _, deck, _ = interfaces.follow_library(seen, state)
+    assert "Model încărcat în Strata: Inkling-2-Mini SQ-10" in bar and 'href="http://127.0.0.1:8180/"' in bar
+    assert "Încărcat, răspunde" in card() and 'data-op="stratachat"' in card() and 'href="http://127.0.0.1:8180/"' in deck

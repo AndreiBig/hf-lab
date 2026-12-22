@@ -52,8 +52,8 @@
 #sections .faceMore button{background:transparent;border:0;padding:6px 4px;font:12px system-ui;color:#a6bad2;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 #sections .faceMore button:hover{color:#eef6ff}
 .loadBar[data-mode=ask]{--tone:#ffcf70;border-color:#ffcf70}
-#sections #faceBar button[data-op=freerun]{border-color:var(--a);color:#f0f8ff;margin-right:8px}
-#sections #faceBar button[data-op=anyway]{margin-right:8px}
+#sections :is(#faceBar,#deckBar) button[data-op=freerun]{border-color:var(--a);color:#f0f8ff;margin-right:8px}
+#sections :is(#faceBar,#deckBar) button[data-op=anyway]{margin-right:8px}
 .diskTotals{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px}
 .diskTotals span{display:grid;gap:3px;padding:11px 16px;border:1px solid var(--line);border-radius:12px;background:#07101f;font:12px system-ui;color:#a6bad2}
 .diskTotals b{font:600 17px var(--mono);color:#eef6ff}
@@ -67,8 +67,8 @@
 .diskView li>i{flex:none;max-width:130px}
 #sections .diskView button{flex:none;min-height:36px;padding:5px 14px;border:1px solid var(--line);border-radius:10px;background:transparent;color:#d6e6f7;font:600 12px system-ui;cursor:pointer}
 #sections .diskView button[data-asked]{border-color:#ff7a70;color:#ff9d95}
-#faceBar .loadBar{margin-bottom:10px}
-#sections #faceBar button{margin-top:9px;padding:7px 16px;border:1px solid var(--line);border-radius:10px;background:transparent;color:#d6e6f7;font:600 13px system-ui;cursor:pointer}
+#sections :is(#faceBar,#deckBar) .loadBar{margin-bottom:10px}
+#sections :is(#faceBar,#deckBar) button{margin-top:9px;padding:7px 16px;border:1px solid var(--line);border-radius:10px;background:transparent;color:#d6e6f7;font:600 13px system-ui;cursor:pointer}
 .faceFilter{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:11px 15px;margin-bottom:18px;border:1px solid var(--a);border-radius:12px;background:var(--line);color:#d6e6f7}
 .faceFilter b{color:var(--a)}
 #sections #freeModel{margin-top:12px;font:600 13px system-ui;color:#f0f8ff;background:color-mix(in srgb,var(--a) 14%,#050914);border:1px solid var(--a);border-radius:20px;padding:9px 18px;cursor:pointer}
@@ -89,3 +89,9 @@
 @media(prefers-reduced-motion:reduce){.loadBar i{animation:none!important}}
 html.eco .loadBar i{animation:none!important}
 @media(max-width:760px){#sections #freeModel{margin-top:5px;padding:6px 15px}#flight .flightModel small{display:none}}
+#sections #deckBar .barLinks{display:flex;flex-wrap:wrap;gap:8px}
+#sections #deckBar .barLinks a{margin-top:9px;padding:7px 16px;border:1px solid var(--a);border-radius:10px;color:#f0f8ff;font:600 13px system-ui;text-decoration:none}
+#sections #deckBar .barLinks button:first-child{border-color:var(--a);color:#f0f8ff}
+#library .commands a{display:grid;place-items:center;min-height:40px;padding:0 12px;border:1px solid var(--edge);border-radius:10px;color:#d5e6f4;font:550 13px system-ui;text-decoration:none;white-space:nowrap}
+#library .commands a:hover{border-color:var(--tone);color:var(--tone)}
+#library .commands button:disabled{opacity:.6;cursor:default}
