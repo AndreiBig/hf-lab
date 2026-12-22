@@ -639,7 +639,7 @@ def unsloth_install():
     (d / "GATA").unlink(missing_ok=True)
     py = shutil.which("python3.12") or shutil.which("python3.13") or shutil.which("python3.11") or sys.executable
     script = (f'set -e; "{py}" -m venv "{d}/venv"; "{d}/venv/bin/python" -m pip install -U pip; '
-              f'"{d}/venv/bin/python" -m pip install unsloth; '
+              f'"{d}/venv/bin/python" -m pip install -U unsloth; '
               f'"{d}/venv/bin/python" -c "import unsloth, torch; print(\'unsloth\', unsloth.__version__, '
               f'\'torch\', torch.__version__, torch.cuda.is_available())"; touch "{d}/GATA"')
     log = open(d / "instalare.log", "w")

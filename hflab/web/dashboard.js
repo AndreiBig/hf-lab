@@ -167,6 +167,7 @@ function update(){
     render(time)
     if(on)frame=requestAnimationFrame(animate)
 }
+element.querySelector('#freeModel').onclick=event=>{event.currentTarget.dataset.busy='1';event.currentTarget.disabled=true;event.currentTarget.textContent='Golesc memoria…';trigger('freemodel')}
 toggle.onclick=()=>{active=!active;localStorage.setItem('lab.effects',active?'1':'0');update()}
 const viewport=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;update()})
 viewport.observe(canvas)

@@ -40,8 +40,8 @@ import hflab.recommend as _recommend
 
 
 # ----------------------------------------------------------------------------- UI
-from . import hud, catalog, console as ops, visuals
-CSS = hud.CSS + (hud.WEB / "chatlist.css").read_text() + (hud.WEB / "dialog.css").read_text()
+from . import hud, catalog, console as ops, visuals, interfaces, loading, face_setup
+CSS = hud.CSS + (hud.WEB / "chatlist.css").read_text() + (hud.WEB / "dialog.css").read_text() + (hud.WEB / "interfaces.css").read_text()
 
 def build_ui():
     chatbot_kw = {"type": "messages"} if GRADIO_MAJOR < 6 else {}
@@ -59,7 +59,7 @@ def build_ui():
 
         with gr.Tabs(elem_id="sections") as tabs:
             with gr.Tab("Dashboard", id="dashboard"):
-                gr.HTML((hud.WEB / "dashboard.html").read_text(), js_on_load=(hud.WEB / "dashboard.js").read_text())
+                flight = gr.HTML((hud.WEB / "dashboard.html").read_text(), js_on_load=(hud.WEB / "dashboard.js").read_text())
                 services = gr.HTML(js_on_load=(hud.WEB / "docks.js").read_text())
                 gr.Button("Administrează serverele", elem_id="toNodes").click(
                     lambda: gr.Tabs(selected="servere"), None, tabs)
@@ -241,6 +241,9 @@ def build_ui():
             with gr.Tab("Testare / Chat AI", id="testare"):
                 gr.HTML('<div id="studioHead"><div><small>HF LAB &nbsp; / &nbsp; STUDIO</small>'
                         '<h1>Testare / Chat AI</h1></div><div id="studioModel">Niciun model încărcat</div></div>')
+                load_bar = gr.HTML(loading.html(), elem_id="loadBar")
+                load_seen = gr.State("")
+                gr.Timer(1.0).tick(loading.tick, load_seen, [load_bar, load_seen], show_progress="hidden")
                 with gr.Row(elem_id="studio", equal_height=False):
                     with gr.Column(scale=3, min_width=265, elem_id="modelRail"):
                         gr.HTML((hud.WEB / "chat-avatar.html").read_text(), elem_id="avatarPanel",
@@ -909,8 +912,59 @@ def build_ui():
                 mem_drop.click(lambda ids: mem_view(f"🗑️ Refuzate: {_memory.resolve_pending(ids, False)}."),
                                mem_pending, mem_out)
 
-            with gr.Tab("Personalizare", id="themes"):
-                gr.HTML(visuals.gallery(), js_on_load=(hud.WEB / "palette.js").read_text())
+            with gr.Tab("Personalizare", id="themes") as face_tab:
+                gr.HTML('<div class="lookTabs"><button type="button" data-pane="lookPane" aria-pressed="true">Aspect</button>'
+                        '<button type="button" data-pane="facePane" aria-pressed="false">Interfețe</button></div>',
+                        js_on_load=(hud.WEB / "looktabs.js").read_text())
+                with gr.Column(elem_id="lookPane"):
+                    gr.HTML(visuals.gallery(), js_on_load=(hud.WEB / "palette.js").read_text())
+                with gr.Column(elem_id="facePane"):
+                    face_bar = gr.HTML(face_setup.progress(), elem_id="faceBar",
+                                       js_on_load=(hud.WEB / "interfaces.js").read_text())
+                    bar_seen = gr.State("")
+                    faces = gr.HTML(interfaces.html(), elem_id="faces",
+                                    js_on_load=(hud.WEB / "interfaces.js").read_text())
+                    face_seen = gr.State("")
+
+                face_out = [faces, face_seen, deck, app_f, gguf_f, task_f]
+
+                def pick_face(key):
+                    filters = interfaces.pick(key)
+                    view = interfaces.html()
+                    return view, view, hud.cards(), *filters
+
+                def on_pick(evt: gr.EventData):
+                    return pick_face(evt.face)
+
+                def on_models(evt: gr.EventData):
+                    return *pick_face(evt.face), gr.Tabs(selected="modele")
+
+                faces.pick(on_pick, None, face_out, show_progress="hidden")
+                faces.models(on_models, None, [*face_out, tabs],
+                             show_progress="hidden")
+                deck.allmodels(lambda: pick_face(""), None, face_out, show_progress="hidden")
+                faces.train(lambda: gr.Tabs(selected="antrenare"), None, tabs, show_progress="hidden")
+                faces.opendock(open_dock, node_saved, [tabs, node_panel, srv_preset, *config_out],
+                               show_progress="hidden")
+                follow_out = [faces, face_seen, face_bar, bar_seen]
+
+                def on_install(old, bar, evt: gr.EventData):
+                    warning = face_setup.install(evt.face)
+                    if warning:
+                        gr.Warning(warning)
+                    return interfaces.follow(old, bar)
+
+                def on_cancel(evt: gr.EventData):
+                    face_setup.cancel(evt.face)
+
+                faces.install(on_install, [face_seen, bar_seen], follow_out, show_progress="hidden")
+                face_bar.cancel(on_cancel, None, None, show_progress="hidden")
+                gr.Timer(1.0).tick(interfaces.follow, [face_seen, bar_seen], follow_out, show_progress="hidden")
+                face_tab.select(lambda old: (_webui.instances(True), interfaces.refresh(old))[1], face_seen,
+                                [faces, face_seen], show_progress="hidden")
+                scan_timer.tick(interfaces.refresh, face_seen, [faces, face_seen], show_progress="hidden")
+                demo.load(lambda: interfaces.search_filters(interfaces.current())[::2], None, [app_f, task_f],
+                          show_progress="hidden")
 
             # --- Dialog AI: două modele cu roluri vorbesc între ele (ultimul, ca să nu decaleze iconițele meniului)
             with gr.Tab("Dialog AI", id="dialog") as dialog_tab:
@@ -981,6 +1035,19 @@ def build_ui():
 
         chain_load(deck.runmodel(open_card, None, [local_pick, task_pick, tabs, act_msg]).success(
             lambda: None, None, None))
+
+        def strata_card(evt: gr.EventData):
+            text, url, model = interfaces.strata_action(evt.model)
+            if not url:
+                return text, *(gr.skip(),) * (len(vis) + 1)
+            answer, *views = _servers.server_connect(url, model, "")
+            return answer, gr.Tabs(selected="testare"), *views
+
+        deck.strata(strata_card, None, [act_msg, tabs, *vis])
+        flight.freemodel(loading.free_all, None, load_msg, show_progress="hidden").then(
+            lambda: _engine.task_visibility(None) if not MODEL["kind"] else (gr.skip(),) * len(vis), None, vis,
+            show_progress="hidden").then(hud.telemetry, None, sample, show_progress="hidden").then(
+            None, None, None, js="() => { const b = document.querySelector('#freeModel'); if (b) delete b.dataset.busy }")
         deck.measure(benchmark_card, b_models, [b_models, tabs, act_msg])
         deck.pairmodel(compare_card, [cmp_a, cmp_b], [cmp_a, cmp_b, tabs, act_msg])
         deck.findmodel(find_card, None, [q, tabs])

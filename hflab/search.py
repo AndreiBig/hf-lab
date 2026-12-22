@@ -67,7 +67,9 @@ def search_models(query, task, fmt, limit, app="", cat=None, diffusers_only=Fals
             tags.append("diffusers")
         if tags:
             kwargs["filter"] = tags
-        if app:
+        if app == "strata":  # Hugging Face nu cunoaște încă Strata ca aplicație: căutăm la autorul modelelor
+            kwargs["author"] = "strata-engine"
+        elif app:
             kwargs["apps"] = app
         bounds = size_bounds(size)
         post = fmt in ("runnable", "nocustom")

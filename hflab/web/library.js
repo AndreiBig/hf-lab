@@ -39,9 +39,9 @@ element.addEventListener('click',e=>{
     if(!button)return
     if(button.dataset.filter){filter=button.dataset.filter; organize(); return}
     const action = button.dataset.op
-    if(['runmodel','measure','pairmodel','findmodel','rescan'].includes(action)){
+    if(['runmodel','measure','pairmodel','findmodel','rescan','allmodels','strata'].includes(action)){
         trigger(action,{model:button.closest('.unit')?.dataset.model})
-        if(action!=='rescan') window.scrollTo(0,0)
+        if(!['rescan','allmodels'].includes(action)) window.scrollTo(0,0)
     }
 })
 watch('value',organize)

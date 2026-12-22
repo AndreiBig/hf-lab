@@ -54,6 +54,16 @@ doar în `~/.local`, cu suma de control verificată), apoi alege la „Model pen
 
 Pe Quadro P5000 (Pascal) Strata merge pe ruta *experimentală* a proiectului (motorul CUDA 12).
 
+## Interfețe și golirea memoriei
+
+**Personalizare → Interfețe**: alegi Open WebUI, Ollama, llama.cpp, Strata, Unsloth, LM Studio, vLLM etc. (cu starea
+serverului pe card). „Modele instalate” arată apoi doar modelele pe care le poate rula, iar „Caută modele” se
+filtrează la fel; „Arată toate” scoate filtrul. Interfețele care lipsesc (Strata, Unsloth, LM Studio, Jan, vLLM etc.)
+se instalează de pe card, cu progres și anulare; Strata și Unsloth se și actualizează de acolo.
+
+**Dashboard → Golește modelul** scoate din memorie modelele din Testare, Comparație, Dialog AI, Ollama și Strata
+(fișierele rămân pe disc; Strata trebuie pornită din nou, Ollama reîncarcă singur la prima folosire).
+
 ## Testare, comparații și benchmark
 
 - **Bara de stare** (sus, pe toate paginile): modelul încărcat, memoria plăcii video și RAM, descărcarea în curs
@@ -204,7 +214,8 @@ automată a datelor existente.
 - `app.py` — pornire; `hflab/` — modulele: `core` (configurare), `account`, `search`, `downloads`, `local`, `hdd`,
   `engine` (încărcare + generare), `chat`, `compare`, `servers`, `tools` (benchmark, sistem), `quality` (test de
   calitate), `prefs` (setări păstrate, notificări), `status` (bara de stare), `ollama` (modelele și memoria lui
-  Ollama), `rag` (Documente), `recommend` (recomandări), `ui` (interfața).
+  Ollama), `rag` (Documente), `recommend` (recomandări), `ui` (interfața),
+  `interfaces` (filtrul pe interfețe), `face_setup` (instalarea lor de pe card), `loading` (bara de încărcare, golirea memoriei).
 - `hf_apps.py` (aplicațiile HF), `app_manager.py` (instalare aplicații), `library.py` (HDD / biblioteci).
 - Teste: `.venv/bin/python -m pip install -r requirements-dev.txt` apoi `.venv/bin/python -m pytest -q`
   (rapide, fără internet și fără GPU).

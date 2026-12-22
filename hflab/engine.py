@@ -21,6 +21,7 @@ from huggingface_hub.utils import GatedRepoError, RepositoryNotFoundError, HfHub
 from hflab.core import *  # noqa: F401,F403
 import hflab.hdd as _hdd
 import hflab.local as _local
+import hflab.loading as _loading
 
 
 # ----------------------------------------------------------------------------- încărcare model
@@ -314,6 +315,7 @@ def llama_props(port=8080):
 
 
 def unload_model():
+    _loading.reset()
     if MODEL.get("owned"):
         try:
             app_manager.stop(MODEL["owned"])
@@ -367,8 +369,22 @@ def on_pick_local(name):
 
 def load_model(name, task, device, n_gpu_layers, n_threads, n_ctx, engine=None, numa=False,
                progress=gr.Progress()):
+    """Încarcă modelul și ține la zi bara de încărcare din Testare / Chat AI."""
     if not name:
         return "Alege un model local.", *task_visibility(None)
+    path = MODELS_DIR / name
+    _loading.begin(short_name(name), model_size(path) / (_hdd.HDD_READ if on_slow_disk(path) else 1.5e9) * 1.3)
+    result = None
+    try:
+        result = _load_model(name, task, device, n_gpu_layers, n_threads, n_ctx, engine, numa,
+                             _loading.Track(progress))
+        return result
+    finally:
+        failed = "Încărcarea a fost întreruptă." if result is None else result[0] if not MODEL.get("kind") else ""
+        _loading.end(failed.lstrip("❌ ").splitlines()[0] if failed else "")
+
+
+def _load_model(name, task, device, n_gpu_layers, n_threads, n_ctx, engine, numa, progress):
     unload_model()
     path = MODELS_DIR / name
     t0 = time.time()

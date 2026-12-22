@@ -7,7 +7,7 @@ import subprocess
 import psutil
 import gradio as gr
 import library
-from . import local, engine, chat
+from . import local, engine, chat, loading
 from .core import MODELS_DIR, MODEL, human
 
 WEB = Path(__file__).with_name("web")
@@ -28,6 +28,8 @@ def activities():
     if dl["status"] == "running":
         percent = min(100, round(100 * dl["done"] / dl["total"])) if dl["total"] else None
         items.append(("cauta", "Descărcare", dl.get("repo") or "Pregătire", percent))
+    if loading.STATE["state"] == "loading":
+        items.append(("testare", "Încărcare model", loading.STATE["name"], loading.percent()))
     if chat.generating:
         items.append(("testare", "Generare", engine.short_name(MODEL["name"] or ""), None))
     if dialog.RUN["running"]:
@@ -55,7 +57,7 @@ def telemetry():
                 RAM=memory.percent, ramFree=round(memory.available / 2**30, 1), threads=psutil.cpu_count(),
                 videoUsed=used, videoTotal=total, GPU=gpu, VRAM=vram, temp=temp, watts=watts,
                 model=engine.short_name(MODEL["name"]) if MODEL.get("kind") else None,
-                activities=activities(), speed=chat.last_rate, busy=bool(chat.generating),
+                activities=activities(), held=loading.held(), speed=chat.last_rate, busy=bool(chat.generating),
                 count=sum(local._first_shard_only(n) and not local.missing_weights(MODELS_DIR / n) for n in local.list_local_models()))
     return f'<span id="sample">{escape(json.dumps(data))}</span>'
 
@@ -159,7 +161,12 @@ def model_card(value):
 
 
 def cards():
-    items = [model_card(v) for _, v in local.local_choices()]
+    from . import interfaces
+    face = interfaces.current()
+    items = (interfaces.strata_cards() if face == "strata" else
+             [model_card(v) for _, v in local.local_choices() if interfaces.fits(face, v)])
+    empty = ("Nu există modele pentru această selecție." if items or not face else
+             f"Nu ai încă modele care să ruleze în {interfaces.FACES[face][0]}. Le găsești în „Caută modele”.")
     return f"""<section class="vault">
         <div class="vaultHead">
         <label>{glyph("search")}<input type="search" placeholder="Caută în bibliotecă" aria-label="Caută în bibliotecă"></label>
@@ -168,5 +175,6 @@ def cards():
         <button data-filter="local">Locale</button><button data-filter="external">HDD extern</button>
         <select aria-label="Sortare"><option value="default">Recomandate</option>
         <option value="alpha">Nume A–Z</option><option value="size">Mărime ↓</option></select></div>
-        <div class="units">{''.join(items)}</div><div class="noResults" hidden>Nu există modele pentru această selecție.</div>
+        {interfaces.banner(face)}
+        <div class="units">{''.join(items)}</div><div class="noResults" hidden>{escape(empty)}</div>
         </section>"""

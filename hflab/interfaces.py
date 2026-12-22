@@ -1,0 +1,209 @@
+"""Interfețele în care pot rula modelele (Personalizare → Interfețe) și filtrarea bibliotecii după ele."""
+import json
+from html import escape
+from pathlib import Path
+
+import app_manager as manager
+import hf_apps
+import library
+from . import console, face_setup, local, lora, prefs, webui
+from .core import CHAT_TASKS, MODELS_DIR
+
+# cheie → (nume, ce modele poate rula, tipul de compatibilitate)
+FACES = {
+    "": ("Toate modelele", "Fără filtru: tot ce ai în bibliotecă", "all"),
+    "openwebui": ("Open WebUI", "GGUF, prin Ollama sau prin llama.cpp din HF Lab", "gguf"),
+    "ollama": ("Ollama", "GGUF într-un singur fișier; cele care nu sunt încă în Ollama trebuie importate", "gguf1"),
+    "llama.cpp": ("llama.cpp", "Orice model GGUF, inclusiv împărțit în mai multe fișiere", "gguf"),
+    "strata": ("Strata", "Modelele proprii Strata: MoE mari pe placă, RAM și SSD", "strata"),
+    "unsloth": ("Unsloth", "Antrenare: modele de chat Transformers, necomprimate", "train"),
+    "lmstudio": ("LM Studio", "Modele GGUF", "gguf"),
+    "jan": ("Jan", "Modele GGUF", "gguf"),
+    "vllm": ("vLLM", "Modele de chat Transformers", "hf"),
+    "sglang": ("SGLang", "Modele de chat Transformers", "hf"),
+    "docker-model-runner": ("Docker Model Runner", "GGUF și modele de chat Transformers", "gguf+hf"),
+    "lemonade": ("Lemonade", "Modele GGUF", "gguf"),
+}
+
+
+def current():
+    key = prefs.get("interface") or ""
+    return key if key in FACES else ""
+
+
+def _hf_chat(path):
+    try:
+        cfg = json.loads((path / "config.json").read_text())
+    except (OSError, ValueError):
+        return False
+    return ("CausalLM" in " ".join(cfg.get("architectures") or []) and local.detect_task(path) in CHAT_TASKS
+            and not local.missing_weights(path))
+
+
+def fits(key, value):
+    """Poate interfața `key` să ruleze modelul local `value`?"""
+    kind = FACES[key][2]
+    if kind == "all":
+        return True
+    path = MODELS_DIR / value
+    if path.suffix.lower() == ".gguf":
+        return kind in ("gguf", "gguf+hf") or (kind == "gguf1" and not library.SHARD.search(path.name))
+    if kind == "train":
+        return path.is_dir() and bool(lora._is_trainable(path))
+    return kind in ("hf", "gguf+hf") and _hf_chat(path)
+
+
+def strata_ready(family, size):
+    data = manager.STRATA_DATA / "Strata-data"
+    return (data / "packs" / f"{family}-{size.lower()}").is_dir() and (data / "models" / family).is_dir()
+
+
+def counts(values):
+    """Câte modele de pe calculator merg cu fiecare interfață."""
+    out = {key: sum(fits(key, v) for v in values) for key in FACES}
+    out["strata"] = sum(strata_ready(fam, size) for fam, size, *_ in manager.STRATA_MODELS)
+    return out
+
+
+def state(key):
+    """(pornit?, text) — din ultima verificare a serverelor, fără cereri noi."""
+    if key == "":
+        return True, "HF Lab"
+    if key == "openwebui":
+        url = webui.current_url()
+        return bool(url), "Pornit · :" + url.rsplit(":", 1)[-1] if url else "Nu rulează"
+    if face_setup.can(key) and face_setup.busy(key):
+        return False, "Se instalează…"
+    if key == "unsloth":
+        if lora.running():
+            return True, "Antrenare în curs"
+        ready = bool(lora.unsloth_python())
+        return ready, "Instalat" if ready else "Neinstalat"
+    probe = next((r for r in console.LAST if r[0] == key), None)
+    if not probe:
+        return False, "Se verifică…"
+    models, installed, managed = probe[3:6]
+    if models is not None:
+        return True, "Online · " + ("1 model" if len(models) == 1 else f"{len(models)} modele")
+    return False, "Pornește…" if managed else "Oprit" if installed or face_setup.installed(key) else "Neinstalat"
+
+
+def _card(key, chosen, number):
+    name, what, _ = FACES[key]
+    up, status = state(key)
+    beam, hologram = console._hologram(key or "hflab")
+    picked = key == chosen
+    second = ""
+    if key == "openwebui" and up:
+        second = (f'<a href="{escape(webui.current_url())}" target="_blank" rel="noopener noreferrer">Deschide ↗</a>')
+    elif key == "unsloth" and up:
+        second = '<button type="button" data-op="train">Antrenare</button>'
+    elif key in manager.APPS:
+        second = '<button type="button" data-op="server">Server</button>'
+    return f'''<article class="faceCard" data-face="{escape(key)}" data-up="{int(up)}" data-picked="{int(picked)}"
+        style="--beam:{beam}">
+        <button type="button" class="facePick" data-op="pick" aria-pressed="{str(picked).lower()}">
+          {hologram}<strong>{escape(name)}</strong><small class="faceState">{escape(status)}</small>
+          <span>{escape(what)}</span></button>
+        <div class="faceRow"><button type="button" data-op="models">Modele · {number}</button>{second}</div>
+        {face_setup.button(key)}</article>'''
+
+
+def html():
+    chosen = current()
+    number = counts([v for _, v in local.local_choices()])
+    return f'''<div class="paletteIntro"><small>HF LAB &nbsp; / &nbsp; INTERFEȚE</small><h1>Personalizare</h1>
+        <p>Alege interfața cu care lucrezi. Pagina „Modele instalate” arată apoi doar modelele pe care le poate rula,
+        iar căutarea se filtrează la fel. Ce nu ai încă instalezi direct de pe card.</p></div>
+        <div class="faceGrid">{"".join(_card(k, chosen, number[k]) for k in FACES)}</div>'''
+
+
+def refresh(old):
+    """Redesenează cardurile doar când s-a schimbat ceva (altfel s-ar pierde focusul la fiecare verificare)."""
+    import gradio as gr
+    new = html()
+    return (gr.skip(), gr.skip()) if new == old else (new, new)
+
+
+def follow(old_cards, old_bar):
+    """Urmărește instalările: bara în fiecare secundă, cardurile doar când se schimbă starea lor."""
+    import gradio as gr
+    bar = face_setup.progress()
+    if bar == old_bar:
+        return (gr.skip(),) * 4
+    return *refresh(old_cards), bar, bar
+
+
+def search_filters(key, before=""):
+    """(aplicație, format, tip) pentru „Caută modele”. Unsloth antrenează doar modele Transformers de chat."""
+    import gradio as gr
+    if key == "unsloth":
+        return "", "safetensors", "text-generation"
+    app = {"openwebui": "ollama"}.get(key, key)
+    reset = before == "unsloth"
+    return app, "" if reset else gr.update(), "(oricare)" if reset else gr.update()
+
+
+def pick(key):
+    """Salvează interfața aleasă; întoarce filtrele de căutare potrivite."""
+    if key not in FACES:
+        import gradio as gr
+        raise gr.Error("Interfață necunoscută.")
+    before = current()
+    prefs.put("interface", key)
+    return search_filters(key, before)
+
+
+# ----------------------------------------------------------------------------- biblioteca filtrată
+def banner(key):
+    if not key:
+        return ""
+    return (f'<div class="faceFilter"><span>Interfață: <b>{escape(FACES[key][0])}</b> · {escape(FACES[key][1])}</span>'
+            '<button data-op="allmodels">Arată toate</button></div>')
+
+
+def _norm(text):
+    return "".join(c for c in str(text).lower() if c.isalnum())
+
+
+def strata_online():
+    """Modelul publicat acum de Strata, sau None dacă nu rulează."""
+    models = hf_apps.server_models(manager.server_url("strata"), timeout=1.2)
+    return models[0] if models else None
+
+
+def strata_cards():
+    from .hud import family_mark, glyph
+    probe = next((r for r in console.LAST if r[0] == "strata"), None)
+    online = {_norm(m) for m in (probe[3] or [])} if probe else set()
+    out = []
+    for fam, size, label, gb, fit in manager.STRATA_MODELS:
+        ready, active = strata_ready(fam, size), _norm(fam + size) in online
+        text = "Testează" if active else "Pornește" if ready else f"Descarcă și pornește · {gb:g} GB"
+        kind = "code" if fam == "coder" else "chat"
+        out.append(f'''<article class="unit {kind}" data-model="strata::{fam}::{size}" data-size="{gb * 1e9:.0f}"
+            data-place="local" data-name="{escape(label)}" data-missing="{int(not ready)}">
+            <div class="art"><div class="sigil">{family_mark(label, kind)}</div>
+            <span>{"Cod" if kind == "code" else "Conversație"}</span><small>STRATA</small></div>
+            <div class="unitBody"><div class="availability"><i></i>{"Activ" if active else "Descărcat" if ready
+            else "Nedescărcat"}</div><div class="unitTitle">{escape(label)}</div>
+            <div class="specs"><span>Strata</span><span>~{gb:g} GB</span></div>
+            <div class="fit">{escape(fit)}</div>
+            <div class="commands"><button data-op="strata">{glyph("play")} {text}</button></div></div></article>''')
+    return out
+
+
+def strata_action(value):
+    """(mesaj, URL, model) — URL și model doar când serverul răspunde deja și chatul se poate conecta."""
+    from . import servers
+    if value not in {v for _, v in manager.strata_model_choices()}:
+        import gradio as gr
+        raise gr.Error("Model Strata necunoscut.")
+    if not manager.find("strata"):
+        return "⚠️ Strata nu este instalat. Îl instalezi din Personalizare → Interfețe.", None, None
+    running = strata_online()
+    if running:
+        if _norm(running) == _norm("".join(value.split("::")[1:])):
+            return "", manager.server_url("strata"), running
+        return f"⚠️ Strata rulează deja `{running}`. Golește modelul din Dashboard, apoi pornește altul.", None, None
+    return servers.mgr_action("start", ["strata"], value, False), None, None

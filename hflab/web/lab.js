@@ -84,7 +84,14 @@
    const panel=$('#flight .metrics')
    if(!panel||panel.dataset.last===raw)return
    panel.dataset.last=raw
-   put('model',data.model||'Niciun model încărcat')
+   put('model',data.model||(data.held||[]).join(', ')||'Niciun model încărcat')
+   const free=$('#freeModel')
+   if(free&&!free.dataset.busy){
+     const held=data.held||[]
+     free.disabled=!held.length
+     free.title=held.length?'Scoate din memorie: '+held.join(', ')+'. Fișierele rămân pe disc.':'Niciun model în memorie'
+     free.textContent=held.length>1?'Golește modelele ('+held.length+')':'Golește modelul'
+   }
    put('phase',data.busy?'GENERARE ÎN CURS':data.model?'MODEL ACTIV':'ÎN AȘTEPTARE')
    for(const [k,u] of Object.entries({speed:' tok/s',temp:' °C',watts:' W',count:''}))put(k,data[k]==null?'N/A':data[k]+u)
    panel.innerHTML=['CPU','GPU','RAM','VRAM'].map(k=>{

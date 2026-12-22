@@ -88,6 +88,9 @@ _DOCKS = {
     "docker-model-runner": ("#62e3ff", "M-24 23 0 10 24 23V39L0 53-24 39Z M-24 23 0 37 24 23 M0 37V53 M-12 30V46 M12 30V46 M-12 17 12 30 M12 17-12 30 M0 10V1L12 8V17 M0 1-12 8V17 M-12 8 0 15 12 8 M0 15V24"),
     "lemonade": ("#e5f776", "M0 5 20 13 27 32 15 50-8 54-25 38-23 17Z M0 5 0 30 20 13 M27 32 0 30 15 50 M-8 54 0 30-25 38 M-23 17 0 30"),
     "sglang": ("#939cff", "M-24 17 0 3 24 17 14 23 0 15-5 18 24 36V42L0 56-24 42-14 36 0 44 5 41-24 23Z M-24 17 5 35V41 M5 35 15 30 M-5 18-14 23"),
+    "openwebui": ("#7fd4ff", "M-28 6H28V46H-28Z M-28 16H28 M-22 11H-21 M-16 11H-15 M-10 11H-9 M-18 25H4V34H-8L-14 40V34H-18Z M10 28H20 M10 35H20"),
+    "unsloth": ("#8dfc8a", "M0 2 9 20 29 22 14 35 19 55 0 45-19 55-14 35-29 22-9 20Z M0 2V45 M-29 22 0 30 29 22 M-14 35 0 30 14 35"),
+    "hflab": ("#c5dcff", "M-26 4H-4V26H-26Z M4 4H26V26H4Z M-26 32H-4V54H-26Z M4 32H26V54H4Z"),
 }
 
 
@@ -124,9 +127,13 @@ def _dock(key, label, url, models):
     </button>'''
 
 
+LAST = []  # rezultatele ultimei verificări, folosite de Personalizare → Interfețe
+
+
 def monitor():
     with ThreadPoolExecutor(max_workers=8) as pool:
         results = list(pool.map(_probe, hf_apps.SERVER_PRESETS.items()))
+    LAST[:] = results
     rows, badges = [], []
     for key, label, url, models, *_ in results:
         state = "Online" if models is not None else "Fără răspuns"
