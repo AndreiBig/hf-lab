@@ -324,8 +324,16 @@ def job_choices():
     for d in sorted(JOBS_DIR.iterdir(), reverse=True):
         if not (d / "job.json").exists():
             continue
-        cfg = json.loads((d / "job.json").read_text())
-        last = (read_log(d) or [{"phase": "?"}])[-1]
+        try:
+            cfg = json.loads((d / "job.json").read_text())
+            if not isinstance(cfg, dict) or not all(isinstance(cfg.get(k), str) for k in ("name", "base")):
+                continue
+            cfg.setdefault("created", "—")
+            last = (read_log(d) or [{"phase": "?"}])[-1]
+            if not isinstance(last, dict) or not isinstance(last.get("phase"), str):
+                last = {"phase": "?"}
+        except (ValueError, OSError):
+            continue
         mark = {"done": "⚠️" if "uitat" in (last.get("check") or "") else "✅", "error": "❌", "train": "⏳",
                 "load": "⏳", "start": "⏳", "check": "⏳"}.get(last["phase"], "•")
         if last["phase"] in ("train", "load", "start", "check") and not (running() and str(JOB["dir"]) == str(d)):
@@ -419,7 +427,15 @@ def delete_job(job):
         raise gr.Error("Alege o antrenare.", print_exception=False)
     if running() and str(JOB["dir"]) == str(job):
         raise gr.Error("Oprește întâi antrenarea.", print_exception=False)
-    shutil.rmtree(job, ignore_errors=True)
+    folder = Path(job)
+    if (folder.is_symlink() or folder.parent.resolve() != JOBS_DIR.resolve()
+            or not (folder / "job.json").is_file()):
+        raise gr.Error("Antrenarea selectată nu mai este disponibilă.", print_exception=False)
+    try:
+        shutil.rmtree(folder)
+    except OSError as exc:
+        raise gr.Error("Ștergerea antrenării nu s-a încheiat. Verifică permisiunile folderului.",
+                       print_exception=False) from exc
     return "🗑️ Antrenarea a fost ștearsă (modelele create din ea rămân în models/).", gr.update(choices=job_choices(),
                                                                                               value=None)
 

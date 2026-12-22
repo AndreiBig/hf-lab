@@ -4,7 +4,7 @@ from html import escape
 import gradio as gr
 
 from . import downloads, search
-from .hud import glyph
+from .hud import glyph, family_mark, gpu_gauge
 
 
 def icon(kind):
@@ -40,14 +40,18 @@ def card(row):
     if "coder" in name.lower():
         kind, title = "code", "Cod"
     weight, _, variant = size.partition(" (")
+    amount, _, unit = weight.partition(" ")
+    units = ["B", "KB", "MB", "GB", "TB", "PB"]
+    estimate = float(amount) * 1024 ** units.index(unit) if unit in units and amount.replace(".", "", 1).isdigit() else 0
     tags = "".join(f"<span>{escape(t)}</span>" for t in (fmt, variant.rstrip(")")) if t and t != "?")
     return f"""<article class="unit {kind}" data-repo="{escape(repo)}">
-        <div class="art"><div class="sigil">{glyph(kind)}</div><span>{escape(title)}</span></div>
+        <div class="art"><div class="sigil">{family_mark(repo, kind)}</div><span>{escape(title)}</span></div>
         <div class="unitBody">
         <div class="publisher"><span>{escape(owner or 'Hugging Face')}</span><time>{escape(date)}</time></div>
         <div class="unitTitle" title="{escape(repo)}">{escape(name)}</div>
         <div class="specs">{tags}</div>
         <div class="memory"><span>De descărcat</span><b>{escape(weight) if weight != '?' else 'N/A'}</b></div>
+        {gpu_gauge(estimate)}
         <div class="popularity"><span title="Descărcări">{icon("download")}{downloads_count:,}</span>
         <span title="Aprecieri">{icon("heart")}{likes:,}</span></div>
         <div class="commands"><button data-op="fetchmodel">{icon("download")} Descarcă</button>

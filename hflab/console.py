@@ -2,6 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from html import escape
 from pathlib import Path
+from time import perf_counter
 import gradio as gr
 import app_manager as manager
 import hf_apps
@@ -35,14 +36,16 @@ def heading(key, section, title):
 def _probe(item):
     label, url = item
     key = manager.LABEL_TO_KEY[label]
+    start = perf_counter()
     models = hf_apps.server_models(url, timeout=1.2)
+    latency = round((perf_counter() - start) * 1000, 1) if models is not None else None
     installed = bool(manager.find(key))
     managed = installed and manager.server_running(key)
-    return key, label, url, models, installed, managed
+    return key, label, url, models, installed, managed, latency, start
 
 
 def _card(result):
-    key, label, url, models, installed, managed = result
+    key, label, url, models, installed, managed, latency, stamp = result
     app = manager.APPS[key]
     online = models is not None
     control = installed and bool(app.get("start") or app.get("start_root"))
@@ -60,12 +63,15 @@ def _card(result):
                 f' {"" if enabled else "disabled"}>{icon(op)}{title}</button>')
     beam, hologram = _hologram(key)
     return f"""<article class="nodeCard" data-service="{escape(key)}" style="--beam:{beam}"
+        data-ms="{latency if online else ''}" data-measured="{stamp}"
         data-status="{'up' if online else 'pending' if managed else 'down'}">
         <div class="nodeTop"><h3>{escape(label)}</h3><span class="nodeState">{state}</span></div>
         {hologram}
         <code>{escape(url)}</code><div class="nodeMeta"><span>{note}</span><b>{count}</b></div>
         <div class="nodeNames" title="{escape(names)}">{escape(names) or ('Niciun model publicat' if online else
         'Instalare din Managerul de aplicații' if not installed else 'API indisponibil')}</div>
+        <details class="nodeDetails"><summary>Latență API · {str(latency) + ' ms' if online else 'indisponibilă'}</summary>
+        <div class="trace"></div><p>{escape(names) or ('Fără modele publicate' if online else 'Aștept răspunsul serviciului.')}</p></details>
         <div class="nodeActions">{button('start', 'Pornește', control and not online and not managed)}
         {button('stop', 'Oprește', can_stop)}{button('settings', 'Configurare')}</div></article>"""
 
@@ -95,7 +101,8 @@ def _hologram(key):
           <ellipse cx="0" cy="74" rx="20" ry="5" fill="currentColor" fill-opacity=".36"/>
           <path d="M-20 74-31 22H31L20 74Z" fill="currentColor" opacity=".06" stroke="none"/>
           <path d="M0 74V51" stroke-dasharray="2 3"/>
-          <g class="crystal"><path d="{path}" stroke-width="1.5" stroke-linejoin="round" fill="currentColor" fill-opacity=".14"/></g>
+          <ellipse class="fluxRing" cx="0" cy="74" rx="37" ry="15" stroke-width="2" stroke-dasharray="30 14 3 19"/>
+          <g class="crystal"><path class="prism" d="{path}" stroke-width="1.5" stroke-linejoin="round" fill="currentColor" fill-opacity=".14"/></g>
         </svg>"""
 
 
@@ -121,7 +128,7 @@ def monitor():
     with ThreadPoolExecutor(max_workers=8) as pool:
         results = list(pool.map(_probe, hf_apps.SERVER_PRESETS.items()))
     rows, badges = [], []
-    for key, label, url, models, _, _ in results:
+    for key, label, url, models, *_ in results:
         state = "Online" if models is not None else "Fără răspuns"
         rows.append([label, url, state, ", ".join(str(m) for m in (models or []) if m)])
         badges.append(_dock(key, label, url, models))

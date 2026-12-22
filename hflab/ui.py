@@ -188,13 +188,13 @@ def build_ui():
                                 act_cmp = gr.Button("Compară", size="sm")
                     local_df = gr.Dataframe(headers=["model", "task", "format", "mărime"], interactive=False)
                     with gr.Row():
-                        del_name = gr.Textbox(label="Șterge model (org/model)", scale=3)
-                        del_btn = gr.Button("Șterge", variant="stop", scale=1)
+                        del_name = gr.Textbox(label="Șterge model (org/model)", scale=3, elem_id="deleteRepo")
+                        del_btn = gr.Button("Șterge", variant="stop", scale=1, elem_id="deleteRepoButton")
                     refresh_local = gr.Button("Reîmprospătează")
                     del_msg = gr.Markdown()
                     local_df.change(hud.cards, None, deck, show_progress="hidden")
                     refresh_local.click(_local.local_table, None, [local_df, local_info])
-                    del_btn.click(_local.delete_local, del_name, [del_msg, local_df, local_info])
+                    removal = del_btn.click(_local.delete_local, del_name, [del_msg, local_df, local_info])
 
                 with gr.Accordion("Explorator HDD și biblioteci externe", open=False):
                     _drives = library.drives()
@@ -295,7 +295,7 @@ def build_ui():
                     with gr.Column(scale=7, min_width=350, elem_id="studioDesk"):
                         with gr.Column(elem_id="conversation") as chat_box:
                             with gr.Row(elem_id="chatTools"):
-                                gr.HTML('<div class="modeHead">' + hud.glyph("chat") + 'Conversație</div>')
+                                gr.HTML('<div class="modeHead">' + hud.glyph("chat") + 'Conversație <button type="button" id="cinemaToggle" aria-pressed="false">Cinema</button></div>')
                                 _wurl = _webui.current_url()
                                 webui_btn = gr.Button("Open WebUI ↗", link=_wurl, link_target="_blank", visible=bool(_wurl), size="sm",
                                                       min_width=110, scale=0, elem_id="webuiOpen")
@@ -318,9 +318,14 @@ def build_ui():
                                                          show_label=False, buttons=["copy", "copy_all"],
                                                          elem_id="dialog", editable="user",
                                                          placeholder='<div class="studioWelcome"><strong>Cu ce te pot ajuta?</strong>'
-                                                         '<p>Scrie o întrebare sau atașează imagini unui model cu suport vizual.</p></div>',
+                                                         '<p>Scrie o întrebare sau atașează o imagine, o înregistrare ori un clip unui model compatibil.</p></div>',
                                                          **chatbot_kw)
-                                    msg = gr.MultimodalTextbox(label="Mesaj", show_label=False, file_types=["image"],
+                                    gr.HTML('<div class="mediaGuide"><span>Audio · 60 s</span>'
+                                            '<span>Video · 60 s · până la 4 cadre, fără sunet</span></div>')
+                                    gr.HTML((hud.WEB / "recorder.html").read_text(),
+                                            js_on_load=(hud.WEB / "recorder.js").read_text())
+                                    msg = gr.MultimodalTextbox(label="Mesaj", show_label=False, file_types=["image", "audio", "video"],
+                                                               sources=["upload"],
                                                                file_count="multiple", elem_id="composer", lines=2,
                                                                max_lines=8, placeholder="Scrie mesajul…",
                                                                submit_btn=True, stop_btn=True)
@@ -726,7 +731,7 @@ def build_ui():
                     b_df = gr.Dataframe(value=_rows, headers=_tools.BENCH_HEADERS, interactive=False, wrap=False, max_height=360)
                     with gr.Row():
                         b_exp = gr.Button("Exportă CSV")
-                        b_clear = gr.Button("Șterge istoricul", variant="stop")
+                        b_clear = gr.Button("Șterge istoricul", variant="stop", elem_id="clearBench")
                         b_file = gr.File(label="CSV")
                     def refresh_board():
                         rows = _tools.bench_load()
@@ -749,7 +754,7 @@ def build_ui():
                     with gr.Row():
                         q_cmp = gr.Button("Notează modelele bifate", variant="primary")
                         q_cur = gr.Button("Doar modelul încărcat acum")
-                        q_clear = gr.Button("Șterge scorurile", variant="stop")
+                        q_clear = gr.Button("Șterge scorurile", variant="stop", elem_id="clearScores")
                     q_msg = gr.Markdown()
                     def latest_scores():
                         return quality_board(_quality.quality_rows())
@@ -974,7 +979,14 @@ def build_ui():
         dl_seen = gr.State(0)
         dl_timer.tick(_downloads.download_progress, dl_seen, [dl_bar, local_pick, dl_seen])
         local_pick.change(_local.local_table, None, [local_df, local_info])
-        refresh_local.click(lambda: gr.update(choices=_local.local_choices()), None, act_pick)
+        def refresh_choices(*values):
+            choices = _local.local_choices()
+            available = {value for _, value in choices}
+            return tuple(gr.update(choices=choices, value=v if v in available else None) for v in values)
+
+        pickers = [act_pick, local_pick]
+        removal.success(refresh_choices, pickers, pickers, show_progress="hidden")
+        refresh_local.click(refresh_choices, pickers, pickers, show_progress="hidden")
 
         # setări păstrate între reporniri
         for comp, key, cast in [(engine, "engine", None), (nctx, "nctx", int), (ngl, "ngl", int), (threads, "threads", int),

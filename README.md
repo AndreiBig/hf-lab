@@ -76,6 +76,15 @@ Pe Quadro P5000 (Pascal) Strata merge pe ruta *experimentală* a proiectului (mo
     Qwen2.5-Coder 1.5B ca ajutător (85% acceptat). „Automat” alege cel mai mic model local din aceeași familie.
 - **Chat cu imagini**: 📎 în caseta de mesaj; merge cu modelele care au proiector de imagine (`mmproj`) în folder.
   „Gândirea” modelelor care raționează apare separat, pliabilă (💭).
+- **Microfon în Testare / Chat AI**. Încarcă un model cu suport audio, de exemplu Gemma 4 12B cu
+  proiectorul corespunzător. Deschide HF Lab pe localhost sau HTTPS. Apasă „Înregistrează” și permite
+  accesul în browser. Dacă indicatorul nu se mișcă, anulează, alege microfonul digital din listă și reia.
+  Selecția se păstrează în browser. Apasă „Oprește”, ascultă previzualizarea și trimite mesajul.
+  Anularea și ascunderea filei abandonează captura în curs. Verifică numerele și numele transcrise.
+- **Analiză video**. Atașează un clip de până la 60 s unui model vizual. HF Lab extrage până la patru
+  cadre și le numerotează în ordine. Evenimentele scurte pot lipsi. Pista audio nu este analizată.
+  Conversia audio și video necesită FFmpeg și ffprobe. Atașamentele trimise sunt procesate de serverul
+  selectat, care poate fi local sau la distanță.
 - **Conversații salvate automat** în `chats/`: deschide, exportă în Markdown, șterge.
 - **⚡ Copiază pe SSD** (secțiunea HDD): copie temporară pentru încărcare rapidă (Gemma 12B: ~3 min de pe HDD →
   ~30 s de pe SSD); **🧹** șterge copiile. **🔍 Verifică integritatea**: SHA256 din `SHA256SUMS.txt` sau de pe

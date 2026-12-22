@@ -82,7 +82,7 @@ def build(training_selection):
         with gr.Column(scale=6, min_width=340, elem_id="trainDesk"):
             gr.HTML('<h3>Progres și rezultate</h3>')
             with gr.Row():
-                jobs = gr.Dropdown(L.job_choices(), label="Antrenări", scale=4)
+                jobs = gr.Dropdown(L.job_choices(), label="Antrenări", scale=4, elem_id="trainingJob")
                 refresh = gr.Button("Actualizează", size="sm", min_width=105, scale=0)
             state_md = gr.Markdown("Nicio antrenare încă.", elem_id="trainStatus")
             plot = gr.LinePlot(visible=False, x="pas", y="pierdere", color="set", title="Pierderea (mai mică = mai bine)",
@@ -96,7 +96,7 @@ def build(training_selection):
                                     min_width=110)
                 gguf_btn = gr.Button("📦 Fă GGUF", size="sm")
                 ollama_btn = gr.Button("🦙 Trimite în Ollama", size="sm")
-                del_btn = gr.Button("🗑️ Șterge antrenarea", size="sm")
+                del_btn = gr.Button("🗑️ Șterge antrenarea", size="sm", elem_id="deleteTraining")
             out_md = gr.Markdown()
             with gr.Accordion("Înainte / după: aceleași întrebări, model original vs. antrenat", open=False):
                 cmp_q = gr.Textbox(lines=5, label="Întrebări (câte una pe rând)",

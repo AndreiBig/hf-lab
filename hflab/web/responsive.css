@@ -228,3 +228,61 @@ html[data-effects=off] #options *{animation:none!important}
 html[data-effects=off] .haloArt *{animation:none!important}
 #sections button.label-wrap>.icon{flex:0 0 18px;display:grid;place-items:center;line-height:18px;height:18px!important;align-self:center}
 #sections button.label-wrap>span:first-child{flex:1 1 0;line-height:1.45}
+
+#liveIsland{position:fixed;top:44px;left:calc(50% + var(--rail)/2);transform:translateX(-50%);z-index:44;border-radius:24px;color:#eaf6ff;background:color-mix(in srgb,var(--void) 94%,transparent);backdrop-filter:blur(20px);border:1px solid color-mix(in srgb,var(--a) 36%,#101722);box-shadow:0 7px 26px #0007,0 0 20px var(--line),inset 0 1px 0 #ffffff17;font:500 13px system-ui;max-width:calc(100vw - 24px)}
+#liveIsland button{cursor:pointer;color:inherit;background:transparent;font:inherit;border:none}
+#liveIsland button:focus-visible{outline:2px solid var(--a);outline-offset:2px}
+#liveIsland #liveSwitch{color:var(--a);display:flex;align-items:center;justify-content:center;gap:12px;padding:0 17px;border-radius:23px;height:40px;width:100%;font-weight:650;white-space:nowrap}
+#liveCaption{overflow:hidden;text-overflow:ellipsis}
+#liveSwitch[aria-expanded=true] svg{transform:rotate(180deg)}
+#liveIsland .liveWave{display:flex;align-items:center;gap:3px;height:19px}
+#liveIsland i{display:block;width:2px;height:6px;border-radius:2px;background:var(--a);box-shadow:0 0 7px var(--a)}
+#liveIsland i:nth-child(even){height:13px;animation-delay:-.4s}
+#liveIsland i:nth-child(3){height:19px;animation-delay:-.25s}
+#liveIsland[data-running=true] i{animation-name:liveSignal;animation-duration:.65s;animation-iteration-count:infinite;animation-direction:alternate}
+@keyframes liveSignal{to{transform:scaleY(.28)}}
+#liveDetails{width:min(338px,calc(90vw - 22px));padding:0 10px 10px;box-sizing:border-box;max-height:70vh;overflow:auto;animation:openLive .23s ease-out}
+@keyframes openLive{from{opacity:0;transform:translateY(-8px) scale(.97)}}
+#liveIsland [data-route]{display:flex;width:100%;gap:5px;border-radius:14px;padding:11px 14px;box-sizing:border-box;text-align:left}
+#liveJobs button{flex-direction:column;overflow-wrap:anywhere}
+#liveIsland [data-route]:hover,#liveSwitch:hover{background:color-mix(in srgb,var(--a) 9%,transparent)}
+#liveIsland strong{color:var(--a);font:600 14px var(--mono)}
+#liveIsland span:not(#liveCaption){color:#bfd1e5}
+#liveIsland progress{accent-color:var(--a);width:100%;height:6px}
+#liveIsland .liveReadings{background:#ffffff08;justify-content:space-between;margin-top:5px}
+.liveReadings span{display:grid;gap:4px;font:11px var(--mono)}
+@media(min-width:761px) and (max-width:1060px){
+  html #mast time{display:none}
+  #liveIsland{left:auto;right:9vw;transform:none}
+  #liveIsland #liveSwitch{margin-left:auto}
+}
+@media(max-width:760px){#liveIsland{left:auto;right:5vw;transform:none;top:32px}#mast time,html.compact #liveIsland{display:none}#liveIsland #liveSwitch{font-size:12px;height:36px;gap:8px;max-width:calc(100vw - 166px);margin-left:auto}#liveIsland:has(#liveSwitch[aria-expanded=true]) #liveSwitch{max-width:none}}
+@media(prefers-reduced-motion:reduce){#liveIsland *{animation:none!important}}
+
+#liveIsland.scrolled{top:9px}
+#liveIsland{transition:top .25s ease,box-shadow .3s ease}
+@media(max-width:760px){
+  html #mast b{font-size:16px;letter-spacing:2px}
+  html #mast{gap:7px}
+  #flight .flightTop span{letter-spacing:1px}
+  #flight .flightTop>span{white-space:nowrap;gap:4px}
+}
+@media(max-width:370px){
+  #flight .flightTop button span{display:none}
+  #liveIsland #liveSwitch{padding:0 10px}
+}
+
+/* Iluminare ambientală în toate secțiunile */
+html[data-lab] body::before{content:"";inset:-10%;opacity:.16;pointer-events:none;animation:ambientFlow 20s ease-in-out infinite alternate}
+html[data-lab=JARVIS] body::before{background:radial-gradient(ellipse at 70% 8%,#00c7ff77,transparent 50%),linear-gradient(105deg,transparent 42%,#37ddff20,transparent 57%)}
+html[data-lab=FRIDAY] body::before{background:radial-gradient(ellipse at 65% 100%,#ff6100,transparent 55%),radial-gradient(at 15% 10%,#ffbe5544,transparent 40%);animation-duration:8s}
+html[data-lab=ULTRON] body::before{background:linear-gradient(transparent 46%,#ff243c55 49.9%,transparent 50.2%);animation:ultronScan 9s linear infinite}
+html[data-lab=MATRIX] body::before{content:"101   01001   010     10  1101   001    101  001   010    001110     10   00101";writing-mode:vertical-rl;font:13px monospace;letter-spacing:1em;line-height:11vw;white-space:pre-wrap;word-break:break-all;text-shadow:21vw 12vh var(--a),-19vw 24vh var(--a),-43vw 5vh var(--a),-75vw 6vh var(--a);animation:matrixDrift 11s linear infinite}
+html[data-lab=AURORA] body::before{background:linear-gradient(116deg,transparent 20%,#31fcd8 40%,#ae65ff 49%,transparent 67%);filter:blur(40px);animation-duration:13s}
+html[data-lab=NEBULA] body::before{background:radial-gradient(ellipse at 60% 20%,#7667ff,transparent 50%),radial-gradient(at 30% 90%,#ff84db77,transparent 50%);animation-duration:27s}
+@keyframes ambientFlow{from{transform:translateX(-6%) scale(1.05)}to{transform:translateX(7%) scale(1.25) rotate(-8deg)}}
+@keyframes ultronScan{from{transform:translateY(-50%)}to{transform:translateY(50%)}}
+@keyframes matrixDrift{from{transform:translateY(-45%);opacity:0}20%,80%{opacity:.09}to{transform:translateY(55%);opacity:0}}
+
+html.eco #liveIsland *,html.eco #liveIsland,html.eco body::before{animation:none!important;transition:none!important}
+@media(prefers-reduced-motion:reduce){html[data-lab] body::before,#liveIsland{animation:none!important;transition:none!important}}

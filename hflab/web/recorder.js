@@ -1,0 +1,128 @@
+const panel=element.querySelector('.voiceCapture')
+const start=panel.querySelector('.micStart'),label=start.querySelector('span')
+const cancel=panel.querySelector('.micCancel'),select=panel.querySelector('select')
+const status=panel.querySelector('small'),level=panel.querySelector('meter')
+const devices=navigator.mediaDevices
+let current=null,disposed=false
+async function listInputs(){
+    try{
+        const inputs=(await devices.enumerateDevices()).filter(d=>d.kind==='audioinput'&&d.deviceId&&d.deviceId!=='default')
+        const previous=localStorage.getItem('lab.microphone')||''
+        select.replaceChildren(new Option('Microfon implicit',''))
+        inputs.forEach((d,i)=>select.add(new Option(d.label||'Microfon '+(i+1),d.deviceId)))
+        if(inputs.some(d=>d.deviceId===previous))select.value=previous
+    }catch{status.textContent='Nu am putut lista microfoanele.'}
+}
+select.onchange=()=>{
+    localStorage.setItem('lab.microphone',select.value)
+    status.textContent=''
+}
+function finish(discard){
+    const c=current
+    if(!c)return
+    c.discard=discard
+    current=null
+    clearTimeout(c.limit);clearInterval(c.tick)
+    if(c.recorder?.state==='recording')c.recorder.stop()
+    c.stream?.getTracks().forEach(t=>t.stop())
+    c.context?.close()
+    start.disabled=select.disabled=false
+    label.textContent='Înregistrează'
+    cancel.hidden=level.hidden=true
+    level.value=0
+    panel.removeAttribute('data-recording')
+    if(discard)status.textContent='Înregistrare anulată.'
+}
+cancel.onclick=()=>finish(true)
+start.onclick=async()=>{
+    if(current){finish(false);return}
+    if(document.querySelector('#composer [aria-label*="Remove"]')){
+        status.textContent='Elimină atașamentul existent înainte de înregistrare.'
+        return
+    }
+    const c=current={chunks:[],peak:0}
+    start.disabled=select.disabled=true
+    cancel.hidden=false
+    status.textContent='Se solicită acces la microfon…'
+    try{
+        const stream=await devices.getUserMedia({audio:select.value?{deviceId:{exact:select.value}}:true})
+        if(disposed||current!==c){stream.getTracks().forEach(t=>t.stop());return}
+        c.stream=stream
+        listInputs()
+        c.context=new AudioContext()
+        const analyser=c.context.createAnalyser()
+        analyser.fftSize=2048
+        c.context.createMediaStreamSource(stream).connect(analyser)
+        await c.context.resume()
+        if(current!==c)return
+        const samples=new Float32Array(analyser.fftSize)
+        const track=stream.getAudioTracks()[0]
+        track.onended=()=>{
+            if(current===c){
+                finish(true)
+                status.textContent='Microfon deconectat. Selectează alt dispozitiv.'
+            }
+        }
+        const format=['audio/webm;codecs=opus','audio/ogg;codecs=opus','audio/mp4'].find(t=>MediaRecorder.isTypeSupported(t))
+        if(!format)throw new Error('format')
+        const rec=c.recorder=new MediaRecorder(stream,{mimeType:format})
+        rec.ondataavailable=e=>{if(e.data.size)c.chunks.push(e.data)}
+        rec.onstop=()=>{
+            if(disposed||c.discard)return
+            if(current===c)finish(false)
+            if(!c.chunks.length||c.peak<.0005){
+                status.textContent='Nu se aude semnal. Alege alt microfon din listă și încearcă din nou.'
+                return
+            }
+            const input=document.querySelector('#composer input[type=file]')
+            if(!input||document.querySelector('#composer [aria-label*="Remove"]')){
+                status.textContent='Nu pot adăuga înregistrarea. Verifică atașamentele.'
+                return
+            }
+            const type=format.split(';')[0]
+            const ext=type==='audio/mp4'?'m4a':type.split('/')[1]
+            const transfer=new DataTransfer()
+            transfer.items.add(new File(c.chunks,'microfon.'+ext,{type}))
+            if(!panel.isConnected||!panel.offsetWidth)return
+            input.files=transfer.files
+            input.dispatchEvent(new Event('change',{bubbles:true}))
+            status.textContent=''
+        }
+        rec.onerror=()=>{if(current===c){finish(true);status.textContent='Eroare de înregistrare. Încearcă alt microfon.'}}
+        rec.start()
+        const begin=performance.now()
+        label.textContent='Oprește'
+        panel.dataset.recording='true'
+        start.disabled=level.hidden=false
+        c.tick=setInterval(()=>{
+            analyser.getFloatTimeDomainData(samples)
+            let peak=0
+            for(const x of samples)peak=Math.max(peak,Math.abs(x))
+            c.peak=Math.max(c.peak,peak)
+            level.value=Math.sqrt(peak)
+            const seconds=Math.floor((performance.now()-begin)/1000)
+            const note=seconds>1&&c.peak<.0005?' · Fără semnal. Încearcă alt microfon.':''
+            status.textContent=seconds+' / 60 s'+note
+        },100)
+        c.limit=setTimeout(()=>finish(false),59500)
+    }catch(e){
+        if(current!==c)return
+        finish(true)
+        status.textContent=e.name==='NotAllowedError'?'Permite accesul la microfon în browser.':'Microfon indisponibil. Verifică dispozitivul și permisiunile.'
+        listInputs()
+    }
+}
+function stopOnHide(){
+    if(document.hidden&&current)finish(true)
+}
+document.addEventListener('visibilitychange',stopOnHide)
+const visibility=new ResizeObserver(()=>{if(!panel.offsetWidth&&current)finish(true)})
+visibility.observe(panel)
+if(!devices?.getUserMedia||!window.MediaRecorder){
+    start.disabled=true
+    status.textContent='Înregistrarea necesită localhost sau HTTPS și un browser compatibil.'
+}else{
+    listInputs()
+    devices.addEventListener('devicechange',listInputs)
+}
+return ()=>{document.removeEventListener('visibilitychange',stopOnHide);disposed=true;finish(true);visibility.disconnect();devices?.removeEventListener('devicechange',listInputs)}

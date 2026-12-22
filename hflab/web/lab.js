@@ -19,6 +19,8 @@
    target.style.setProperty('--mx',event.clientX-rect.left+'px')
    target.style.setProperty('--my',event.clientY-rect.top+'px')
  },{passive:true})
+ // ISLAND
+ // EXPERIENCE
  // SYSTEM
  function sync(){
    watchPair()
@@ -63,7 +65,11 @@
      root.classList.toggle('busy',data.busy)
      for(const k of ['CPU','GPU','RAM','VRAM'])series[k]=[...(series[k]||[]),data[k]].slice(-32)
      recordSystem(data)
+     updateIsland(data)
+     notifyJobs(data)
    }
+   checkIsland()
+   refreshExperience()
    renderSystem()
    const studio=$('#studio')
    if(studio){

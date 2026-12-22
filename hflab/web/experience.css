@@ -1,0 +1,99 @@
+*{scrollbar-color:color-mix(in srgb,var(--a) 50%,var(--void)) var(--void);scrollbar-width:thin}
+#quickDock{position:fixed;right:14px;bottom:16px;z-index:43;display:flex;gap:4px;padding:4px;background:var(--glass);border-radius:24px;border:1px solid var(--line);backdrop-filter:blur(16px);box-shadow:0 6px 25px #0007}
+:is(#quickDock,#quickPalette,#confirmLab) button{font:500 14px system-ui;color:#d2e8ff;border:0;background:transparent;cursor:pointer;border-radius:12px;padding:10px}
+#quickDock button{position:relative;display:grid;place-items:center;color:var(--a);border-radius:50%}
+#quickDock .unread:after{content:"";position:absolute;top:3px;right:3px;background:var(--a);width:7px;height:7px;border-radius:50%;box-shadow:0 0 10px var(--a)}
+:is(#quickDock,#quickPalette) svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+:is(#quickPalette,#confirmLab){position:fixed;inset:0;margin:auto;box-sizing:border-box;width:min(510px,92vw);max-height:82dvh;background:radial-gradient(ellipse at 90% 0%,var(--line),transparent 65%),var(--void);border:1px solid var(--a);box-shadow:0 0 50px var(--line);border-radius:22px;padding:18px;color:#effaff;overflow:auto}
+:is(#quickPalette,#confirmLab)[open]{animation:labReveal .23s ease-out}
+:is(#quickPalette,#confirmLab)::backdrop{background:#010413b8;backdrop-filter:blur(6px)}
+#quickPalette header,#confirmLab div,.quickRows div{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#quickPalette strong,#confirmLab strong{color:var(--a);letter-spacing:1px;font:650 15px var(--mono)}
+#quickPalette input{box-sizing:border-box;width:100%;border-radius:12px;padding:12px;font:14px system-ui;background:#0005;border:1px solid var(--line);color:white}
+.quickRows{max-height:52dvh;overflow:auto;margin-top:8px}
+.quickRows small{display:block;color:var(--a);padding:12px 10px 6px;letter-spacing:1.4px;text-transform:uppercase;font:11px var(--mono)}
+.quickRows button:first-child{flex:1;text-align:left;overflow-wrap:anywhere}
+:is(#quickPalette,#quickDock,#confirmLab) button:is(:hover,:focus-visible){background:var(--line);color:var(--a)}
+#quickPalette [aria-pressed=true] svg{fill:var(--a);color:var(--a)}
+#confirmLab p{margin:18px 0;font:14px system-ui}
+#confirmLab button:last-child{background:#97263d;color:white}
+body.focusLab #sections .tab-wrapper,body.focusLab #mast,body.focusLab .hf-status,body.cinema :is(#mast,#liveIsland,#quickDock,#chatSide,#modelRail,.hf-status,#sections .tab-wrapper){display:none!important}
+html body.focusLab .gradio-container{padding:60px 4vw!important}
+body.focusLab #liveIsland{left:50%;right:auto;transform:translateX(-50%);top:9px}
+body.cinema{overflow:hidden}
+body.cinema #studioDesk{position:fixed!important;inset:0!important;z-index:100!important;background:var(--void)!important;overflow:auto!important;padding:clamp(10px,3vw,40px)!important;width:100vw!important;height:100dvh!important;box-sizing:border-box;max-width:none!important}
+body.cinema #dialog{height:60dvh!important;max-height:none!important}
+#studio #chatTools #cinemaToggle{cursor:pointer;min-width:0!important;font:600 12px system-ui;border-radius:16px}
+#chatTools .modeHead{flex-wrap:wrap}
+#mediaTray{display:flex;gap:8px;flex-wrap:wrap;background:var(--line);padding:10px;border-radius:14px}
+#mediaTray :is(img,video,audio){max-width:100%;max-height:210px;border-radius:10px;object-fit:contain}
+#mediaTray audio{width:100%}
+#studio[data-expression=listen] .optic{filter:drop-shadow(0 0 7px var(--a))}
+#studio[data-expression=listen] .lyraPulse{animation-duration:.58s}
+#studio[data-expression=think] .miloGaze{translate:5px -5px}
+#studio[data-expression=think] .orbitA{animation-duration:2s}
+#studio[data-expression=speak] .lyraPulse{animation-duration:.34s}
+#studio[data-expression=speak] .miloGaze{scale:1.06;transform-origin:center}
+#dialog .codeTools{display:flex;justify-content:flex-end;gap:7px}
+#dialog .codeTools button{padding:5px 10px;border:1px solid var(--line);border-radius:8px;background:var(--void);color:var(--a);cursor:pointer}
+#sections .navGlyph{position:relative}
+#sections .pinnedTab .navGlyph{box-shadow:inset 0 0 0 1px var(--a),0 0 12px var(--line)}
+#sections .gpuGauge{margin-top:auto;display:flex;align-items:center;gap:7px;color:#bdd1e9;font:12px system-ui;border-top:1px solid var(--line);padding:9px 0;flex-wrap:wrap}
+#sections .gpuGauge b{margin-left:auto;color:var(--a);font:600 12px var(--mono)}
+.gpuGauge i{width:24px;height:24px;border-radius:50%;background:conic-gradient(var(--a) var(--pct),#ffffff1d 0);mask:radial-gradient(transparent 46%,black 50%)}
+#sections .unit progress{width:100%;height:7px;accent-color:var(--a);margin:7px 0}
+#sections .nodeDetails{padding:9px 16px;font:12px var(--mono);color:var(--beam);overflow-wrap:anywhere}
+.nodeDetails summary{cursor:pointer}
+.nodeDetails p{color:#c3d5eb;font:12px system-ui;margin:6px 0}
+.nodeDetails .trace{display:flex;gap:3px;align-items:end;height:40px;margin-top:10px}
+.trace i{background:linear-gradient(var(--beam),transparent);flex:1;max-width:10px;border-radius:2px;min-height:2px}
+@media(prefers-reduced-motion:no-preference){
+ html:not(.eco) #sections .tabitem:not([hidden]),html:not(.eco) #dialog .message{animation:labReveal .22s ease-out}
+ html:not(.eco) #sections article.unit:hover{transform:perspective(850px) rotateX(var(--tiltX,0deg)) rotateY(var(--tiltY,0deg)) translateY(-2px)}
+ html:not(.eco) .fluxRing{animation:labFlux var(--rate,8s) linear infinite}
+ html:not(.eco) .nodeCard .prism{transform-origin:0 28px;animation:labPrism 14s ease-in-out infinite}
+ html:not(.eco) .nodeCard[data-motion] .hologram{animation:labPower .7s ease-in-out infinite alternate}
+ html:not(.eco) .nodeCard[data-motion=stop] .hologram{animation-direction:alternate-reverse;filter:grayscale(.8)}
+}
+@keyframes labFlux{to{stroke-dashoffset:-198}}
+@keyframes labPrism{0%,30%,100%{transform:perspective(150px) rotateY(0)}70%{transform:perspective(150px) rotateY(360deg)}}
+@keyframes labPower{to{opacity:.42;scale:.88}}
+@keyframes labReveal{from{opacity:.15;translate:0 6px}}
+@media(max-width:760px){
+ #quickDock{bottom:6px;right:8px}
+ #quickDock button{padding:7px}
+ html.compact #quickDock{display:none}
+ #studio #chatTools .modeHead{font-size:15px;white-space:normal}
+}
+#liveDetails #quickDock{display:flex;position:static;justify-content:space-evenly;box-shadow:none;margin-top:8px}
+#liveDetails #quickDock button{display:flex;align-items:center;gap:6px;color:var(--a);font-size:12px}
+#liveDetails #quickDock button:after{content:attr(aria-label)}
+#liveDetails #quickDock .unread:after{position:static;background:none;width:auto;height:auto;box-shadow:none;font-weight:bold}
+#liveIsland:has(.unread) #liveCaption:before{content:"";display:inline-block;width:6px;height:6px;background:var(--a);border-radius:50%;margin-right:5px}
+@media(min-width:761px){#quickDock{bottom:8px;right:5px;flex-direction:column}#quickDock button{padding:7px}}
+#sections [role=tablist] [role=tab].hasTask .navGlyph:before{content:"";position:absolute;top:0;right:0;width:7px;height:7px;border-radius:50%;background:var(--a);box-shadow:0 0 9px var(--a)}
+#sections [role=tab].pinnedTab .navGlyph{border-color:var(--a)!important}
+@media(min-width:761px) and (prefers-reduced-motion:no-preference){
+ html:not(.eco) #sections [role=tablist]{transition:width .24s ease,max-width .24s ease}
+ html:not(.eco) body .gradio-container{transition:padding-left .24s ease}
+}
+#studio #composer.dragReady{outline:2px solid var(--a);box-shadow:0 0 18px var(--line);border-radius:15px}
+#studio[data-expression=listen] .miloGaze{translate:-3px 4px}
+#studio[data-expression=listen] .orbitA{animation-duration:1.6s}
+#studio[data-expression=think] .lyraPulse{filter:drop-shadow(0 0 13px var(--b))}
+body.cinema #exitCinema{display:block;position:fixed;top:8px;right:12px;z-index:120;border:1px solid var(--line);border-radius:20px;padding:8px 13px;background:var(--void);color:var(--a);cursor:pointer}
+#exitCinema{display:none}
+body.cinema:has(#cinemaToggle[aria-pressed=true]) #exitCinema{display:none}
+#sections .configWait{display:block;color:var(--a);font:13px var(--mono);padding:12px;scroll-margin-top:82px}
+#nodeConfig[aria-busy=true]{opacity:.4;pointer-events:none}
+#sections #nodeConfig{scroll-margin-top:80px}
+#confirmLab strong{overflow-wrap:anywhere}
+#studio .voiceCapture{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:3px 0}
+#studio .voiceCapture :is(button,select){border:1px solid var(--line);border-radius:12px;background:var(--void);padding:8px 10px;color:var(--a);font:600 12px system-ui;cursor:pointer;min-height:36px}
+#studio .voiceCapture select{min-width:min(100%,150px);flex:1;max-width:100%;text-overflow:ellipsis;color:#dbeaf8}
+#studio .voiceCapture .micStart{display:inline-flex;align-items:center;gap:5px}
+#studio .voiceCapture svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.75}
+#studio .voiceCapture[data-recording=true] .micStart{color:#ff979e;border-color:#ff979e}
+#studio .voiceCapture meter{flex:1 1 100%;height:12px;accent-color:var(--a)}
+#studio .voiceCapture small{color:#c3d6e8;font:12px/1.45 system-ui;flex:1 1 100%}
+#studio .voiceCapture :is([hidden],small:empty){display:none!important}

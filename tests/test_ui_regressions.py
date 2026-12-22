@@ -129,3 +129,28 @@ def test_training_selection_is_consumed_and_uses_current_parameters(monkeypatch)
     assert first[3] == ("model", 1536, 3, "peft")
     assert second[1]["value"] == ["manual"]
     assert second[3] == ("model", 512, 1, "peft")
+
+
+def test_training_rejects_missing_or_inaccessible_jobs(tmp_path, monkeypatch):
+    from hflab import lora
+    monkeypatch.setattr(lora, "JOBS_DIR", tmp_path)
+    folder = tmp_path / "example"
+    folder.mkdir()
+    with pytest.raises(gr.Error):
+        lora.delete_job(str(folder))
+    config = folder / "job.json"
+    config.write_text('{"name":')
+    assert lora.job_choices() == []
+    config.write_text('{"name":"test","base":"model"}')
+    assert lora.job_choices()[0][1] == str(folder)
+
+    def blocked(path):
+        raise PermissionError
+
+    with monkeypatch.context() as scoped:
+        scoped.setattr(lora.shutil, "rmtree", blocked)
+        with pytest.raises(gr.Error, match="permisiunile"):
+            lora.delete_job(str(folder))
+    assert folder.exists()
+    lora.delete_job(str(folder))
+    assert not folder.exists()

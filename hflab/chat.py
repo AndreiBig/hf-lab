@@ -1,6 +1,7 @@
 """Chat cu imagini, gândire, istoric salvat și export."""
 import gc
 import json
+import mimetypes
 import os
 import platform
 import re
@@ -11,6 +12,7 @@ import time
 import uuid
 from pathlib import Path
 from .confirmation import confirmed
+from .media import prepare
 import gradio as gr
 import httpx
 import psutil
@@ -83,7 +85,7 @@ def est_tokens(msgs):
     for m in msgs:
         c = m.get("content")
         if isinstance(c, list):
-            n += sum(600 if x.get("type") == "image_url" else len(x.get("text", "")) // 3 for x in c)
+            n += sum(600 if x.get("type") in ("image_url", "input_audio") else len(x.get("text", "")) // 3 for x in c)
         else:
             n += len(str(c or "")) // 3
         n += 4
@@ -149,18 +151,35 @@ def chat_fn(message, history, api_hist, chat_id, system_prompt, max_new, tempera
         yield history, empty, "", api_hist, chat_id
         return
     note = ""
-    if files and MODEL["kind"] != "openai":
-        note = " · ⚠️ imaginile sunt ignorate: modelul încărcat nu primește imagini (folosește motorul llama.cpp)"
-        if not text:
-            yield history, message, "Modelul nu acceptă imagini. Alege un model cu suport vizual.", api_hist, chat_id
-            return
-        files = []
-    elif files and not MODEL.get("vision") and MODEL.get("owned"):
-        note = " · ⚠️ modelul nu are proiector de imagine (mmproj) în folder: probabil va ignora imaginea"
     content = text
     if files:
-        content = [{"type": "text", "text": text or "Descrie imaginea."}] + \
-                  [{"type": "image_url", "image_url": {"url": image_data_uri(f)}} for f in files]
+        if MODEL["kind"] != "openai":
+            yield history, message, "Alege un model cu suport vizual sau audio și proiector mmproj ori un server compatibil.", api_hist, chat_id
+            return
+        try:
+            parts, label = prepare(files, image_data_uri)
+        except (ValueError, OSError, TypeError) as exc:
+            detail = str(exc) if isinstance(exc, ValueError) else "Verifică formatul și reatașează fișierul."
+            yield history, message, f"Atașament invalid. {detail}", api_hist, chat_id
+            return
+        capability = "audio" if label == "audio" else "vision"
+        if MODEL.get(capability) is False:
+            required = "audio" if capability == "audio" else "vizual"
+            yield history, message, f"Modelul încărcat nu are suport {required}. Alege alt model.", api_hist, chat_id
+            return
+        if not text:
+            text = ("Transcrie înregistrarea." if label == "audio" else
+                    "Descrie evoluția clipului pe baza cadrelor în ordine." if label.startswith("video")
+                    else "Descrie ce vezi.")
+        note = " · " + label
+        if label == "audio" and MODEL.get("owned") == "llama.cpp":
+            note += " · Verifică numerele și numele în înregistrarea originală."
+        prompt = text
+        if label.startswith("video"):
+            prompt = f"Cadre video numerotate în ordine cronologică, de la stânga la dreapta, rând cu rând.\n{text}"
+        content = [{"type": "text", "text": prompt}] + parts
+    before_upload = len(history)
+    previous_api = api_hist
     for f in files:
         history.append({"role": "user", "content": {"path": f}})
     if text:
@@ -172,6 +191,8 @@ def chat_fn(message, history, api_hist, chat_id, system_prompt, max_new, tempera
     history.append({"role": "assistant", "content": ""})
     t0 = time.time()
     n, ttft, info = None, None, {"reasoning": ""}
+    if files and MODEL.get("owned") == "llama.cpp":
+        info["body"] = {"chat_template_kwargs": {"enable_thinking": False}}
     global generating, last_rate
     generating += 1
     think_idx = None
@@ -200,8 +221,13 @@ def chat_fn(message, history, api_hist, chat_id, system_prompt, max_new, tempera
         if think_idx is not None:
             history[think_idx]["metadata"] = {"title": "Gândire", "status": "done",
                                               "duration": round(ttft and (time.time() - t0) or 0, 1)}
+        if files and not history[-1]["content"].strip():
+            reason = ("Generare oprită." if STOP.is_set() else
+                      "Modelul nu a trimis un răspuns. Mărește limita de tokeni sau încearcă un fragment mai scurt.")
+            yield history[:before_upload], message, reason, previous_api, chat_id
+            return
         api_hist += [{"role": "user", "content": content if not files else
-                      [c for c in content if c["type"] == "text"] + [{"type": "text", "text": "[imagine]"}]},
+                      [c for c in content if c["type"] == "text"] + [{"type": "text", "text": f"[{label}]"}]},
                      {"role": "assistant", "content": history[-1]["content"]}]
         # imaginile rămân doar în tura curentă (economisim context); textul rămâne în istoric
         summary = api_hist[0]["content"] if api_hist and str(api_hist[0]["content"]).startswith(SUMMARY_TAG) else ""
@@ -213,7 +239,10 @@ def chat_fn(message, history, api_hist, chat_id, system_prompt, max_new, tempera
         ctx_note = f" · context ~{used:,} / {ctx_size():,}".replace(",", ".")
         yield history, empty, _engine.stats_line(n, ttft, time.time() - t0) + ctx_note + note, api_hist, chat_id
     except Exception as e:
-        yield history, empty, f"❌ {friendly_error(e)}", api_hist, chat_id
+        if files and not history[-1]["content"]:
+            yield history[:before_upload], message, f"❌ {friendly_error(e)}", previous_api, chat_id
+        else:
+            yield history, empty, f"❌ {friendly_error(e)}", api_hist, chat_id
     finally:
         generating -= 1
 
@@ -297,7 +326,10 @@ def chat_export(chat_id, history, system_prompt):
     for h in history:
         c = h["content"]
         if isinstance(c, dict):
-            lines.append(f"**Tu:** Imagine · `{Path(c.get('path', '')).name}`\n")
+            name = Path(c.get("path", "")).name
+            kind = (mimetypes.guess_type(name)[0] or "").split("/")[0]
+            title = {"audio": "Audio", "video": "Video", "image": "Imagine"}.get(kind, "Fișier")
+            lines.append(f"**Tu:** {title} · `{name}`\n")
         elif h.get("metadata"):
             lines.append("<details><summary>Gândire</summary>\n\n" + c + "\n\n</details>\n")
         else:

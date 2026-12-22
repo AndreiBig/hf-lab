@@ -29,3 +29,10 @@
 #flight .metrics b{display:block;color:#f4f8ff;font:600 25px var(--mono);margin-top:4px}
 #flight .metrics svg{color:var(--tone);height:50px}
 #flight .track{position:absolute;top:21px;right:16px;width:32%;height:7px;background:linear-gradient(to right,var(--tone) var(--v),#ffffff22 var(--v));mask:repeating-linear-gradient(90deg,black 0 4px,transparent 4px 6px)}
+
+#flight .spinGlobe{position:absolute;display:block;padding:0;border:0;background:transparent;cursor:grab;touch-action:none;border-radius:50%;transform:translate(-50%,-50%);user-select:none}
+#flight .spinGlobe:active{cursor:grabbing}
+#flight .spinGlobe:hover{box-shadow:0 0 36px var(--line)}
+#flight .flightTop strong{color:#fff;font:inherit}
+#flight .flightTitle h1{color:#f3fbff!important;text-shadow:0 0 34px color-mix(in srgb,var(--a) 36%,transparent)}
+#flight .flightTitle{ text-shadow:none }

@@ -5,88 +5,145 @@ const tau = Math.PI * 2
 let active = localStorage.getItem('lab.effects') !== '0', visible = false
 let frame, last = 0, w, h, a, b
 const stars = Array.from({length:220},()=>[Math.random(),Math.random(),Math.random()])
+const globe=element.querySelector('.spinGlobe')
+let yaw=0,pitch=.18,drag=null,spin=0,time=0,mode
+const nodes=Array.from({length:380},(_,i)=>{
+    const y=1-2*(i+.5)/380,rad=Math.sqrt(1-y*y),angle=i*2.39996323
+    return {x:Math.cos(angle)*rad,y,z:Math.sin(angle)*rad,u:0,v:0,d:0}
+})
+const edges=[]
+nodes.forEach((p,i)=>{
+    for(let j=0;j<i;j++){
+        const q=nodes[j]
+        if((p.x-q.x)**2+(p.y-q.y)**2+(p.z-q.z)**2<.049)edges.push([p,q])
+    }
+})
+const home=()=>{yaw=-spin;pitch=.18;render(time)}
+globe.onpointerdown=e=>{
+    globe.setPointerCapture(e.pointerId)
+    drag={x:e.clientX,y:e.clientY,yaw,pitch}
+}
+globe.onpointermove=e=>{
+    if(!drag||!globe.hasPointerCapture(e.pointerId))return
+    yaw=drag.yaw+(e.clientX-drag.x)*.012
+    pitch=Math.max(-1.5,Math.min(1.5,drag.pitch+(e.clientY-drag.y)*.012))
+    render(time)
+}
+globe.onpointerup=e=>{
+    if(drag&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<4)home()
+    drag=null
+}
+globe.onlostpointercapture=()=>{drag=null}
+globe.onkeydown=e=>{
+    if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','Enter',' '].includes(e.key))return
+    e.preventDefault()
+    if(!e.key.startsWith('Arrow'))return home()
+    yaw+=e.key==='ArrowLeft'?-.22:e.key==='ArrowRight'?.22:0
+    pitch+=e.key==='ArrowUp'?-.22:e.key==='ArrowDown'?.22:0
+    render(time)
+}
 function render(t){
-    const small = innerWidth<=760, r = small ? Math.min(w*.31,80) : Math.min(w*.175,(h-76)*.42)
-    const x = w*(small?.5:.684), y = small?213:(h-76)*.5
-    const power = root.classList.contains('busy')?1.35:1
+    if(!w||!h)return
+    const small=innerWidth<=760,r=small?Math.min(w*.26,79):Math.min(w*.175,(h-76)*.388)
+    const x=w*(small?.5:.694),y=small?215:(h-76)*.5
+    const power=root.classList.contains('busy')?1.6:1
     ctx.clearRect(0,0,w,h)
     ctx.save()
     ctx.globalCompositeOperation='lighter'
-    ctx.fillStyle=a
-    for(const [u,v,z] of stars){
-        ctx.globalAlpha=(.15+.45*z)*(.8+.2*Math.sin(t+u*50))
-        ctx.fillRect(u*w,v*h,1.6*z+.3,1.6*z+.3)
+    function glow(u,v,size,color,alpha){
+        const g=ctx.createRadialGradient(u,v,0,u,v,size)
+        g.addColorStop(0,color);g.addColorStop(1,color+'00')
+        ctx.globalAlpha=alpha;ctx.fillStyle=g
+        ctx.fillRect(u-size,v-size,2*size,2*size)
     }
+    function dot(u,v,size,color,alpha){
+        ctx.beginPath();ctx.arc(u,v,size,0,tau)
+        ctx.globalAlpha=alpha;ctx.fillStyle=color;ctx.fill()
+    }
+    ctx.font='11px monospace'
+    stars.forEach(([u,v,z],i)=>{
+        if(mode==='MATRIX'){
+            if(i%4)return
+            ctx.fillStyle=a;ctx.globalAlpha=.12+z*.28
+            ctx.fillText(i%8?'0':'1',w*u,(v+t*.055)%1*h)
+        }else if(mode==='FRIDAY'){
+            dot(w*u+Math.sin(t+v*40)*10,h*(1-(v+t*.065*z)%1),z*1.8,a,z*.7)
+        }else{
+            dot(u*w,v*h,z*(mode==='NEBULA'?1.8:1.1),a,(.16+.42*z)*(.8+.2*Math.sin(t+u*50)))
+        }
+    })
     ctx.translate(x,y)
     ctx.scale(r,r)
-    function glow(x,y,radius,color,strength){
-        const g=ctx.createRadialGradient(x,y,0,x,y,radius)
-        g.addColorStop(0,color);g.addColorStop(1,'transparent')
-        ctx.globalAlpha=strength;ctx.fillStyle=g
-        ctx.fillRect(x-radius,y-radius,2*radius,2*radius)
+    glow(0,0,1.58,b,.52)
+    if(mode==='AURORA'||mode==='NEBULA'){
+        for(let i=0;i<50;i++){
+            const angle=i*.13+t*.16
+            const u=mode==='AURORA'?i*.096-2.4:Math.cos(angle)*1.25
+            const v=mode==='AURORA'?.42*Math.sin(2*u+t*.48):Math.sin(angle)*.64-u*.32
+            glow(u,v,.46,i<25?a:'#ce71ff',.055)
+        }
     }
-    function arc(radius,start,end,color,width,alpha){
-        ctx.beginPath();ctx.arc(0,0,radius,start,end)
-        ctx.lineWidth=width;ctx.strokeStyle=color;ctx.globalAlpha=alpha;ctx.stroke()
+    const ca=Math.cos(yaw+spin),sa=Math.sin(yaw+spin),cp=Math.cos(pitch),sp=Math.sin(pitch)
+    for(const p of nodes){
+        const z=ca*p.z-sa*p.x
+        p.d=z*cp+p.y*sp
+        const scale=.98/(1-p.d*.19)
+        p.u=(p.x*ca+p.z*sa)*scale
+        p.v=(p.y*cp-z*sp)*scale
     }
-    glow(0,0,1.36,b,.6)
-    for(let i=0;i<120;i++){
-        const s=i*tau/120
-        arc(1.02,s,s+.009,a,i%5?.026:.067,i%5?.33:.8)
+    const scan=Math.sin(t*.92)
+    for(let i=0;i<edges.length;i++){
+        const [p,q]=edges[i],front=(p.d+q.d)*.5
+        const hot=mode==='ULTRON'&&Math.abs(scan-p.v)<.1
+        ctx.strokeStyle=hot?'#ffffff':front>0?a:b
+        ctx.globalAlpha=hot?.78:.12+.32*Math.max(0,front)
+        ctx.lineWidth=(front>0?1:.7)/r
+        ctx.beginPath();ctx.moveTo(p.u,p.v);ctx.lineTo(q.u,q.v);ctx.stroke()
+        if(i%23===0&&front>0){
+            const f=(t*power*.58+i*.13)%1
+            dot(p.u+(q.u-p.u)*f,p.v+(q.v-p.v)*f,.012,'#ffffff',.9)
+        }
     }
+    nodes.forEach((p,i)=>{
+        const strength=.48+.44*p.d
+        dot(p.u,p.v,(1+strength*1.3)/r,a,strength)
+        if(i%11===0&&p.d>-.3){
+            glow(p.u,p.v,.09,a,.57+.2*Math.sin(i+t*2))
+            dot(p.u,p.v,.02,'#ffffff',.98)
+        }
+    })
+    glow(0,0,.68,b,.44)
+    glow(0,0,.32+.04*Math.sin(t*2),a,.62)
+    glow(0,0,.114,'#ffffff',.95)
+    ctx.lineWidth=.009
     for(let i=0;i<3;i++){
-        const s=t*(i%2?-.21:.15)+i*2.1
-        arc(.935,s,s+1.65,a,.006,.56)
-        arc(.972,s,s+.36,a,.022,.78)
-        glow(.972*Math.cos(s),.972*Math.sin(s),.085,a,.9)
-    }
-    ctx.save()
-    ctx.rotate(-.16)
-    ctx.scale(1,.085)
-    glow(0,0,small?1.65:2.6,a,.43)
-    ctx.scale(1,.12)
-    glow(0,0,2.4,'#ffffff',.9)
-    ctx.restore()
-    for(let j=0;j<3;j++){
-        ctx.save()
-        ctx.rotate(-.16+j*1.04+.08*Math.sin(t+j))
-        ctx.scale(1,.34+.06*Math.cos(t+j))
-        arc(1.23,0,tau,a,.008,.38)
-        const s=t*.78+j*2
-        arc(1.23,s-.5,s,'#ffffff',.016,.9)
+        const tilt=[-.35,.6,-1.13][i],phase=t*(.52+i*.21)*power+i*2
+        ctx.save();ctx.rotate(tilt)
+        const rx=1.38-i*.085,ry=.34+i*.19
+        ctx.strokeStyle=i===1?b:a;ctx.globalAlpha=.48
+        ctx.beginPath();ctx.ellipse(0,0,rx,ry,0,0,tau);ctx.stroke()
+        for(let j=0;j<32;j++){
+            const u=rx*Math.cos(phase-j*.018),v=ry*Math.sin(phase-j*.018)
+            dot(u,v,.016*(1-j/34),a,.85-j*.026)
+            if(!j){glow(u,v,.13,a,.9);dot(u,v,.024,'#ffffff',1)}
+        }
         ctx.restore()
     }
-    // Filamentele au mișcare continuă, fără schimbări bruște de luminozitate.
-    for(let j=0;j<42;j++){
-        const f=j/42*tau
-        ctx.beginPath()
-        for(let i=0;i<=150;i++){
-            const u=tau*i/150
-            const d=.58+.12*Math.sin(3*u+t+f)+.072*Math.cos(5*u-t*.8-f*2)+.04*Math.sin(8*u+t+f)
-            ctx.lineTo(d*Math.cos(u),d*Math.sin(u))
+    if(mode==='JARVIS'||mode==='ULTRON'){
+        for(let i=0;i<100;i++){
+            const start=i*tau/100+t*.07
+            ctx.beginPath();ctx.arc(0,0,1.1,start,start+.012)
+            ctx.strokeStyle=a;ctx.lineWidth=i%5?.016:.045;ctx.globalAlpha=.54;ctx.stroke()
         }
-        ctx.lineWidth=.004;ctx.strokeStyle=j%3?b:a;ctx.globalAlpha=.54;ctx.stroke()
     }
-    for(let j=0;j<5;j++){
-        const s=j*tau/5+t*.18
-        ctx.beginPath()
-        for(let i=0;i<=28;i++){
-            const u=i/28,d=.21+.66*u
-            const angle=s+.08*Math.sin(u*19+t*3)+.042*Math.cos(i*13.4+t*4)+.034*Math.cos(i*3+t*2)
-            ctx.lineTo(d*Math.cos(angle),d*Math.sin(angle))
-        }
-        ctx.globalAlpha=.12+.65*Math.pow((1+Math.cos(t*2+j*4))/2,5)
-        ctx.lineWidth=.009;ctx.strokeStyle=a;ctx.stroke()
-    }
-    const p=.25+.024*Math.sin(t*2)
-    glow(0,0,.62*power,b,.9)
-    glow(0,0,p*1.6,a,1)
-    glow(0,0,p,'#ffffff',1)
-    glow(0,0,.14,'#ffffff',1)
     ctx.restore()
 }
 function animate(now){
-    if(now-last>40){render(now/1000);last=now}
+    if(now-last>42){
+        const dt=Math.min(.09,(now-last)/1000)
+        if(!drag)spin+=dt*.15
+        time+=dt;render(time);last=now
+    }
     frame=requestAnimationFrame(animate)
 }
 function update(){
@@ -103,7 +160,11 @@ function update(){
     ctx.setTransform(scale,0,0,scale,0,0)
     const style=getComputedStyle(root)
     a=style.getPropertyValue('--a').trim();b=style.getPropertyValue('--b').trim()
-    render(0)
+    mode=root.dataset.lab||'JARVIS'
+    element.querySelector('#flightTheme').textContent=mode
+    const small=innerWidth<=760,diameter=small?Math.min(w*.52,158):Math.min(w*.35,(h-76)*.776)
+    Object.assign(globe.style,{left:small?'50%':'69.4%',top:(small?215:(h-76)*.5)+'px',width:diameter+'px',height:diameter+'px'})
+    render(time)
     if(on)frame=requestAnimationFrame(animate)
 }
 toggle.onclick=()=>{active=!active;localStorage.setItem('lab.effects',active?'1':'0');update()}

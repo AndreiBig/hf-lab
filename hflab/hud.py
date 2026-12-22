@@ -17,6 +17,26 @@ JS = JS.replace("// SYSTEM", (WEB / "system.js").read_text())
 JS = JS.replace("// COMPARISON", (WEB / "comparison.js").read_text())
 
 
+JS = JS.replace("// EXPERIENCE", (WEB / "experience.js").read_text())
+JS = JS.replace("// ISLAND", (WEB / "island.js").read_text())
+
+
+def activities():
+    from . import dialog, downloads, lora
+    items = []
+    dl = downloads.DL.copy()
+    if dl["status"] == "running":
+        percent = min(100, round(100 * dl["done"] / dl["total"])) if dl["total"] else None
+        items.append(("cauta", "Descărcare", dl.get("repo") or "Pregătire", percent))
+    if chat.generating:
+        items.append(("testare", "Generare", engine.short_name(MODEL["name"] or ""), None))
+    if dialog.RUN["running"]:
+        items.append(("dialog", "Dialog AI", "Conversație în curs", None))
+    if lora.running():
+        items.append(("antrenare", "Antrenare", "LoRA", None))
+    return items
+
+
 def telemetry():
     gpu = vram = temp = watts = used = total = None
     try:
@@ -35,7 +55,7 @@ def telemetry():
                 RAM=memory.percent, ramFree=round(memory.available / 2**30, 1), threads=psutil.cpu_count(),
                 videoUsed=used, videoTotal=total, GPU=gpu, VRAM=vram, temp=temp, watts=watts,
                 model=engine.short_name(MODEL["name"]) if MODEL.get("kind") else None,
-                speed=chat.last_rate, busy=bool(chat.generating),
+                activities=activities(), speed=chat.last_rate, busy=bool(chat.generating),
                 count=sum(local._first_shard_only(n) and not local.missing_weights(MODELS_DIR / n) for n in local.list_local_models()))
     return f'<span id="sample">{escape(json.dumps(data))}</span>'
 
@@ -60,6 +80,37 @@ def glyph(name):
         "refresh": "M21 10a9 9 0 1 0-2 8M21 4v6h-6",
     }
     return f'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="{paths[name]}"/></svg>'
+
+
+def family_mark(name, fallback):
+    marks = {
+        "qwen": "M12 2l3 5h6l-3 5 3 5h-6l-3 5-3-5H3l3-5-3-5h6z M9 12l3-4 3 4-3 4z",
+        "gemma": "M12 1Q13 11 23 12 13 13 12 23 11 13 1 12 11 11 12 1Z",
+        "llama": "M5 18V4l5 5h4l5-5v14l-7 4z M8 13h1m6 0h1m-6 4h4",
+        "bert": "M3 5h7q2 0 2 3 0-3 2-3h7v14h-7l-2 2-2-2H3z M12 8v13",
+        "mistral": "M2 20V4h4l6 8 6-8h4v16h-5v-8l-5 7-5-7v8z",
+        "deepseek": "M2 10q8 2 14-1l6-5-2 7 2 4-6-1Q6 24 2 10Z M7 12h1",
+        "stable": "M3 6q5-6 10 0t8 0M3 12q5-6 10 0t8 0M3 18q5-6 10 0t8 0",
+    }
+    for family, path in marks.items():
+        if family in name.lower() or (family == "stable" and "stabilityai" in name.lower()):
+            return (f'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" '
+                    f'stroke-linejoin="round"><title>{family.title()}</title><path d="{path}"/></svg>')
+    return glyph(fallback)
+
+
+def gpu_gauge(size):
+    if not size:
+        return ""
+    vram, ram = local.mem_totals()
+    capacity = vram or ram
+    if not capacity:
+        return ""
+    ratio = round(size * 115 / capacity)
+    label = "VRAM" if vram else "RAM"
+    return (f'<div class="gpuGauge" title="Estimare pentru încărcarea integrală, cu 15% rezervă pentru context">'
+            f'<i style="--pct:{min(ratio, 100)}%" aria-hidden="true"></i>'
+            f'<span>{label} estimată · {human(size * 1.15)}</span><b>{ratio}%</b></div>')
 
 
 def model_card(value):
@@ -97,13 +148,12 @@ def model_card(value):
     return f"""<article class="unit {kind}" data-model="{escape(str(value))}" data-size="{size}"
         data-place="{'external' if external else 'local'}" data-name="{escape(title)}"
         data-missing="{int(missing)}">
-        <div class="art"><div class="sigil">{glyph(kind)}</div><span>{category}</span>
+        <div class="art"><div class="sigil">{family_mark(str(value), kind)}</div><span>{category}</span>
         <small>{'HDD' if external else 'LOCAL'}</small></div>
         <div class="unitBody"><div class="availability"><i></i>{state}</div>
         <div class="unitTitle" title="{escape(str(value))}">{escape(title)}</div>
         <div class="specs">{details}</div>
-        <div class="memory"><span>{'Lipsesc fișiere' if missing else 'Memorie estimată'}</span>
-        <b>{'' if missing else human(size * 1.15)}</b></div>
+        {gpu_gauge(size) if not missing else '<div class="memory">Lipsesc fișiere</div>'}
         <div class="fit">{'Verifică descărcarea' if missing else fit}</div>
         <div class="commands">{actions}</div></div></article>"""
 

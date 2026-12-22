@@ -2,16 +2,30 @@
 
 În Chrome, toate cele 252 de combinații au trecut verificările de navigare, aplicare a temei, culoare de accent și încadrare orizontală. Am parcurs cele 14 secțiuni cu JARVIS, FRIDAY, ULTRON, MATRIX, AURORA și NEBULA la 390, 820 și 1440 px. La 390 px am repetat verificarea cu panourile extinse.
 
+## Reverificare după actualizarea interfeței
+
+Am verificat rotația globului cu mouse-ul și tastatura, oprirea animației, schimbarea temelor, extinderea Dynamic Island și navigarea la Sistem. În modul Performance, Chrome a raportat zero animații active în Setări. Am testat comenzile Ctrl + K, Enter și Escape, adăugarea și eliminarea unui favorit, deschiderea notificărilor și afișarea chatului în modul Cinema.
+
+Am verificat deschiderea și anularea celor patru confirmări pentru modelul local, antrenare, istoricul benchmark și scoruri. Am blocat transmiterea acțiunilor distructive în această probă. Într-un director temporar am verificat că o antrenare fără configurație nu poate fi ștearsă din greșeală, că o eroare de permisiuni este raportată și că ștergerea autorizată a exemplului funcționează.
+
 ## Interacțiuni și animații
 
 Am testat deschiderea meniului mobil și închiderea cu Escape, cele trei preferințe, saltul la arhive, memorie și Open WebUI, filtrele bibliotecii, căutarea fără rezultate și trecerea din Dashboard la Servere. În Sistem am selectat intervalele de 30, 90 și 300 de secunde.
-În Servere am deschis configurarea fiecăruia dintre cele opt servicii și am verificat numele afișat. La patru clicuri rapide consecutive, panoul s-a oprit pe ultimul serviciu selectat, Jan.
+În Servere am deschis configurarea fiecăruia dintre cele nouă servicii, inclusiv Strata și am verificat numele afișat. La patru clicuri rapide consecutive, panoul s-a oprit pe ultimul serviciu selectat, Jan.
 
 Am înregistrat animații active în fiecare secțiune și am verificat că modul Performance le suspendă. Am selectat pe rând Lyra și Milo în Chat AI și am verificat prezența animațiilor pe ambele părți în Compară modele. Verificarea automată urmărește starea animațiilor și dimensiunile elementelor. Nu măsoară fluiditatea fiecărui efect sau calitatea vizuală a fiecărui cadru.
 
 ## Teste locale
 
-Suita pytest a trecut 80 de teste. Qwen2.5 0.5B Instruct a generat text într-o conversație cu istoric. Am verificat regenerarea și exportul Markdown. DistilBERT a clasificat text, iar SD Turbo a produs o imagine de 512 × 512 px. Aceste probe nu acoperă toate modelele instalate sau fluxurile audio și video.
+Suita pytest a trecut 95 de teste. Într-o rundă anterioară, Qwen2.5 0.5B Instruct a generat text într-o conversație cu istoric. Am verificat regenerarea și exportul Markdown. DistilBERT a clasificat text, iar SD Turbo a produs o imagine de 512 × 512 px. Aceste probe nu acoperă toate modelele instalate.
+
+## Audio și video în Chat AI
+
+Am verificat încărcarea și eliminarea unui WAV și a unui MP4 în Chrome la 390, 820 și 1440 px. Am înregistrat simultan 6 secunde pe cele două intrări fizice prin PipeWire. Intrarea implicită pentru căști a furnizat liniște digitală. Microfonul digital integrat a furnizat un nivel mediu de −35,3 dB și un vârf de −9 dB. În browser am folosit separat o sursă sintetică pentru a testa comanda de înregistrare, selectorul de dispozitiv, indicatorul de nivel, anularea și respingerea unei capturi fără semnal. Am testat separat inferența prin funcția de chat, cu Gemma 4 12B Q8_0, proiectorul instalat și llama.cpp local. Am verificat și conversia istoricului prin Gradio.
+
+- Audio. Gemma 4 12B a generat text pentru WAV și pentru WebM înregistrat în Chrome. A omis cuvinte și a greșit în enumerarea numerelor. În testele anterioare, trei înregistrări sintetice în engleză au ajuns la model cu eșantioane PCM identice cu originalul. Modelul a omis cuvinte și a confundat 42 cu 24. Verifică transcrierile importante. Nu am găsit un model Whisper instalat.
+- Video. Am extras patru cadre dintr-un MP4 de două secunde. După numerotarea și gruparea cadrelor, Gemma 4 12B și Strata Inkling 2 Mini SQ-10 au identificat corect roșu, roșu, albastru, albastru. Eșantionarea poate omite evenimente scurte. Pista sonoră nu este inclusă.
+- Limite. Un clip sau o înregistrare de maximum 60 de secunde pe mesaj. Conversia necesită FFmpeg și ffprobe. Probele verifică analiza fișierelor, fără generare audio sau video.
 
 ## Butoane Gradio
 
@@ -130,3 +144,11 @@ Am simulat căutările și instalarea Unsloth în curs. Am izolat datele și am 
 | Antrenare | Trimite în Ollama | Validare · Alege o antrenare. |
 | Antrenare | Șterge antrenarea | Validare · Alege o antrenare. |
 | Antrenare | Compară | Validare · Alege o antrenare terminată. |
+
+## Comenzi rapide și interacțiuni
+
+La ultima verificare, 95 de teste automate au trecut. În Chrome am parcurs cele 14 secțiuni cu panourile extinse la 390 și 820 px. Am verificat căutarea fără diacritice, navigarea cu Enter, marcarea favoritelor, centrul de notificări, modurile Focus, Cinema și Performance, încărcarea previzualizărilor WAV și MP4 și păstrarea graficului de latență deschis după actualizare.
+
+Graficele măsoară răspunsul API-ului la solicitarea listei de modele. Estimările de RAM sau VRAM folosesc dimensiunea modelului și o rezervă de 15%. Rezultatul poate varia cu tipul de cuantizare, contextul, memoria disponibilă și motorul de inferență. Istoricul notificărilor păstrează ultimele 40 de evenimente observate în filă și se resetează la reîncărcare.
+
+Nu am pornit sau oprit serviciile utilizatorului pentru a verifica animațiile și nu am șters istoricul de benchmark.

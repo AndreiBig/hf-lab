@@ -58,7 +58,7 @@ def banner(key, section, title, caption):
 
 
 def gallery():
-    names = [('JARVIS', 'Cyan electric'), ('FRIDAY', 'Violet și roz neon'), ('ULTRON', 'Roșu metalic'),
+    names = [('JARVIS', 'Cyan electric'), ('FRIDAY', 'Portocaliu solar'), ('ULTRON', 'Roșu metalic'),
              ('MATRIX', 'Verde digital'), ('AURORA', 'Turcoaz și violet'), ('NEBULA', 'Albastru cosmic')]
     cards = ''.join(f'''<button type="button" class="toneCard" data-lab="{name}" aria-pressed="false">
         {hologram(name)}<strong>{name}</strong><span>{desc}</span><b>Activă</b></button>''' for name, desc in names)

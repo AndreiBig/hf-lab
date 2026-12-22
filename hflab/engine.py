@@ -320,7 +320,7 @@ def unload_model():
         except Exception:
             pass
     MODEL.update(kind=None, obj=None, tok=None, name=None, task=None, device=None, owned=None, vision=False,
-                 path=None, ctx=None)
+                 path=None, ctx=None, audio=None)
     gc.collect()
     if cuda_ok():
         torch_mod().cuda.empty_cache()
@@ -376,15 +376,18 @@ def load_model(name, task, device, n_gpu_layers, n_threads, n_ctx, engine=None, 
         if name.endswith(".gguf") and engine != ENGINES[1] and device != "cpu":
             url, mname, mm = start_llama_server(path, n_gpu_layers, n_ctx, n_threads, numa, progress)
             props = llama_props()
+            modalities = props.get("modalities") or {}
             ctx = (props.get("default_generation_settings") or {}).get("n_ctx") or props.get("n_ctx") or "?"
             MODEL["ctx"] = int(ctx) if str(ctx).isdigit() else None
             MODEL.update(kind="openai", obj={"url": url, "model": mname, "key": None}, name=short_name(name),
-                         task="text-generation", owned="llama.cpp", vision=bool(mm),
+                         task="text-generation", owned="llama.cpp", vision=modalities.get("vision", bool(mm)),
+                         audio=modalities.get("audio"),
                          device=f"llama.cpp pe placa video · context {ctx}"
                                 + (f" · context {SPEED['kv']}" if SPEED["kv"] != "f16" else "")
                                 + (f" · ajutător {short_name(SPEED['last_draft'])}" if SPEED.get("last_draft") else "")
                                 + (f" · {SPEED['where']}" if SPEED.get("where") else "")
-                                + (" · NUMA" if numa else "") + (" · 👁️ vision" if mm else ""))
+                                + (" · NUMA" if numa else "") + (" · imagini și cadre video" if modalities.get("vision", bool(mm)) else "")
+                                + (" · audio" if modalities.get("audio") else ""))
         elif name.endswith(".gguf"):
             if not llama_cpp_available():
                 return "❌ llama-cpp-python nu e instalat (vezi README).", *task_visibility(None)

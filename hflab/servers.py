@@ -2,6 +2,7 @@
 import time
 from pathlib import Path
 import gradio as gr
+import httpx
 import app_manager
 import hf_apps
 
@@ -23,12 +24,29 @@ def server_list_models(url):
             f"🟢 Server pornit · {len(models)} modele")
 
 
+def input_modalities(url, model):
+    """Folosește capabilitățile publicate. Lipsa metadatelor nu exclude un format."""
+    try:
+        response = httpx.get(url.rstrip("/") + "/models", timeout=2)
+        response.raise_for_status()
+        for row in response.json().get("data", []):
+            if row.get("id") == model:
+                types = (row.get("architecture") or {}).get("input_modalities")
+                if isinstance(types, list) and types:
+                    return {"audio": "audio" in types, "vision": "image" in types}
+    except (httpx.HTTPError, ValueError, TypeError, AttributeError):
+        pass
+    return {}
+
+
 def server_connect(url, model, key):
     if not url or not model:
         return "Alege serverul și modelul.", *_engine.task_visibility(None)
+    capabilities = input_modalities(url, model)
     _engine.unload_model()
     MODEL.update(kind="openai", obj={"url": url, "model": model, "key": (key or "").strip() or None},
-                 name=model, task="text-generation", device=f"server {url}")
+                 name=model, task="text-generation", device=f"server {url}",
+                 vision=capabilities.get("vision"), audio=capabilities.get("audio"))
     return (f"✅ Conectat la **{model}** pe `{url}`. Testează-l în tab-urile 🧪 Testare (chat) și ⏱️ Benchmark.",
             *_engine.task_visibility("text-generation"))
 
