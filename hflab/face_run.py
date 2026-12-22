@@ -76,7 +76,10 @@ def _can_stop(key):
 
 def row(key):
     """Alegerea modelului și Pornește / Oprește / Chat."""
-    from . import face_setup
+    from . import face_setup, studio
+    if key == "unsloth" and studio.state()[0] == "ready":
+        return ('<div class="faceRun"><button type="button" data-op="chat">Deschide în chat</button>'
+                '<button type="button" data-op="halt">Oprește</button></div>')
     if key not in manager.APPS or not face_setup.installed(key) or face_setup.busy(key):
         return ""
     app, name = manager.APPS[key], escape(manager.APPS[key]["label"])
@@ -141,7 +144,7 @@ def _plain(text):
     return re.sub(r"[*`]|^[❌⚠️ℹ️☝️]+\s*", "", text or "").strip()
 
 
-HEAVY = ("llama.cpp", "strata", "vllm", "sglang")
+HEAVY = ("llama.cpp", "strata", "vllm", "sglang", "unsloth")
 ASK = {"key": None, "model": None, "text": "", "t": 0.0}  # pornirea care așteaptă decizia utilizatorului
 GB = 2 ** 30
 
@@ -152,6 +155,8 @@ def _need(key, model):
     if key == "strata":
         return vram * .7, 0  # Strata își împarte singură modelul între placă, RAM și SSD
     size = engine_size(model)
+    if key == "unsloth":
+        return size * .4 + 2.2 * GB, 0  # pe 4 biți, plus rezerva pe care Unsloth o cere liberă
     if key in ("vllm", "sglang"):
         return vram * .85, 0  # rezervă de la început aproape toată placa
     return min(size * 1.15 + .6 * GB, vram * .85), size * 1.1
@@ -189,12 +194,14 @@ def question():
     from . import loading
     free = '<button type="button" data-op="freerun">Golește și pornește</button>' if loading.held() else ""
     return (f'<div class="loadBar" data-mode="ask" data-face="{escape(key)}" role="alert"><div class="loadLine">'
-            f'<b>{escape(manager.APPS[key]["label"])} nu a pornit încă</b><span>Memorie puțină</span></div>'
+            f'<b>{escape("Unsloth" if key == "unsloth" else manager.APPS[key]["label"])} nu a pornit încă</b><span>Memorie puțină</span></div>'
             f'<small>{escape(ASK["text"])}</small>{free}<button type="button" data-op="anyway">Pornește oricum</button>'
             f'<button type="button" data-op="forget">Renunță</button></div>')
 
 
 def forget():
+    from . import studio
+    studio.dismiss()
     ASK.update(key=None, model=None, text="")
 
 
@@ -219,7 +226,22 @@ def answer(op):
 
 def start(key, model=None, force=False):
     """Pornește serverul; întoarce o avertizare sau un text gol. Dacă nu e loc în memorie, pune întâi întrebarea."""
-    from . import interfaces, servers
+    from . import interfaces, servers, studio
+    if key == "unsloth":
+        why = f"Nu am pornit nimic: {_busy()}." if _busy() else ""
+        why = why or ("Unsloth rulează deja: oprește întâi modelul de acum." if studio.process() else "")
+        if why:
+            return why
+        model = str(MODELS_DIR / str(model))  # o cale absolută (HDD) rămâne așa cum este
+        if not any(str(MODELS_DIR / v) == model and interfaces.fits("unsloth", v) for _, v in local.local_choices()):
+            return "Unsloth nu poate porni modelul acesta."
+        text = "" if force else obstacle(key, model)
+        if text:
+            ASK.update(key=key, model=model, text=text, t=time.time())
+            return ""
+        forget()
+        usage.mark(model)
+        return studio.launch(model)
     if key not in manager.APPS or not manager.find(key):
         return "Interfața nu este instalată."
     if key in ("llama.cpp", "strata", "vllm", "sglang") and _busy():
@@ -247,7 +269,9 @@ def start(key, model=None, force=False):
 
 def stop(key):
     """Oprește serverul și deconectează chatul de el; întoarce o avertizare sau un text gol."""
-    from . import engine
+    from . import engine, studio
+    if key == "unsloth":
+        return f"Nu am oprit nimic: {_busy()}." if _busy() else studio.halt()
     if key not in manager.APPS or not _can_stop(key):
         return "Interfața nu poate fi oprită de aici."
     if key != "openwebui" and _busy():
@@ -263,7 +287,9 @@ def stop(key):
 def connect(key, model=None):
     """(mesaj, vizibilitatea câmpurilor din Testare sau None dacă modelul e deja în chat)."""
     import gradio as gr
-    from . import servers
+    from . import servers, studio
+    if key == "unsloth":
+        return studio.connect()
     if online(key) is None:
         raise gr.Error("Serverul nu răspunde încă.", print_exception=False)
     if MODEL.get("owned") == key:
@@ -301,7 +327,8 @@ def progress():
         out.append(f'<div class="loadBar" data-mode="{mode}"><div class="loadLine"><b>{escape(app["label"])}</b>'
                    f'<span>{note}</span></div><div class="loadTrack"><i style="width:100%"></i></div>'
                    f'<small>{escape(line[-180:])}</small>{stop_it}</div>')
-    return "".join(out)
+    from . import studio
+    return "".join(out) + studio.bar()
 
 
 # ----------------------------------------------------------------------------- modelul recomandat

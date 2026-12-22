@@ -40,7 +40,7 @@ import hflab.recommend as _recommend
 
 
 # ----------------------------------------------------------------------------- UI
-from . import hud, catalog, console as ops, visuals, interfaces, loading, face_run, face_setup, disk, autostart, updates, tune
+from . import hud, catalog, console as ops, visuals, interfaces, loading, face_run, face_setup, disk, autostart, updates, tune, studio
 CSS = hud.CSS + (hud.WEB / "chatlist.css").read_text() + (hud.WEB / "dialog.css").read_text() + (hud.WEB / "interfaces.css").read_text()
 
 def build_ui():
@@ -325,6 +325,9 @@ def build_ui():
                                                        visible=face_run.online("strata") is not None, size="sm",
                                                        min_width=90, scale=0, elem_id="strataOpen")
                                 strata_seen = gr.State(None)
+                                unsloth_btn = gr.Button("Unsloth ↗", link=studio.page(), link_target="_blank",
+                                                        visible=studio.state()[0] in ("ready", "empty"), size="sm",
+                                                        min_width=90, scale=0, elem_id="unslothOpen")
                                 webui_btn = gr.Button("Open WebUI ↗", link=_wurl, link_target="_blank", visible=bool(_wurl), size="sm",
                                                       min_width=110, scale=0, elem_id="webuiOpen")
                                 new_chat = gr.Button("Conversație nouă", min_width=126, size="sm", scale=0)
@@ -1108,9 +1111,9 @@ def build_ui():
                 scan_timer.tick(interfaces.refresh, face_seen, [faces, face_seen], show_progress="hidden")
 
                 def strata_seen_now(old):
-                    on = face_run.online("strata") is not None
-                    return (gr.skip(), gr.skip()) if on == old else (gr.update(visible=on), on)
-                scan_timer.tick(strata_seen_now, strata_seen, [strata_btn, strata_seen], show_progress="hidden")
+                    on = [face_run.online("strata") is not None, studio.state()[0] in ("ready", "empty")]
+                    return (gr.skip(),) * 3 if on == old else (gr.update(visible=on[0]), gr.update(visible=on[1]), on)
+                scan_timer.tick(strata_seen_now, strata_seen, [strata_btn, unsloth_btn, strata_seen], show_progress="hidden")
                 demo.load(lambda: interfaces.search_filters(interfaces.current())[::2], None, [app_f, task_f],
                           show_progress="hidden")
 
@@ -1186,21 +1189,27 @@ def build_ui():
 
         deck_out = [deck_bar, deck_bar_seen, deck, deck_state]
 
-        def strata_card(old, state, evt: gr.EventData):
-            warning = face_run.start("strata", evt.model)
-            if warning:
-                gr.Warning(warning)
-            return interfaces.follow_library(old, state)
+        def card_start(face):
+            def run(old, state, evt: gr.EventData):
+                warning = face_run.start(face, evt.model)
+                if warning:
+                    gr.Warning(warning)
+                return interfaces.follow_library(old, state)
+            return run
 
-        def strata_chat():
-            text, views = face_run.connect("strata")
-            return gr.Tabs(selected="testare"), text or gr.skip(), *(views or (gr.skip(),) * len(vis))
+        def card_chat(face):
+            def run():
+                text, views = face_run.connect(face)
+                return gr.Tabs(selected="testare"), text or gr.skip(), *(views or (gr.skip(),) * len(vis))
+            return run
 
-        def strata_halt():
-            warning = face_run.stop("strata")
-            if warning:
-                gr.Warning(warning)
-            return _engine.task_visibility(None) if not MODEL["kind"] else (gr.skip(),) * len(vis)
+        def card_halt(face):
+            def run():
+                warning = face_run.stop(face)
+                if warning:
+                    gr.Warning(warning)
+                return _engine.task_visibility(None) if not MODEL["kind"] else (gr.skip(),) * len(vis)
+            return run
 
         def deck_answer(op):
             def run(old, state):
@@ -1218,10 +1227,11 @@ def build_ui():
             yield from disk.send_to_ollama(evt.model)
 
         deck.toollama(ollama_card, None, act_msg, show_progress="hidden").then(hud.cards, None, deck, show_progress="hidden")
-        follow_deck(deck.strata(strata_card, [deck_bar_seen, deck_state], deck_out, show_progress="hidden"))
-        for chat_event in (deck.stratachat, deck_bar.chat):
-            chat_event(strata_chat, None, [tabs, load_msg, *vis], show_progress="hidden")
-        follow_deck(deck.stratahalt(strata_halt, None, vis, show_progress="hidden"))
+        for face in ("strata", "unsloth"):
+            follow_deck(getattr(deck, face)(card_start(face), [deck_bar_seen, deck_state], deck_out, show_progress="hidden"))
+            getattr(deck, face + "chat")(card_chat(face), None, [tabs, load_msg, *vis], show_progress="hidden")
+            follow_deck(getattr(deck, face + "halt")(card_halt(face), None, vis, show_progress="hidden"))
+        deck_bar.chat(on_chat, None, [tabs, load_msg, *vis], show_progress="hidden")
         follow_deck(deck_bar.halt(on_halt, None, vis, show_progress="hidden"))
         for op in ("freerun", "anyway", "forget"):
             follow_deck(getattr(deck_bar, op)(deck_answer(op), [deck_bar_seen, deck_state], deck_out, show_progress="hidden"))

@@ -173,7 +173,7 @@ def cards():
     from . import interfaces
     face = interfaces.current()
     items = (interfaces.strata_cards() if face == "strata" else
-             [model_card(v) for _, v in local.local_choices() if interfaces.fits(face, v)])
+             [interfaces.unsloth_card(v, model_card(v)) if face == "unsloth" else model_card(v) for _, v in local.local_choices() if interfaces.fits(face, v)])
     empty = ("Nu există modele pentru această selecție." if items or not face else
              f"Nu ai încă modele care să ruleze în {interfaces.FACES[face][0]}. Le găsești în „Caută modele”.")
     return f"""<section class="vault">

@@ -6,7 +6,7 @@ from html import escape
 import app_manager as manager
 import hf_apps
 import library
-from . import console, face_run, face_setup, local, lora, prefs, webui
+from . import console, face_run, face_setup, local, lora, prefs, studio, webui
 from .core import CHAT_TASKS, MODELS_DIR
 
 # cheie → (nume, ce modele poate rula, tipul de compatibilitate)
@@ -16,7 +16,7 @@ FACES = {
     "ollama": ("Ollama", "GGUF într-un singur fișier; cele care nu sunt încă în Ollama trebuie importate", "gguf1"),
     "llama.cpp": ("llama.cpp", "Orice model GGUF, inclusiv împărțit în mai multe fișiere", "gguf"),
     "strata": ("Strata", "Modelele proprii Strata: MoE mari pe placă, RAM și SSD", "strata"),
-    "unsloth": ("Unsloth", "Antrenare: modele de chat Transformers, necomprimate", "train"),
+    "unsloth": ("Unsloth", "Antrenare și chat: modele Transformers, necomprimate", "train"),
     "lmstudio": ("LM Studio", "Modele GGUF", "gguf"),
     "jan": ("Jan", "Modele GGUF", "gguf"),
     "vllm": ("vLLM", "Modele de chat Transformers", "hf"),
@@ -79,6 +79,9 @@ def state(key):
     if key == "unsloth":
         if lora.running():
             return True, "Antrenare în curs"
+        mode = studio.state()[0]
+        if mode in ("ready", "empty", "loading", "prepare"):
+            return True, {"ready": "Online · 1 model", "empty": "Online · fără model"}.get(mode, "Pornește…")
         ready = bool(lora.unsloth_python())
         return ready, "Instalat" if ready else "Neinstalat"
     probe = next((r for r in console.LAST if r[0] == key), None)
@@ -99,7 +102,8 @@ def _card(key, chosen, number):
     if key == "openwebui" and up:
         second = (f'<a href="{escape(webui.current_url())}" target="_blank" rel="noopener noreferrer">Deschide ↗</a>')
     elif key == "unsloth" and up:
-        second = '<button type="button" data-op="train">Antrenare</button>'
+        second = ('<button type="button" data-op="train">Antrenare</button>'
+                  + (studio.link("Deschide ↗") if studio.state()[0] in ("ready", "empty") else ""))
     elif key == "strata" and up:
         second = strata_link("Deschide ↗")
     elif key in manager.APPS and manager.server_url(key):
@@ -229,7 +233,8 @@ def follow_library(old_bar, old_state):
     import gradio as gr
     from . import hud
     bar = library_bar()
-    now = f"{strata_starting()} {strata_loaded()}" if current() == "strata" else ""
+    face = current()
+    now = f"{strata_starting()} {strata_loaded()}" if face == "strata" else str(studio.state()) if face == "unsloth" else ""
     new = (bar, bar) if bar != old_bar else (gr.skip(), gr.skip())
     return *new, *((hud.cards(), now) if now != old_state else (gr.skip(), gr.skip()))
 
@@ -257,6 +262,28 @@ def strata_cards():
             <div class="fit">{escape(fit)}</div>
             <div class="commands">{buttons}</div></div></article>''')
     return out
+
+
+def unsloth_card(value, page):
+    """Cardul obișnuit, cu starea și butoanele paginii Unsloth. Neschimbat unde Unsloth nu poate porni modelul."""
+    from .hud import glyph
+    if not studio.available() or 'data-missing="1"' in page:
+        return page
+    mode = studio.state()[0] if studio.is_model(value) else "off"
+    stop = '<button data-op="unslothhalt">Oprește</button>'
+    if mode == "ready":
+        text, buttons = "Încărcat, răspunde", (f'<button data-op="unslothchat">{glyph("play")} Chat</button>'
+                                               f'{studio.link("Unsloth ↗")}{stop}')
+    elif mode in ("prepare", "loading"):
+        text, buttons = "Se încarcă…", f'<button disabled>Se încarcă…</button>{stop}'
+    else:
+        ask = "" if studio.ready() else f' data-ask="Confirmă: descarcă {studio.SIZE}"'
+        start = f'<button data-op="unsloth"{ask}>{glyph("play")} Pornește</button>'
+        return page.replace('<div class="commands">', '<div class="commands">' + start, 1).replace(
+            f'<button data-op="runmodel">{glyph("play")} Testează</button>', '<button data-op="runmodel">Testează</button>', 1)
+    page = re.sub(r'(<div class="availability"><i></i>)[^<]*', lambda m: m[1] + text, page, count=1)
+    return re.sub(r'<div class="commands">.*?</div>', lambda m: f'<div class="commands">{buttons}</div>', page,
+                  count=1, flags=re.S)
 
 
 def strata_action(value):

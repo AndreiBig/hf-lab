@@ -68,6 +68,12 @@ se instalează de pe card, cu progres și anulare. Tot pe card:
 - **Verificarea memoriei**: dacă modelul nu are loc, cardul spune ce ocupă placa și oferă „Golește și pornește”.
 - **Viteza** măsurată la ultimul răspuns sau benchmark pe interfața respectivă (tok/s).
 - **Dezinstalează**: scoate aplicația după confirmare; modelele, conturile și conversațiile rămân.
+- **Strata și Unsloth, din „Modele instalate”**: cardul arată când modelul se încarcă și când răspunde, cu „Chat”
+  (în HF Lab), link spre pagina proprie a interfeței și „Oprește”.
+- **Pagina Unsloth** (chat și antrenare în browser, `http://127.0.0.1:8890`): prima pornire descarcă ~0,5 GB de
+  pachete, într-un mediu alăturat (`~/.local/share/hflab/apps/unsloth-studio/`), fără să atingă mediul de antrenare.
+  La prima deschidere îți alegi o parolă locală. Pornită de aici, pagina nu poate rula cod sau căuta pe internet.
+  Unsloth cere loc pe placă peste mărimea modelului (~2 GB). Nu merge pe Quadro P5000.
 - **Recomandat aici**: modelul potrivit pentru placa și memoria calculatorului, cu descărcare de pe card.
 - **Open WebUI** se instalează prin Docker, în containerul `hflab-open-webui`, accesibil doar de pe acest calculator
   (`127.0.0.1`). Conturile și conversațiile stau în volumul Docker cu același nume și rămân la actualizare. Dacă

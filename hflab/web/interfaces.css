@@ -89,9 +89,9 @@
 @media(prefers-reduced-motion:reduce){.loadBar i{animation:none!important}}
 html.eco .loadBar i{animation:none!important}
 @media(max-width:760px){#sections #freeModel{margin-top:5px;padding:6px 15px}#flight .flightModel small{display:none}}
-#sections #deckBar .barLinks{display:flex;flex-wrap:wrap;gap:8px}
-#sections #deckBar .barLinks a{margin-top:9px;padding:7px 16px;border:1px solid var(--a);border-radius:10px;color:#f0f8ff;font:600 13px system-ui;text-decoration:none}
-#sections #deckBar .barLinks button:first-child{border-color:var(--a);color:#f0f8ff}
+#sections :is(#faceBar,#deckBar) .barLinks{display:flex;flex-wrap:wrap;gap:8px}
+#sections :is(#faceBar,#deckBar) .barLinks a{margin-top:9px;padding:7px 16px;border:1px solid var(--a);border-radius:10px;color:#f0f8ff;font:600 13px system-ui;text-decoration:none}
+#sections :is(#faceBar,#deckBar) .barLinks button:first-child{border-color:var(--a);color:#f0f8ff}
 #library .commands a{display:grid;place-items:center;min-height:40px;padding:0 12px;border:1px solid var(--edge);border-radius:10px;color:#d5e6f4;font:550 13px system-ui;text-decoration:none;white-space:nowrap}
 #library .commands a:hover{border-color:var(--tone);color:var(--tone)}
 #library .commands button:disabled{opacity:.6;cursor:default}

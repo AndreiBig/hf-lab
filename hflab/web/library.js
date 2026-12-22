@@ -46,7 +46,7 @@ element.addEventListener('click',e=>{
         setTimeout(()=>{delete button.dataset.asked;button.textContent=title},8000)
         return
     }
-    if(['runmodel','measure','pairmodel','findmodel','rescan','allmodels','strata','stratachat','stratahalt','toollama'].includes(action)){
+    if(['runmodel','measure','pairmodel','findmodel','rescan','allmodels','strata','stratachat','stratahalt','unsloth','unslothchat','unslothhalt','toollama'].includes(action)){
         trigger(action,{model:button.closest('.unit')?.dataset.model})
         if(!['rescan','allmodels'].includes(action)) window.scrollTo(0,0)
     }

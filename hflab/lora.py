@@ -634,6 +634,9 @@ def unsloth_install():
     """Mediu Python separat (Unsloth își aduce versiunile lui de torch/transformers): nu atinge aplicația."""
     if INSTALL["proc"] and INSTALL["proc"].poll() is None:
         return "Instalarea rulează deja…"
+    from . import studio
+    if studio.process():
+        return "⚠️ Pagina Unsloth rulează: oprește-o întâi."
     d = unsloth_dir()
     d.mkdir(parents=True, exist_ok=True)
     if shutil.disk_usage(d).free < 15 * 2 ** 30:  # la actualizare, mediul vechi rămâne pe disc până la sfârșit
@@ -676,6 +679,10 @@ def unsloth_uninstall():
         raise gr.Error("Așteaptă să se termine instalarea.", print_exception=False)
     if running() and json.loads((Path(JOB["dir"]) / "job.json").read_text()).get("engine") == "unsloth":
         raise gr.Error("O antrenare cu Unsloth rulează acum.", print_exception=False)
+    from . import studio
+    if studio.process():
+        raise gr.Error("Pagina Unsloth rulează: oprește-o întâi.", print_exception=False)
+    shutil.rmtree(studio.home() / "unsloth_studio", ignore_errors=True)  # conturile și conversațiile paginii rămân
     shutil.rmtree(unsloth_dir(), ignore_errors=True)
     return "🗑️ Unsloth a fost dezinstalat (mediul lui separat a fost șters; aplicația nu e afectată)."
 

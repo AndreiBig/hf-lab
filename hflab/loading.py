@@ -80,6 +80,9 @@ def held():
     out += [f"Ollama: {n}" for n, _ in status.ollama_loaded() if n != active]
     out += [f"{r[1]}: {m}" for r in console.LAST if r[0] in CARD_SERVERS and r[5] and MODEL.get("owned") != r[0]
             for m in (r[3] or []) if m != active]
+    from . import studio
+    if studio.process() and studio.loaded() != active:
+        out.append(f"Unsloth: {studio.loaded() or 'pagina'}")
     out += [f"Strata: {m}" for r in console.LAST if r[0] == "strata" for m in (r[3] or []) if m != active]
     return out
 
@@ -106,6 +109,10 @@ def free_all():
     if any(p and p.get("owned") for p in dialog.PART.values()):
         done.append("Dialog AI")
         dialog.unload_models()
+    from . import studio
+    if studio.process():
+        studio.halt()
+        done.append("Unsloth")
     names = [n for n, _ in ollama.loaded()]
     if names:
         ollama.unload(names)

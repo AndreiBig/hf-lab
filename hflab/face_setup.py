@@ -114,9 +114,11 @@ def extras(key):
 
 
 def _occupied(key):
-    from . import face_run, interfaces
+    from . import face_run, interfaces, studio
     if manager.JOB["status"] == "running":
         return "rulează altă instalare"
+    if key == "unsloth" and studio.process():
+        return "pagina Unsloth rulează; oprește-o întâi"
     if key == "strata" and interfaces.strata_online():
         return "Strata rulează; oprește-o întâi"
     if key != "openwebui" and key in manager.APPS and manager.server_running(key):
