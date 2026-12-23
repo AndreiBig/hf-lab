@@ -23,7 +23,7 @@ JS = JS.replace("// ISLAND", (WEB / "island.js").read_text())
 
 
 def activities():
-    from . import dialog, downloads, lora, tune
+    from . import dialog, doc_train, downloads, lora, tune
     items = []
     dl = downloads.DL.copy()
     if dl["status"] == "running":
@@ -38,6 +38,9 @@ def activities():
         items.append(("interfete", job["action"], manager.APPS[job["app"]]["label"], job["progress"] and round(job["progress"])))
     if tune.LOCK.locked():
         items.append(("testare", "Reglaj automat", "llama.cpp", None))
+    if doc_train.RUN["running"]:
+        items.append(("documente", "Exemple din documente", doc_train.RUN["doc"],
+                      round(100 * doc_train.RUN["done"] / max(1, doc_train.RUN["total"]))))
     if dialog.RUN["running"]:
         items.append(("dialog", "Dialog AI", "Conversație în curs", None))
     if lora.running():

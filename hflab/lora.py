@@ -360,7 +360,7 @@ def merge(job, progress=gr.Progress()):
                        capture_output=True, text=True, timeout=3600)
     if r.returncode != 0:
         raise gr.Error(f"Topirea nu a mers: {(r.stderr or r.stdout)[-500:]}", print_exception=False)
-    msg = f"🧩 Model complet: `{out.relative_to(BASE)}` ({human(sum(p.stat().st_size for p in out.glob('*')))})"
+    msg = f"🧩 Model complet: `{out.name}` ({human(sum(p.stat().st_size for p in out.glob('*')))})"
     (Path(job) / "model.txt").write_text(msg)
     return msg + " · îl găsești în Testare și în Modele instalate."
 
@@ -416,7 +416,7 @@ def to_gguf(job, quant, progress=gr.Progress()):
     if r.returncode != 0 or not out.exists():
         shutil.rmtree(out_dir, ignore_errors=True)
         raise gr.Error(f"Conversia nu a mers: {(r.stderr or r.stdout)[-600:]}", print_exception=False)
-    msg = f"📦 GGUF: `{out.relative_to(BASE)}` ({human(out.stat().st_size)})"
+    msg = f"📦 GGUF: `{out.name}` ({human(out.stat().st_size)})"
     with open(Path(job) / "model.txt", "a") as f:
         f.write("  \n" + msg)
     return msg + f" · gata de folosit în Testare, Compară și Dialog AI („{cfg['name']}”)."

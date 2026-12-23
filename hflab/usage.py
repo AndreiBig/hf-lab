@@ -23,6 +23,9 @@ def face():
     if MODEL.get("owned") in manager.APPS:
         return MODEL["owned"]
     url = (MODEL.get("obj") or {}).get("url") if MODEL.get("kind") == "openai" else None
+    from . import studio
+    if url and url.rstrip("/") == studio.url().rstrip("/"):
+        return "unsloth"
     return next((k for k in manager.APPS if url and manager.server_url(k) == url), None)
 
 

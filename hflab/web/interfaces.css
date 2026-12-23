@@ -100,3 +100,12 @@ html.eco .loadBar i{animation:none!important}
 #sections .faceFold summary{padding:9px 18px 13px;font:12px system-ui;color:#a6bad2;text-align:center;cursor:pointer}
 #sections .faceFold summary:hover{color:#eef6ff}
 #sections .faceFold summary:focus-visible{outline:2px solid var(--a);outline-offset:-3px;border-radius:12px}
+
+/* original vs. antrenat; exemple din documente */
+.scoreGrid .versusCard{grid-template-columns:1fr}
+.versusCard>div{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px 12px;font:13px system-ui;color:#b6cbe2}
+.scoreGrid .versusCard .raceTrack{grid-column:auto}
+.scoreGrid .versusCard b{font-size:16px}
+.versusText{margin:14px 0 0;font:15px/1.5 system-ui;color:#eaf4ff}
+.versusText small{color:#a6bad2}
+#docTrain{margin-top:16px}

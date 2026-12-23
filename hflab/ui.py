@@ -624,7 +624,8 @@ def build_ui():
                 demo.load(_compare.reset_pair, None, [*pair_outputs, cmp_score_md], show_progress="hidden")
 
             # --- Documente: model care răspunde doar din documentele tale
-            with tab["documente"]:
+            training_selection = gr.State(None)  # fișierul ales pentru Antrenare din Dialog AI sau Documente
+            with tab["documente"] as doc_tab:
                 from .document_view import library as document_library, scope_label
                 _kbs = _rag.kb_list()
                 initial_kb = _kbs[0] if _kbs else None
@@ -699,6 +700,9 @@ def build_ui():
                 gr.on([rag_q.submit, rag_send.click], _rag.ui_ask, [rag_q, rag_chat, kb_pick, rag_k, rag_strict, rag_max, doc_scope],
                       [rag_chat, rag_q], show_progress="hidden")
                 rag_clear.click(lambda: [], None, rag_chat)
+                from . import doc_train
+                _dt_open, _dt_in, _dt_out = doc_train.build(kb_pick, doc_scope, tabs, training_selection)
+                doc_tab.select(_dt_open, _dt_in, _dt_out, show_progress="hidden")
 
             # --- Servere
             with face_tab, srv_area:
@@ -861,6 +865,26 @@ def build_ui():
                     q_clear.click(_quality.quality_clear, None, [q_df, q_det, q_msg], **queue).then(_quality.quality_speed, None, q_plot)
                     b_df.change(_quality.quality_speed, None, q_plot, show_progress="hidden")
 
+                with gr.Column(elem_classes=["opsPanel", "opsArea", "benchPanel"], elem_id="versusPanel"):
+                    from . import versus
+                    gr.HTML("<h3>Original și antrenat</h3><p>Aceleași întrebări, înainte și după antrenare: ce a învățat din "
+                            "exemplele tale și ce a păstrat din cunoștințele generale.</p>")
+                    vs_list = versus.choices()
+                    with gr.Row():
+                        vs_model = gr.Dropdown(vs_list, value=vs_list[0][1] if vs_list else None, label="Model antrenat", scale=4)
+                        vs_go = gr.Button("Compară cu originalul", variant="primary", scale=1, min_width=190)
+                    vs_msg = gr.Markdown()
+                    vs_card = gr.HTML(versus.card(vs_list[0][1] if vs_list else None))
+
+                    def vs_open(value):
+                        found = versus.choices()
+                        value = value if value in [v for _, v in found] else found[0][1] if found else None
+                        return gr.update(choices=found, value=value), versus.card(value)
+                    tab["teste"].select(vs_open, vs_model, [vs_model, vs_card], show_progress="hidden")
+                    vs_model.change(versus.card, vs_model, vs_card, show_progress="hidden")
+                    vs_go.click(versus.run, [vs_model, engine, ngl, nctx, threads, numa], [vs_card, q_df, q_det, vs_msg], **queue).then(
+                        _quality.quality_speed, None, q_plot)
+
             # --- Sistem
             with settings_tab, gr.Column(elem_id="systemPane"):
                 gr.HTML(ops.heading("chip", "TELEMETRIE", "Sistem"))
@@ -891,14 +915,17 @@ def build_ui():
                     gr.HTML(ops.heading("chip", "CONTEXT", "Memorie").replace("h1>", "h2>"))
                     gr.Markdown("Informațiile bifate sunt trimise modelului la începutul conversațiilor noi când "
                                 "„Folosește memoria” este activată în Testare. Pentru a șterge un rând, "
-                                "golește textul și apasă „Salvează modificările”.")
+                                "apasă pe el, apoi pe „Șterge rândul”.")
                     mem_df = gr.Dataframe(_memory.table(), headers=["folosită", "ce reține", "de unde", "când"],
                                           datatype=["bool", "str", "str", "str"], column_count=(4, "fixed"),
+                                          column_widths=["max(112px, 15%)", "max(220px, 47%)", "max(130px, 18%)", "max(160px, 20%)"],
                                           interactive=True, wrap=True, label="Memorie")
+                    mem_row = gr.State(None)  # id-ul rândului ales pentru ștergere
                     with gr.Row():
                         mem_new = gr.Textbox(placeholder="ex. Lucrez pe Linux Mint și prefer răspunsuri scurte",
                                              show_label=False, scale=4)
                         mem_add = gr.Button("Adaugă", min_width=90, scale=0)
+                        mem_del = gr.Button("Șterge rândul", min_width=130, scale=0, interactive=False)
                         mem_save = gr.Button("Salvează modificările", variant="primary", min_width=170, scale=0)
                     with gr.Column(visible=bool(_memory.pending_choices())) as mem_pend_box:
                         mem_pending = gr.CheckboxGroup(_memory.pending_choices(),
@@ -990,8 +1017,9 @@ def build_ui():
 
                 def mem_view(note=""):
                     ch = _memory.pending_choices()
-                    return (_memory.table(), gr.update(choices=ch, value=[]), gr.update(visible=bool(ch)), note)
-                mem_out = [mem_df, mem_pending, mem_pend_box, mem_msg]
+                    return (_memory.table(), gr.update(choices=ch, value=[]), gr.update(visible=bool(ch)), note,
+                            None, gr.update(interactive=False))
+                mem_out = [mem_df, mem_pending, mem_pend_box, mem_msg, mem_row, mem_del]
 
                 def webui_set(url):
                     _prefs.put("webui_url", url)
@@ -1012,6 +1040,23 @@ def build_ui():
                     kept, removed = _memory.save_table(rows)
                     return mem_view(f"💾 Salvat: {kept} rânduri" + (f", {removed} șterse." if removed else "."))
                 mem_save.click(mem_save_fn, mem_df, mem_out)
+
+                def mem_pick_fn(evt: gr.SelectData):
+                    item = _memory.find(evt.row_value)
+                    if not item:
+                        changed = any(str(cell or "").strip() for cell in (evt.row_value or [])[1:])
+                        return None, gr.update(interactive=False), (
+                            "Rândul are modificări nesalvate: apasă întâi „Salvează modificările”." if changed else "")
+                    text = item["text"] if len(item["text"]) <= 80 else item["text"][:80] + "…"
+                    return item["id"], gr.update(interactive=True), f"Rând ales: „{text}”"
+
+                def mem_del_fn(key, rows):
+                    text = _memory.remove(key)
+                    if not text:
+                        return mem_view("⚠️ Rândul nu mai există.")
+                    return (_memory.without(rows, text), *mem_view(f"🗑️ Șters: „{text}”")[1:])
+                mem_df.select(mem_pick_fn, None, [mem_row, mem_del, mem_msg], show_progress="hidden")
+                mem_del.click(mem_del_fn, [mem_row, mem_df], mem_out)
                 mem_keep.click(lambda ids: mem_view(f"✅ Păstrate: {_memory.resolve_pending(ids, True)}."),
                                mem_pending, mem_out)
                 mem_drop.click(lambda ids: mem_view(f"🗑️ Refuzate: {_memory.resolve_pending(ids, False)}."),
@@ -1142,7 +1187,6 @@ def build_ui():
 
             # --- Dialog AI: două modele cu roluri vorbesc între ele
             with tab["dialog"] as dialog_tab:
-                training_selection = gr.State(None)
                 from . import dialog_ui as _dialog_ui
                 _dlg_open, _dlg_in, _dlg_out = _dialog_ui.build(training_selection)
                 dialog_tab.select(_dlg_open, _dlg_in, _dlg_out, show_progress="hidden")

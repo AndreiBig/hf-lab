@@ -138,6 +138,30 @@ def save_table(rows):
     return len(new), removed
 
 
+def find(row):
+    """Elementul salvat de pe rândul ales în tabel (după text, nu după poziție: tabelul poate fi sortat) sau None."""
+    text = _norm(row[1]) if row and len(row) > 1 else ""
+    return next((i for i in load()["items"] if text and _norm(i["text"]) == text), None)
+
+
+def remove(key):
+    """Șterge un singur rând. Întoarce textul lui sau "" dacă nu mai există."""
+    d = load()
+    gone = next((i for i in d["items"] if i["id"] == key), None)
+    if not gone:
+        return ""
+    d["items"].remove(gone)
+    save(d)
+    return gone["text"]
+
+
+def without(rows, text):
+    """Tabelul din pagină fără rândul șters, cu modificările încă nesalvate ale celorlalte rânduri."""
+    rows = rows.values.tolist() if hasattr(rows, "values") else list(rows or [])
+    left = [r for r in rows if _norm(r[1]) != _norm(text)]
+    return left if len(left) == len(rows) - 1 == len(load()["items"]) else table()
+
+
 def resolve_pending(ids, keep):
     d = load()
     ids = set(ids or [])

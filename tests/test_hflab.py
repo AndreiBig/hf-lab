@@ -644,6 +644,22 @@ def test_memory_add_block_and_table():
     assert memory.table()[0][:2] == [False, "Lucrez pe Linux Mint"]
 
 
+def test_memory_delete_one_row():
+    from hflab import memory
+    for text in ("Lucrez pe Linux", "Prefer Python", "Am un Dell"):
+        memory.add(text)
+    rows = memory.table()
+    assert memory.find(["", ""]) is None and memory.find(None) is None  # rând gol, abia adăugat în tabel
+    key = memory.find(rows[1])["id"]
+    rows[2][1] = "Am un Dell T7910"  # modificare încă nesalvată pe alt rând
+    assert memory.remove(key) == "Prefer Python" and memory.remove(key) == ""
+    assert [r[1] for r in memory.table()] == ["Lucrez pe Linux", "Am un Dell"]
+    left = memory.without(rows, "Prefer Python")
+    assert [r[1] for r in left] == ["Lucrez pe Linux", "Am un Dell T7910"]
+    assert memory.save_table(left) == (2, 0)
+    assert memory.without([], "ceva") == memory.table()
+
+
 def test_memory_remember_and_proposals():
     from hflab import memory
     assert memory.remember_request("Ține minte că lucrez pe un Dell T7910") == "lucrez pe un Dell T7910"

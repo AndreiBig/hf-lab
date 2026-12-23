@@ -129,9 +129,10 @@ def speed_row(key):
 
 
 def _busy():
-    from . import chat, dialog, loading, tune
+    from . import chat, dialog, doc_train, loading, tune
     return ("se încarcă un model" if loading.STATE["state"] == "loading" else "se generează un răspuns" if chat.generating
             else "rulează Dialog AI" if dialog.RUN["running"] else "rulează o antrenare" if lora.running()
+            else "se scriu exemple din documente" if doc_train.RUN["running"]
             else "rulează un reglaj" if tune.LOCK.locked() else "")
 
 

@@ -133,6 +133,8 @@ reținut pentru fiecare model și calculator (profilul „Reglat automat”). Go
 - **🎯 Test de calitate** (în Benchmark): 21 de întrebări cu răspuns cunoscut (matematică, logică, cunoștințe,
   română, respectarea instrucțiunilor, cod) notate automat. Codul generat rulează într-un proces separat, cu timp
   și memorie limitate. Scorurile rămân în `quality_results.jsonl`; răspunsurile ultimului model se pot vedea.
+- **Original și antrenat** (în Benchmark): un model antrenat aici și topit este comparat cu originalul lui: cât seamănă
+  răspunsurile cu exemplele tale și câte întrebări generale mai știe. Rezultatul rămâne lângă model.
 - **Căutare → Format**: GGUF / safetensors / MLX / ONNX / doar ce poate rula HF Lab / ascunde formatele proprii.
 - **Descărcări în coadă**: ⬇️ în timpul unei descărcări adaugă modelul în coadă.
 - **⬆️ Actualizează** (manager aplicații): lângă aplicație apare „⬆️ nou: …” când există o versiune nouă
@@ -218,6 +220,8 @@ ce a învățat până atunci. Pe Pascal (P5000) se antrenează în fp32; pe pl�
   Dacă modelul a uitat ceva ce știa, apare un avertisment (și ⚠️ în lista antrenărilor).
 - **🎓 Antrenează din replicile bune** (Dialog AI → Date de antrenare): strânge replicile cu 👍, scoate
   duplicatele, replicile prea scurte și marcajele [GATA]/CAUTĂ:, apoi le alege în tabul Antrenare.
+- **Exemple din documente** (Documente → Exemple de antrenare din documente): modelul încărcat scrie întrebări și
+  răspunsuri din baza aleasă, aplicația arată cât se sprijină pe text, iar în Antrenare ajung doar cele aprobate de tine.
 - **⬇️ Model de bază recomandat**: alege mărimea după placă (laptop 8 GB → Qwen2.5 1.5B; P5000 în fp32 → 1.5B).
 - **Păstrează comportamentul normal** (implicit): modelul de bază răspunde întâi la ~20 de întrebări obișnuite,
   iar răspunsurile lui intră în antrenare, ca să nu repete peste tot ce a învățat.
