@@ -890,6 +890,16 @@ def build_ui():
                 gr.HTML(ops.heading("chip", "TELEMETRIE", "Sistem"))
                 from .system_view import system_panel
                 gr.HTML(system_panel())
+                with gr.Column(elem_classes=["opsArea", "opsPanel"], elem_id="checkPanel"):
+                    from . import check
+                    gr.HTML("<h3>Verifică acest calculator</h3><p>Placa, driverul, motoarele și memoria: ce merge aici, ce nu și "
+                            "cum se repară. Durează câteva secunde și nu schimbă nimic.</p>")
+                    check_go = gr.Button("Verifică acest calculator", variant="primary")
+                    check_out = gr.HTML()
+                    with gr.Accordion("Raport de copiat", open=False, visible=False) as check_box:
+                        check_txt = gr.Textbox(label="Raport", lines=12, interactive=False, buttons=["copy"])
+                    check_go.click(check.ui_check, None, [check_out, check_txt], concurrency_id="check", concurrency_limit=1).then(
+                        lambda: gr.update(visible=True), None, check_box, show_progress="hidden")
                 gr.HTML('<h3>Configurația stației</h3>')
                 sys_tiles = gr.HTML(elem_id="stationDetails")
                 sys_refresh = gr.Button("Actualizează configurația", variant="primary")

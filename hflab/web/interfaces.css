@@ -109,3 +109,19 @@ html.eco .loadBar i{animation:none!important}
 .versusText{margin:14px 0 0;font:15px/1.5 system-ui;color:#eaf4ff}
 .versusText small{color:#a6bad2}
 #docTrain{margin-top:16px}
+
+/* verificarea calculatorului */
+#checkPanel{margin:16px 0}
+.checkHead,.checkList li{--tone:var(--a)}
+:is(.checkHead,.checkList li)[data-state=ok]{--tone:#56f3c1}
+:is(.checkHead,.checkList li)[data-state=warn]{--tone:#ffc46e}
+:is(.checkHead,.checkList li)[data-state=bad]{--tone:#ff7a70}
+.checkHead{margin:4px 0 12px;font:600 17px system-ui;color:var(--tone)}
+#sections .checkList{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+#sections .checkList li{display:grid;grid-template-columns:28px 1fr;gap:12px;margin:0;padding:12px 14px;border:1px solid var(--line);border-left:3px solid var(--tone);border-radius:11px;background:#050c1b}
+.checkMark{display:grid;place-items:center;width:24px;height:24px;border:1px solid var(--tone);border-radius:50%;color:var(--tone);font:700 13px system-ui}
+.checkList li>div{min-width:0}
+.checkList strong{font:600 14px system-ui;color:#f0f8ff}
+#sections .checkList p{margin:3px 0 0;font:14px/1.5 system-ui;color:#b9cee4;overflow-wrap:anywhere}
+#sections .checkList .checkFix{color:#eaf4ff}
+.checkFix code{display:block;margin-top:6px;padding:8px 10px;border-radius:8px;background:#0d1a30;color:#dcecff;font:12px/1.5 var(--mono);white-space:pre-wrap;user-select:all}

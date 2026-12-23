@@ -22,4 +22,6 @@ $PIP install -r requirements.txt
 $PIP install llama-cpp-python --prefer-binary \
   --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu || \
   echo "!! llama-cpp-python nu s-a instalat — GGUF va fi indisponibil (restul merge)."
+echo ">> Verific ce merge pe acest calculator…"
+.venv/bin/python -m hflab.check || true
 echo ">> Gata. Pornește cu: ./start.sh"

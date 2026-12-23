@@ -261,7 +261,12 @@ automată a datelor existente. De pe alt calculator, rămân neschimbate setări
 ./install.sh
 ```
 
-Detectează automat GPU-ul NVIDIA (sau instalează varianta CPU).
+Detectează automat GPU-ul NVIDIA (sau instalează varianta CPU). La final arată ce merge pe calculatorul acela.
+Aceeași verificare este în **Setări → Sistem → Verifică acest calculator** (cu raport de copiat) și în terminal:
+
+```bash
+.venv/bin/python -m hflab.check
+```
 
 ## Pornire
 
@@ -288,7 +293,10 @@ Variabile utile: `HFLAB_MODELS=/cale/disc/mare` (unde se salvează modelele), `H
 
 - Două Xeon-uri E5 + mult RAM ⇒ **GGUF Q4_K_M** pe CPU e varianta cea mai practică pentru LLM-uri mari.
   Pune la „Thread-uri CPU” numărul de nuclee fizice.
-- Cu un GPU Quadro mai vechi (Maxwell/Pascal) se folosește fp16; dacă modelul nu încape în VRAM,
+- PyTorch pentru plăcile Maxwell/Pascal există doar în varianta `cu126` (`install.sh` o alege singur), iar 2.14 este ultima
+  versiune publicată pentru ele.
+  Cu altă variantă, placa apare în listă, dar niciun calcul nu merge.
+- Cu un GPU Quadro mai vechi (Maxwell/Pascal) se folosește fp32, sau fp16 dacă altfel nu ar încăpea; dacă modelul nu încape în VRAM,
   Transformers mută automat o parte din model în RAM.
 - Modele bune pentru primul test: `Qwen/Qwen2.5-0.5B-Instruct` (mic, rapid),
   `bartowski/Llama-3.2-3B-Instruct-GGUF` (GGUF), `openai/whisper-small` (audio),
