@@ -234,7 +234,8 @@ tot (ex. își spune numele și la „cât fac 12 ori 7?”) — amestecă exemp
 ## Mutarea pe alt calculator (Dell)
 
 **Backup automat** (implicit săptămânal, păstrează ultimele 5): `exporturi/automate/hflab-auto-….zip`.
-Se reglează tot în Setări → Export / import date.
+Se reglează tot în Setări → Export / import date. Acolo alegi și un **al doilea disc**: arhivele se copiază în
+`HF Lab - copii/<numele calculatorului>/`, iar dacă discul e scos, copierea se face singură după ce îl conectezi.
 
 **Setări → Export / import date**: o arhivă `exporturi/hflab-date-….zip` cu memoria, conversațiile, setările,
 Dialog AI (discuții, caiete), datele de antrenare și antrenările LoRA (opțional și documentele, imaginile).

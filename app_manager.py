@@ -106,6 +106,8 @@ def github_asset(repo, match):
     # „latest” poate fi un release fără fișiere (ex. llama.cpp) → căutăm în ultimele release-uri
     r = httpx.get(f"https://api.github.com/repos/{repo}/releases?per_page=10", timeout=20,
                   headers={"Accept": "application/vnd.github+json"})
+    if r.status_code in (403, 429):  # 60 de cereri pe oră pentru toată rețeaua: citim paginile obișnuite
+        return _github_page_asset(repo, match)
     r.raise_for_status()
     rels = [x for x in r.json() if not x.get("draft")]
     for rel in [x for x in rels if not x.get("prerelease")] + [x for x in rels if x.get("prerelease")]:
@@ -113,6 +115,29 @@ def github_asset(repo, match):
             if match(a["name"]):
                 return a["browser_download_url"], a["name"], rel.get("tag_name")
     raise RuntimeError(f"Nu am găsit un fișier potrivit în ultima versiune {repo}")
+
+
+def github_latest(repo):
+    """Eticheta ultimei versiuni, din redirecționarea paginii (fără limita API-ului)."""
+    r = httpx.get(f"https://github.com/{repo}/releases/latest", timeout=20)
+    found = re.search(r"/releases/tag/([^/?#]+)$", r.headers.get("location", ""))
+    return found[1] if found else None
+
+
+def _github_page_asset(repo, match):
+    """Ca `github_asset`, din paginile publice. Întâi versiunea „latest”, apoi cele mai noi."""
+    feed = httpx.get(f"https://github.com/{repo}/releases.atom", timeout=20, follow_redirects=True)
+    feed.raise_for_status()
+    tags = [github_latest(repo)] + re.findall(r'href="https://github\.com/[^"]+/releases/tag/([^"/]+)"', feed.text)
+    for tag in dict.fromkeys(t for t in tags if t):
+        page = httpx.get(f"https://github.com/{repo}/releases/expanded_assets/{tag}", timeout=20, follow_redirects=True)
+        if page.status_code != 200:
+            continue
+        for path in re.findall(rf'href="(/{re.escape(repo)}/releases/download/[^"]+)"', page.text, re.I):
+            name = path.rsplit("/", 1)[-1]
+            if match(name):
+                return "https://github.com" + path, name, tag
+    raise RuntimeError(f"Nu am găsit un fișier potrivit în ultimele versiuni {repo}")
 
 
 def has_vulkan():
@@ -574,9 +599,9 @@ def _webui_install(opts):
     r = _docker("info", "--format", "{{.ServerVersion}}")
     if not r or r.returncode != 0:
         raise RuntimeError("Docker nu răspunde sau utilizatorul tău nu e în grupul „docker”")
-    rel = httpx.get("https://api.github.com/repos/open-webui/open-webui/releases/latest", timeout=20)
-    rel.raise_for_status()
-    tag = rel.json()["tag_name"]
+    tag = github_latest("open-webui/open-webui")
+    if not tag:
+        raise RuntimeError("nu am putut afla ultima versiune Open WebUI de pe GitHub; încearcă mai târziu")
     image = f"{WEBUI_IMAGE}:{tag}-slim"
     log(f"Versiune {tag}")
     run(["docker", "pull", image])
@@ -809,7 +834,7 @@ LATEST = {"t": 0, "versions": {}}
 LATEST_SRC = {"llama.cpp": lambda: github_asset("ggml-org/llama.cpp", lambda n: "bin-ubuntu" in n)[2],
               "jan": lambda: github_asset("janhq/jan", lambda n: n.endswith("_amd64.AppImage"))[2],
               "strata": lambda: _strata_latest(), "unsloth": lambda: _get_json("https://pypi.org/pypi/unsloth/json")["info"]["version"],
-              "openwebui": lambda: _get_json("https://api.github.com/repos/open-webui/open-webui/releases/latest")["tag_name"]}
+              "openwebui": lambda: github_latest("open-webui/open-webui")}
 MIN_STEP = {"llama.cpp": 100}  # llama.cpp are mai multe versiuni pe zi: anunțăm abia după ~100 de versiuni
 
 

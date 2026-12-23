@@ -84,3 +84,24 @@ def test_report_is_escaped_and_hides_the_home_folder(dell):
     text, page = check.as_text(rows), check.as_html(rows)
     assert str(check.Path.home()) not in text + page and "~/<b>modele" in text
     assert "<b>modele" not in page and "<code>.venv/bin/python" in page
+
+
+def test_downloads_work_when_github_api_is_limited(monkeypatch):
+    import httpx
+
+    import app_manager as m
+    base = "https://github.com/ggml-org/llama.cpp/releases"
+    name = "llama-b20-bin-ubuntu-cuda-12.8-x64.tar.gz"
+    pages = {base + "/expanded_assets/b19": (404, ""), base + "/latest": (302, ""), base + "/expanded_assets/v1": (200, "fără fișiere"),
+             base + ".atom": (200, f'<link href="{base}/tag/b20"/><link href="{base}/tag/b19"/>'),
+             base + "/expanded_assets/b20": (200, f'<a href="/ggml-org/llama.cpp/releases/download/b20/{name}">')}
+
+    def get(url, **kwargs):
+        code, text = (403, "rate limit") if "api.github.com" in url else pages[url]
+        return httpx.Response(code, text=text, headers={"location": base + "/tag/v1"} if code == 302 else {},
+                              request=httpx.Request("GET", url))
+    monkeypatch.setattr(m.httpx, "get", get)
+    assert m.github_asset("ggml-org/llama.cpp", lambda n: "cuda-12.8" in n) == (f"{base}/download/b20/{name}", name, "b20")
+    assert m.github_latest("ggml-org/llama.cpp") == "v1"
+    with pytest.raises(RuntimeError):
+        m.github_asset("ggml-org/llama.cpp", lambda n: False)

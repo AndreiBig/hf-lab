@@ -2,8 +2,10 @@
 
 Nu intră niciodată: modelele (models/), token-ul Hugging Face (stă în ~/.cache/huggingface), mediul .venv."""
 import json
+import os
 import re
 import shutil
+import threading
 import time
 import zipfile
 from pathlib import Path
@@ -38,7 +40,7 @@ PARTS = [
 
 # setări care descriu calculatorul, nu preferințele tale: la mutare rămân cele de aici
 LOCAL_KEYS = ("threads", "numa", "gpus", "split", "nctx", "ngl", "tuned", "speeds", "used", "webui_url", "webui_bridge",
-              "previous_version")
+              "previous_version", "auto_second", "auto_second_last")
 
 
 def models():
@@ -226,7 +228,9 @@ def restore(zip_path, confirm):
 # ----------------------------------------------------------------------------- backup automat
 AUTO_DIR = EXPORT_DIR / "automate"
 INTERVALS = {"oprit": 0, "zilnic": 1, "săptămânal": 7}
-AUTO = {"thread": None, "error": ""}
+AUTO = {"thread": None, "error": "", "second": ""}
+COPYING = threading.Lock()
+SECOND = "HF Lab - copii"  # folderul nostru de pe al doilea disc; dacă lipsește, discul nu e conectat
 
 
 def auto_settings():
@@ -255,7 +259,131 @@ def auto_run():
     for f in old[:max(0, len(old) - max(1, keep))]:
         f.unlink(missing_ok=True)
     AUTO["error"] = ""
+    mirror()
     return path, msg
+
+
+def _disk(path):
+    """Discul fizic pe care stă un folder (două partiții ale aceluiași disc se strică împreună)."""
+    dev = os.stat(path).st_dev
+    node = Path(f"/sys/dev/block/{os.major(dev)}:{os.minor(dev)}")
+    if not node.exists():
+        return str(dev)
+    node = node.resolve()
+    while (parts := sorted((node / "slaves").glob("*"))):  # disc criptat sau LVM: discul de dedesubt
+        node = parts[0].resolve()
+    return (node.parent if (node / "partition").exists() else node).name
+
+
+def second_choices():
+    """Discurile conectate acum, altele decât cel cu aplicația."""
+    out = [("Nu copia pe alt disc", "")]
+    for path in library.drives():
+        try:
+            inside = any(v and Path(path).is_relative_to(v) for _, v in out)  # o bibliotecă de pe un disc deja în listă
+            if path != str(Path.home()) and not inside and os.access(path, os.W_OK) and _disk(path) != _disk(BASE):
+                out.append((path, path))
+        except OSError:
+            continue
+    chosen = prefs.get("auto_second") or ""
+    return out if chosen in [v for _, v in out] else [*out, (chosen, chosen)]
+
+
+def _second_dir():
+    """Folderul de copii al acestui calculator, sau None dacă discul nu e conectat. Nu creează niciodată rădăcina."""
+    chosen = prefs.get("auto_second")
+    root = Path(chosen) / SECOND if chosen else None
+    if not root or not root.is_dir():
+        return None
+    name = re.sub(r"[^\w.-]+", "-", prefs.machine() or "calculator").strip("-.") or "calculator"
+    return root / name  # laptopul și Dell pot folosi același disc fără să-și șteargă copiile
+
+
+def second_save(folder):
+    folder = str(folder or "").strip()
+    if not folder:
+        prefs.put("auto_second", "")
+        AUTO["second"] = ""
+        return "Copia pe alt disc este oprită. Arhivele de acolo rămân neatinse."
+    path = Path(folder).expanduser().resolve()
+    if not path.is_dir():
+        return f"❌ Nu găsesc folderul `{path}`. Conectează discul și încearcă din nou."
+    try:
+        (path / SECOND).mkdir(exist_ok=True)
+    except OSError as error:
+        return f"❌ Nu pot scrie în `{path}`: {error.strerror or error}"
+    prefs.put("auto_second", str(path))
+    prefs.put("auto_second_last", "")
+    if not auto_list():
+        auto_run()
+    else:
+        mirror()
+    same = ("  \n⚠️ Folderul este pe același disc cu aplicația: nu te ajută dacă discul se strică."
+            if _disk(path) == _disk(BASE) else "")
+    return second_status() + same
+
+
+def mirror():
+    """Duce pe al doilea disc arhivele automate care lipsesc acolo. Întoarce câte a copiat."""
+    if not prefs.get("auto_second"):
+        return 0
+    with COPYING:
+        return _mirror()
+
+
+def _mirror():
+    try:
+        target = _second_dir()
+        if not target:
+            return 0
+        target.mkdir(exist_ok=True)
+        _, keep = auto_settings()
+        keep = max(1, keep)
+        copied, recent = 0, auto_list()[-keep:]
+        for f in recent:
+            goal = target / f.name
+            if goal.exists() and goal.stat().st_size == f.stat().st_size:
+                continue
+            temp = target / (f.name + ".partial")
+            try:
+                shutil.copyfile(f, temp)
+                with open(temp, "rb+") as done:
+                    os.fsync(done.fileno())
+                with zipfile.ZipFile(temp) as z:
+                    if z.testzip():
+                        raise OSError("arhiva copiată este stricată")
+                temp.replace(goal)
+            finally:
+                temp.unlink(missing_ok=True)
+            copied += 1
+        there, names = sorted(target.glob("hflab-auto-*.zip")), {f.name for f in recent}
+        older = [f for f in there if f.name not in names]  # numele conține data; cele de pe discul acesta rămân
+        for old in older[:max(0, len(there) - keep)]:
+            old.unlink(missing_ok=True)
+        AUTO["second"] = ""
+        if copied:
+            prefs.put("auto_second_last", time.strftime("%d.%m.%Y %H:%M"))
+        return copied
+    except (OSError, zipfile.BadZipFile) as error:
+        AUTO["second"] = str(getattr(error, "strerror", None) or error)[:200]
+        return 0
+
+
+def second_status():
+    chosen = prefs.get("auto_second")
+    if not chosen:
+        return "⚠️ Arhivele stau doar pe discul acesta. Alege un al doilea disc, ca să nu le pierzi dacă se strică."
+    last = prefs.get("auto_second_last")
+    last = f"ultima copie acolo: {last}" if last else "încă nicio copie acolo"
+    if AUTO["second"]:
+        return f"❌ Nu am putut copia în `{chosen}`: {AUTO['second']} · {last}"
+    try:
+        target = _second_dir()
+        if target:
+            return f"✅ Al doilea disc este conectat · {last} · {len(list(target.glob('hflab-auto-*.zip')))} arhive în `{target}`"
+    except OSError:
+        pass
+    return f"⚠️ Discul cu `{chosen}` nu este conectat · {last}. Copiez singur după ce îl conectezi."
 
 
 def auto_status():
@@ -289,6 +417,8 @@ def start_scheduler(check_every=1800, first_after=120):
             try:
                 if auto_due():
                     auto_run()
+                elif INTERVALS.get(auto_settings()[0]):
+                    mirror()  # discul a fost conectat între timp
             except Exception as e:  # un backup ratat nu are voie să oprească aplicația
                 AUTO["error"] = str(e)[:200]
             time.sleep(check_every)

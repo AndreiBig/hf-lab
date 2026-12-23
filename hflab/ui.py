@@ -983,6 +983,12 @@ def build_ui():
                                             label="Câte arhive automate păstrez", scale=0, min_width=190)
                         bk_now = gr.Button("🕒 Fă backup acum", size="sm", scale=0, min_width=170)
                     bk_auto = gr.Markdown(_backup.auto_status())
+                    with gr.Row():
+                        bk_second = gr.Dropdown(_backup.second_choices(), value=_prefs.get("auto_second") or "",
+                                                allow_custom_value=True, label="Copiază arhivele automate și pe alt disc",
+                                                info="Alege un disc conectat sau scrie calea unui folder.", scale=4)
+                        bk_second_ok = gr.Button("Folosește discul", min_width=150, scale=0)
+                    bk_second_msg = gr.Markdown(_backup.second_status())
                 def up_view():
                     return (updates.status(), gr.update(visible=bool(updates.INFO["new"])),
                             gr.update(visible=bool(updates.previous())))
@@ -1017,7 +1023,12 @@ def build_ui():
                 bk_exp.click(_backup.export, bk_parts, [bk_file, bk_msg])
                 for c in (bk_every, bk_keep):
                     c.change(_backup.auto_save, [bk_every, bk_keep], bk_auto, show_progress="hidden")
-                bk_now.click(lambda: (_backup.auto_run()[1] + "  \n" + _backup.auto_status()), None, bk_auto)
+                bk_now.click(lambda: (_backup.auto_run()[1] + "  \n" + _backup.auto_status()), None, bk_auto).then(
+                    _backup.second_status, None, bk_second_msg, show_progress="hidden")
+                bk_second_ok.click(_backup.second_save, bk_second, bk_second_msg).then(
+                    _backup.auto_status, None, bk_auto, show_progress="hidden")
+                settings_tab.select(lambda: (gr.update(choices=_backup.second_choices()), _backup.second_status()), None,
+                                    [bk_second, bk_second_msg], show_progress="hidden")
                 bk_in.change(_backup.inspect, bk_in, bk_info).then(_backup.missing_view, bk_in, bk_get, show_progress="hidden")
                 bk_get.click(_backup.fetch_missing, bk_in, bk_res)
                 bk_imp.click(_backup.restore, [bk_in, bk_ok], bk_res)

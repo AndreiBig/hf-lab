@@ -173,8 +173,7 @@ def docker(monkeypatch, tmp_path):
     monkeypatch.setattr(manager, "run", lambda cmd, **k: docker_cmd(*cmd[1:]))
     monkeypatch.setattr(manager.shutil, "which", lambda name: name)
     monkeypatch.setattr(manager, "APPS_DIR", tmp_path)
-    monkeypatch.setattr(manager.httpx, "get", lambda *a, **k: types.SimpleNamespace(
-        raise_for_status=lambda: None, json=lambda: {"tag_name": "v1.2.3"}))
+    monkeypatch.setattr(manager, "github_latest", lambda repo: "v1.2.3")
     monkeypatch.setattr(manager, "_webui_wait", lambda port: None)
     monkeypatch.setattr(webui, "instances", lambda refresh=False: [])
     monkeypatch.setattr(webui, "bridge_toggle", lambda on: None)
