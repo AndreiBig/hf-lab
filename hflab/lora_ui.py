@@ -2,7 +2,9 @@
 import gradio as gr
 from .visuals import banner
 
+import hflab.corrections as X
 import hflab.lora as L
+from hflab import night
 
 ICON_JS = """
 () => {
@@ -51,6 +53,10 @@ def build(training_selection):
                 up = gr.File(file_types=[".jsonl", ".json", ".txt", ".csv", ".tsv"], label="Fișier")
                 up_btn = gr.Button("Importă", size="sm")
                 up_msg = gr.Markdown()
+            with gr.Accordion("Corecturi din chat", open=False):
+                fix_md = gr.Markdown(X.summary())
+                fix_pick = gr.CheckboxGroup(X.choices(), label="Corecturi salvate")
+                fix_del = gr.Button("Scoate bifatele", size="sm")
             name = gr.Textbox(label="Numele modelului nou", placeholder="ex. recenzent-cod")
             eng_ch, eng_val, eng_why = L.engine_choices()
             engine = gr.Radio(eng_ch, value=eng_val, label="Motor de antrenare", info=f"Unsloth: {eng_why}.")
@@ -78,6 +84,7 @@ def build(training_selection):
             free_ollama = gr.Checkbox(True, label="Eliberează modelele din Ollama înainte (memorie pe placă)")
             with gr.Row():
                 go = gr.Button("🚀 Pornește antrenarea", variant="primary")
+                later = gr.Button("Pune în coada de noapte")
                 halt = gr.Button("⏹ Oprește", variant="stop")
         with gr.Column(scale=6, min_width=340, elem_id="trainDesk"):
             gr.HTML('<h3>Progres și rezultate</h3>')
@@ -126,10 +133,12 @@ def build(training_selection):
         ch = L.data_choices()
         return msg, gr.update(choices=ch)
     up_btn.click(do_import, up, [up_msg, data])
+    fix_del.click(X.remove, [fix_pick, gr.State({})], [fix_pick, fix_md])
 
     go.click(L.start, [base, data, name, preset, epochs, max_len, batch, accum, free_ollama, general, engine],
              [out_md, jobs]).success(
         lambda: gr.Timer(active=True), None, timer)
+    later.click(night.add_train, [base, data, name, preset, epochs, max_len, batch, accum, free_ollama, general, engine], out_md)
     halt.click(L.stop, None, out_md)
 
     def show_status(job):
@@ -166,6 +175,6 @@ def build(training_selection):
         return (gr.update(choices=bc, value=b), gr.update(choices=dc, value=dv), L.preview(dv),
                 L.estimate(b, length, batch_size, eng), gr.update(choices=L.job_choices(), value=j), md, df,
                 gr.Timer(active=L.running()), gr.update(choices=ch, value=eng, info=f"Unsloth: {why}."),
-                L.unsloth_status(), None)
+                L.unsloth_status(), X.summary(), gr.update(choices=X.choices(), value=[]), None)
     return on_open, [base, data, jobs, engine, training_selection, max_len, batch], [base, data, data_info, mem, jobs, state_md, plot, timer, engine,
-                                                 un_md, training_selection]
+                                                 un_md, fix_md, fix_pick, training_selection]

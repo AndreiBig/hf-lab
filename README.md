@@ -140,6 +140,29 @@ reținut pentru fiecare model și calculator (profilul „Reglat automat”). Go
 - **⬆️ Actualizează** (manager aplicații): lângă aplicație apare „⬆️ nou: …” când există o versiune nouă
   (llama.cpp, Jan); actualizarea păstrează datele și modelele.
 
+### Asistenți, internet și documente în chat
+
+- **Asistent** (Testare / Chat AI): alege „Programator”, „Traducător”, „Descrieri de poze” sau „Redactor”. Pentru unul al tău, potrivește
+  instrucțiunile, parametrii, documentele și internetul, apoi salvează-l din „Parametrii conversației” (opțional, cu tot cu model).
+- **Internet:** pe „Doar local” nu iese nimic din calculator. Pe „Pot căuta pe internet”, modelul cere singur o căutare când are nevoie;
+  poți scrie și tu `caută: …`. Pe internet ajunge doar textul căutării, iar sursele apar sub răspuns.
+- **Răspunde și din documente:** folosește o bază din pagina Documente, în conversația obișnuită.
+- **Corecturi:** apasă creionul de lângă un răspuns greșit și scrie varianta bună. Devine exemplu de antrenare
+  (`date_antrenare/din_corecturi.jsonl`), pe care îl vezi în Antrenare → „Corecturi din chat”.
+
+- **Voce:** „Ascultă” citește ultimul răspuns în română, iar „Citește răspunsurile cu voce” (în „Parametrii conversației”) le citește
+  pe toate. La prima folosire cere instalarea: circa 130 MB, într-un mediu separat (`voce/`). Rulează pe procesor, fără internet, cu
+  [Piper](https://github.com/OHF-voice/piper1-gpl) (licență GPL-3.0, nu face parte din acest proiect) și vocea „Mihai”.
+
+### Clasament, lucru în lot și coada de noapte (Teste)
+
+- **Care model e cel mai bun pentru mine?** (Benchmark): întrebările tale, puse tuturor modelelor alese. Notele vin din cuvintele cerute
+  de tine sau de la un model-arbitru și le poți schimba. Un arbitru slab notează slab: alege cel mai bun model pe care îl ai.
+- **Lucru în lot:** un folder cu poze sau documente și o instrucțiune; rezultatul e un tabel CSV în `loturi/`. Se salvează după fiecare
+  fișier, deci poate fi oprit și continuat. Pozele cer un model care vede imagini.
+- **Coada de noapte:** descărcări, teste, loturi și antrenări, una după alta, la ora aleasă. O lucrare nereușită nu le oprește pe
+  celelalte, calculatorul nu intră în repaus cât așteaptă sau lucrează, iar raportul rămâne în `rapoarte/`.
+
 ## Documente, Ollama și recomandări
 
 - **📚 Documente**: alegi un model și o bază de documente (PDF, Word, TXT, MD, HTML, CSV sau un folder întreg).
@@ -150,6 +173,9 @@ reținut pentru fiecare model și calculator (profilul „Reglat automat”). Go
   Pentru răspunsuri bune folosește un model de cel puțin 7B (cele de 1,5B mai refuză din greșeală).
 - **Modelele din Ollama** apar automat în liste (🦙), prin legături în `models/_ollama/`: nu se copiază nimic și
   nu ocupă spațiu în plus. Se șterg tot din Ollama (`ollama rm`).
+- **Memoria conversației în Ollama**: pornit singur, Ollama ține minte doar 4.096 de tokeni pe plăcile mici. În
+  Setări, la Open WebUI, alegi cât (recomandat 16.384). Se schimbă doar parametrul `num_ctx` din fiecare model, fără
+  copie și fără parolă; modelele care au deja o valoare a lor rămân neatinse. Chatul din HF Lab are setarea lui.
 - **Placa video ocupată de Ollama**: la încărcare, dacă modelul nu încape, HF Lab îi cere lui Ollama să elibereze
   memoria (serviciul rămâne pornit). Se poate opri din Testare → Context și resurse; acolo e și butonul manual.
 - **Profiluri** (Testare → Context și resurse): Rapid, Echilibrat, Context lung sau Personalizat.
@@ -251,6 +277,7 @@ automată a datelor existente. De pe alt calculator, rămân neschimbate setări
   Ollama), `rag` (Documente), `recommend` (recomandări), `ui` (interfața),
   `interfaces` (filtrul pe interfețe), `face_setup` și `face_run` (instalare, pornire, recomandări pe card), `loading` (bara de încărcare, golirea memoriei),
   `disk` (curățenia pe disc, copierea în Ollama), `usage` (ultima folosire, viteza pe interfață),
+  `assistants`, `sources`, `corrections` și `voice` (chat), `work`, `batch`, `ranking`, `night` și `work_ui` (lot, clasament, coadă),
   `tune` (reglaj automat), `updates` (actualizarea HF Lab), `autostart` (pornire automată), `backup` (export / import).
 - `hf_apps.py` (aplicațiile HF), `app_manager.py` (instalare aplicații), `library.py` (HDD / biblioteci).
 - Teste: `.venv/bin/python -m pip install -r requirements-dev.txt` apoi `.venv/bin/python -m pytest -q`

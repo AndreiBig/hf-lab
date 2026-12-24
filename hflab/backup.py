@@ -25,6 +25,11 @@ PARTS = [
     ("chats", "conversațiile din Testare / Chat AI", True),
     ("hflab_config.json", "setările (preferințe, biblioteci, legătura Open WebUI)", True),
     ("dialoguri", "discuțiile din Dialog AI", True),
+    ("asistenti.json", "asistenții din Testare / Chat AI", True),
+    ("intrebari_mele.json", "întrebările tale pentru clasament", True),
+    ("clasament.json", "ultimul clasament al modelelor", True),
+    ("loturi", "rezultatele lucrului în lot", True),
+    ("rapoarte", "rapoartele cozii de noapte", True),
     ("caiete_roluri.json", "caietele rolurilor din Dialog AI", True),
     ("date_antrenare", "datele de antrenare (👍 și fișiere importate)", True),
     ("antrenari", "antrenările LoRA (adaptoare, grafice; fără modelele topite)", True),
@@ -40,7 +45,7 @@ PARTS = [
 
 # setări care descriu calculatorul, nu preferințele tale: la mutare rămân cele de aici
 LOCAL_KEYS = ("threads", "numa", "gpus", "split", "nctx", "ngl", "tuned", "speeds", "used", "webui_url", "webui_bridge",
-              "previous_version", "auto_second", "auto_second_last")
+              "previous_version", "auto_second", "auto_second_last", "ollama_ctx", "ollama_ctx_by")
 
 
 def models():

@@ -43,6 +43,83 @@ def unload(names=None):
     return done
 
 
+# ----------------------------------------------------------------------------- memoria conversației
+CTX_CHOICES = [("4.096 de tokeni (valoarea obișnuită a lui Ollama pe plăci mici)", 4096), ("8.192 de tokeni", 8192),
+               ("16.384 de tokeni (recomandat)", 16384), ("32.768 de tokeni (cere mai multă memorie pe placă)", 32768)]
+
+
+def _tokens(n):
+    return f"{n:,}".replace(",", ".")
+
+
+def contexts():
+    """{nume: (memoria scrisă în model sau None, maximul modelului)} pentru modelele de chat; None dacă Ollama nu răspunde."""
+    try:
+        names = [m["name"] for m in httpx.get(api_url() + "/api/tags", timeout=3).json().get("models", [])]
+    except (httpx.HTTPError, ValueError):
+        return None
+    out = {}
+    for name in names:
+        try:
+            d = httpx.post(api_url() + "/api/show", json={"model": name}, timeout=10).json()
+        except (httpx.HTTPError, ValueError):
+            continue
+        if "completion" not in d.get("capabilities", ["completion"]):
+            continue  # modelele de căutare în documente nu poartă conversații
+        m = re.search(r"^num_ctx\s+(\d+)", d.get("parameters") or "", re.M)
+        top = next((v for k, v in (d.get("model_info") or {}).items() if k.endswith(".context_length")), None)
+        out[name] = (int(m.group(1)) if m else None, top)
+    return out
+
+
+def set_context(size=None):
+    """Scrie memoria aleasă în modelele lui Ollama (doar parametrul num_ctx, nimic copiat). Fără `size`: valoarea salvată.
+
+    Modelele care au deja o valoare pusă de altcineva rămân neatinse."""
+    from . import prefs
+    size = int(size or prefs.get("ollama_ctx") or 0)
+    if size not in {v for _, v in CTX_CHOICES}:
+        return ""  # nu s-a ales încă nimic
+    known = contexts()
+    if known is None:
+        return "⚠️ Ollama nu răspunde. Pornește-l din Interfețe."
+    prefs.put("ollama_ctx", size)
+    ours = dict(prefs.get("ollama_ctx_by") or {})
+    failed = []
+    for name, (now, top) in known.items():
+        want = min(size, top or size)
+        if now == want or (now is not None and ours.get(name) != now):
+            continue
+        try:
+            r = httpx.post(api_url() + "/api/create", timeout=60,
+                           json={"model": name, "from": name, "parameters": {"num_ctx": want}, "stream": False})
+            r.raise_for_status()
+            if r.json().get("status") != "success":
+                raise ValueError(r.text)
+            ours[name] = want
+        except (httpx.HTTPError, ValueError):
+            failed.append(name)
+    prefs.put("ollama_ctx_by", {n: v for n, v in ours.items() if n in known})
+    if failed:
+        return "❌ Ollama nu a acceptat schimbarea la: " + ", ".join(failed)
+    return "✅ Salvat. Se aplică de la următorul mesaj.\n\n" + context_status()
+
+
+def context_status():
+    """Memoria fiecărui model, pe scurt."""
+    from . import prefs
+    known = contexts()
+    if known is None:
+        return "Ollama nu răspunde acum."
+    if not known:
+        return "Nu ai încă modele de chat în Ollama."
+    ours = prefs.get("ollama_ctx_by") or {}
+    return "Acum: " + " · ".join(
+        f"`{name.removeprefix('hf.co/')}` " + ("implicit" if now is None else _tokens(now)
+                                               + ("" if ours.get(name) == now else " (setat separat, nu îl schimb)"))
+        for name, (now, _) in known.items())
+
+
 # ----------------------------------------------------------------------------- memorie placă video
 def gpu_free():
     """Memoria liberă pe placa cea mai liberă (octeți), sau None fără NVIDIA."""

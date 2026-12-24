@@ -326,7 +326,12 @@ def unload_model():
                  path=None, ctx=None, audio=None)
     gc.collect()
     if cuda_ok():
-        torch_mod().cuda.empty_cache()
+        torch = torch_mod()
+        try:  # câțiva MB de lucru ai cuBLAS stau printre bucățile modelului și țineau tot blocul ocupat pe placă
+            torch._C._cuda_clearCublasWorkspaces()
+        except AttributeError:
+            pass
+        torch.cuda.empty_cache()
     return "Niciun model încărcat."
 
 
@@ -373,6 +378,9 @@ def load_model(name, task, device, n_gpu_layers, n_threads, n_ctx, engine=None, 
     """Încarcă modelul și ține la zi bara de încărcare din Testare / Chat AI."""
     if not name:
         return "Alege un model local.", *task_visibility(None)
+    from . import work
+    if work.blocked():
+        return f"⚠️ {work.blocked()}", *(gr.update(),) * 6
     path = MODELS_DIR / name
     _loading.begin(short_name(name), model_size(path) / (_hdd.HDD_READ if on_slow_disk(path) else 1.5e9) * 1.3)
     result = None

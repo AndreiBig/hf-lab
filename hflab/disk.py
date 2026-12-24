@@ -225,5 +225,6 @@ def send_to_ollama(value):
     if manager.JOB["status"] != "done":
         yield "❌ Ollama nu a acceptat modelul: " + (manager.JOB["log"] or [""])[-1]
         return
+    ollama.set_context()
     ollama.sync_links(force=True)
     yield f"✅ **{name}** e acum în Ollama și apare și în Open WebUI."

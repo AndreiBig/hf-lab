@@ -22,6 +22,7 @@ from hflab.core import *  # noqa: F401,F403
 import hflab.account as _account
 import hflab.chat as _chat
 import hflab.memory as _memory
+import hflab.ollama as _ollama
 import hflab.webui as _webui
 import hflab.backup as _backup
 import hflab.compare as _compare
@@ -40,7 +41,7 @@ import hflab.recommend as _recommend
 
 
 # ----------------------------------------------------------------------------- UI
-from . import hud, catalog, console as ops, visuals, interfaces, loading, face_run, face_setup, disk, autostart, updates, tune, studio
+from . import hud, catalog, console as ops, visuals, interfaces, loading, face_run, face_setup, disk, autostart, updates, tune, studio, night, work_ui
 CSS = hud.CSS + (hud.WEB / "chatlist.css").read_text() + (hud.WEB / "dialog.css").read_text() + (hud.WEB / "interfaces.css").read_text()
 
 # titlurile secțiunilor (Modele, Chat AI, Train AI, Sistem) sunt în web/lab.js, la „groups”
@@ -78,7 +79,8 @@ def build_ui():
             tab = {key: gr.Tab(title, id=key) for key, title in MENU}
             face_tab, settings_tab = tab["interfete"], tab["settings"]
             with tab["teste"]:
-                pane_switch(("comparePane", "Compară modele"), ("benchPane", "Benchmark"))
+                pane_switch(("comparePane", "Compară modele"), ("benchPane", "Benchmark"),
+                            ("batchPane", "Lucru în lot"), ("nightPane", "Coada de noapte"))
             with settings_tab:
                 pane_switch(("prefsPane", "Preferințe"), ("lookPane", "Aspect"), ("accountPane", "Cont"), ("systemPane", "Sistem"))
             with face_tab:  # întâi cardurile, apoi setările avansate ale serverelor
@@ -150,7 +152,10 @@ def build_ui():
                         repo = gr.Textbox(label="Repo selectat", placeholder="org/model", scale=3)
                         details_btn = gr.Button("Detalii", scale=1)
                     gguf_pick = gr.CheckboxGroup(label="Fișiere GGUF (gol = alegere automată, preferă Q4_K_M)", choices=[])
-                    dl_btn = gr.Button("Descarcă selecția", variant="primary")
+                    with gr.Row():
+                        dl_btn = gr.Button("Descarcă selecția", variant="primary")
+                        dl_night = gr.Button("Pune în coada de noapte")
+                    dl_night_msg = gr.Markdown()
                     with gr.Row():
                         send_app = gr.Dropdown([("Ollama", "ollama"), ("Docker Model Runner", "docker-model-runner")],
                                                value="ollama", label="Trimite GGUF-ul direct în aplicație", scale=3)
@@ -358,6 +363,11 @@ def build_ui():
                                 webui_btn = gr.Button("Open WebUI ↗", link=_wurl, link_target="_blank", visible=bool(_wurl), size="sm",
                                                       min_width=110, scale=0, elem_id="webuiOpen")
                                 new_chat = gr.Button("Conversație nouă", min_width=126, size="sm", scale=0)
+                            from . import assistants, sources as _sources
+                            with gr.Row(elem_id="chatSetup"):
+                                helper = gr.Dropdown(assistants.names(), value=assistants.NONE, label="Asistent", min_width=170, scale=2)
+                                chat_kb = gr.Dropdown(_sources.kb_choices(), value="", label="Răspunde și din documente", min_width=170, scale=2)
+                                chat_web = gr.Radio(_sources.WEB, value="local", label="Internet", min_width=300, scale=3)
                             with gr.Row(elem_id="chatShell", equal_height=False):
                                 # lista conversațiilor salvate (ca la Claude / ChatGPT)
                                 with gr.Column(scale=0, min_width=210, elem_id="chatSide"):
@@ -374,7 +384,7 @@ def build_ui():
                                 with gr.Column(scale=1, min_width=300, elem_id="chatMain"):
                                     chatbot = gr.Chatbot(height="clamp(300px, 42vh, 590px)", label="Conversație",
                                                          show_label=False, buttons=["copy", "copy_all"],
-                                                         elem_id="dialog", editable="user",
+                                                         elem_id="dialog", editable="all",
                                                          placeholder='<div class="studioWelcome"><strong>Cu ce te pot ajuta?</strong>'
                                                          '<p>Scrie o întrebare sau atașează o imagine, o înregistrare ori un clip unui model compatibil.</p></div>',
                                                          **chatbot_kw)
@@ -390,7 +400,18 @@ def build_ui():
                                     api_hist, chat_id = gr.State([]), gr.State(None)
                                     with gr.Row(elem_id="chatActions"):
                                         chat_stats = gr.Markdown(elem_id="replyStats")
+                                        listen = gr.Button("Ascultă", size="sm", min_width=100, scale=0)
                                         retry = gr.Button("Regenerează în chat nou", size="sm", min_width=175, scale=0)
+                                    from . import voice
+                                    voice_out = gr.Audio(label="Răspunsul cu voce", visible=False, autoplay=True, interactive=False,
+                                                         buttons=["download"],
+                                                         elem_id="voiceOut")
+                                    with gr.Column(visible=False, elem_id="voiceSetup") as voice_box:
+                                        gr.Markdown("Vocea românească „Mihai” citește răspunsurile pe calculatorul tău, fără internet. Se "
+                                                    "descarcă o singură dată circa 130 MB (Piper de pe PyPI, vocea de pe Hugging Face) și "
+                                                    "ocupă 270 MB în `voce/`.")
+                                        voice_get = gr.Button("Instalează vocea")
+                                    voice_seen = gr.State(None)
                             with gr.Accordion("Export", open=False, elem_id="archive"):
                                 hist_exp = gr.Button("Export Markdown", min_width=132)
                                 hist_file = gr.File(label="Fișier exportat", visible=False)
@@ -401,10 +422,18 @@ def build_ui():
                                     max_new = gr.Slider(16, 4096, value=512, step=16, label="Tokeni noi")
                                     temp = gr.Slider(0, 2, value=0.7, step=0.05, label="Temperatură")
                                     top_p = gr.Slider(0.05, 1, value=0.95, step=0.05, label="Top P")
+                                voice_on = gr.Checkbox(False, label="Citește răspunsurile cu voce")
                                 with gr.Row():
                                     use_mem = gr.Checkbox(value=True, label="Folosește memoria (⚙️ Setări → Memorie)")
                                     mem_propose = gr.Button("Propune ce să rețină din conversația asta", size="sm")
-                            gen_in = [chatbot, api_hist, chat_id, sys_p, max_new, temp, top_p, use_mem]
+                                gr.Markdown("**Asistent nou:** păstrează instrucțiunile, parametrii, documentele și internetul alese acum, ca să "
+                                            "le pornești cu un clic. Cu același nume îl înlocuiești.")
+                                helper_model = gr.Checkbox(False, label="Ține minte și modelul încărcat acum")
+                                with gr.Row():
+                                    helper_name = gr.Textbox(label="Numele asistentului", placeholder="ex. Răspunsuri clienți", scale=3)
+                                    helper_save = gr.Button("Salvează asistentul", min_width=170, scale=0)
+                                    helper_del = gr.Button("Șterge asistentul", min_width=160, scale=0)
+                            gen_in = [chatbot, api_hist, chat_id, sys_p, max_new, temp, top_p, use_mem, chat_web, chat_kb]
                             gen_out = [chatbot, msg, chat_stats, api_hist, chat_id]
 
                             def nav_refresh(q, cid):
@@ -414,13 +443,23 @@ def build_ui():
                                                     gr.update(value=None), ""), None,
                                            [chatbot, api_hist, chat_id, chat_stats, msg, hist_file, chat_nav, chat_title])
                             retry.click(
-                                _chat.regenerate, [chatbot, api_hist, sys_p, max_new, temp, top_p],
+                                _chat.regenerate, [chatbot, api_hist, sys_p, max_new, temp, top_p, use_mem, chat_web, chat_kb],
                                 gen_out, show_progress="hidden").then(nav_refresh, [chat_search, chat_id], chat_nav)
-                            msg.submit(_chat.chat_fn, [msg, chatbot, api_hist, chat_id, sys_p, max_new, temp, top_p, use_mem],
-                                       gen_out, show_progress="hidden").then(nav_refresh, [chat_search, chat_id], chat_nav)
+                            sent = msg.submit(_chat.chat_fn, [msg, *gen_in], gen_out, show_progress="hidden")
+                            sent.then(nav_refresh, [chat_search, chat_id], chat_nav)
                             msg.stop(_chat.request_stop, None, None, queue=False)
-                            chatbot.retry(_chat.retry_inplace, gen_in, gen_out, show_progress="hidden").then(
-                                nav_refresh, [chat_search, chat_id], chat_nav)
+                            again = chatbot.retry(_chat.retry_inplace, gen_in, gen_out, show_progress="hidden")
+                            again.then(nav_refresh, [chat_search, chat_id], chat_nav)
+                            speech = dict(concurrency_id="voice", concurrency_limit=1, show_progress="hidden")
+                            for answered in (sent, again):
+                                answered.then(voice.ui_auto, [voice_on, chatbot, voice_seen], [voice_out, chat_stats, voice_seen], **speech)
+                            listen.click(voice.ui_listen, chatbot, [voice_out, chat_stats, voice_box, voice_seen], **speech)
+                            voice_on.input(voice.ui_toggle, voice_on, voice_box, show_progress="hidden")
+                            voice_get.click(voice.install, None, [chat_stats, voice_box], show_progress="hidden")
+                            demo.load(lambda: bool(_prefs.get("voice", False)), None, voice_on, show_progress="hidden")
+                            # altă conversație: nu rămâne vocea celei dinainte
+                            gr.on([new_chat.click, chat_nav.input], lambda: gr.update(value=None, visible=False), None, voice_out,
+                                  show_progress="hidden")
                             chatbot.edit(_chat.edit_message, gen_in, gen_out, show_progress="hidden").then(
                                 nav_refresh, [chat_search, chat_id], chat_nav)
                             chat_search.change(nav_refresh, [chat_search, chat_id], chat_nav, show_progress="hidden")
@@ -509,6 +548,25 @@ def build_ui():
                         lambda: _engine.image_defaults() if MODEL["kind"] == "diffusers" else
                         (gr.update(), gr.update(), ""), None, [ig_steps, ig_guid, ig_hint])
                 chain_load(load_btn.click(lambda: None, None, None))
+
+                # asistentul completează câmpurile; dacă are un model al lui, îl și încarcă
+                helper_need = gr.State("")
+                chosen = helper.input(assistants.apply, helper, [sys_p, max_new, temp, top_p, use_mem, chat_web, chat_kb, helper_need,
+                                                                 helper_name, chat_stats], show_progress="hidden")
+
+                def helper_ready(name):
+                    if not name:
+                        raise gr.Error("", visible=False, print_exception=False)  # nimic de încărcat: lanțul se oprește
+                    return gr.update(choices=_local.local_choices(), value=name), _engine.on_pick_local(name)
+                chain_load(chosen.then(helper_ready, helper_need, [local_pick, task_pick], show_progress="hidden").success(
+                    lambda: None, None, None))
+                demo.load(lambda: (gr.update(choices=assistants.names()), gr.update(choices=_sources.kb_choices())), None, [helper, chat_kb],
+                          show_progress="hidden")
+                helper_save.click(assistants.save, [helper_name, sys_p, max_new, temp, top_p, use_mem, chat_web, chat_kb, helper_model],
+                                  [helper, chat_stats])
+                helper_del.click(assistants.delete, [helper, gr.State({})], [helper, chat_stats])
+                tab["testare"].select(lambda v: gr.update(choices=_sources.kb_choices(), value=v if v in [
+                    k for _, k in _sources.kb_choices()] else ""), chat_kb, chat_kb, show_progress="hidden")
 
                 def apply_profile(p):
                     v = _engine.PROFILES.get(p)
@@ -809,6 +867,7 @@ def build_ui():
                     with gr.Row():
                         b_cmp = gr.Button("Compară modelele bifate", variant="primary")
                         b_btn = gr.Button("Doar modelul încărcat acum")
+                        b_night = gr.Button("Pune în coada de noapte")
                     b_msg = gr.Markdown()
                 with gr.Column(elem_classes=["opsPanel", "opsArea", "benchPanel"]):
                     gr.HTML('<h3>Rezultate și istoric</h3>')
@@ -825,6 +884,8 @@ def build_ui():
                     b_btn.click(_tools.benchmark_live, [b_prompt, b_tokens, b_runs], [b_df, b_chart, b_msg], show_progress="hidden", **queue)
                     b_cmp.click(_tools.run_compare, [b_models, b_prompt, b_tokens, b_runs, engine, ngl, nctx, threads, numa],
                                 [b_df, b_chart, b_msg], show_progress="hidden", **queue)
+                    machine = [engine, ngl, nctx, threads, numa]
+                    b_night.click(night.add_bench, [b_models, b_prompt, b_tokens, b_runs, *machine], b_msg)
                     b_models.focus(lambda v: gr.update(choices=_local.local_choices(), value=v), b_models, b_models)
                     b_exp.click(_tools.export_bench, None, b_file)
                     b_clear.click(_tools.bench_clear, None, [b_df, b_chart, b_msg], show_progress="hidden", **queue)
@@ -838,6 +899,7 @@ def build_ui():
                     with gr.Row():
                         q_cmp = gr.Button("Notează modelele bifate", variant="primary")
                         q_cur = gr.Button("Doar modelul încărcat acum")
+                        q_night = gr.Button("Pune în coada de noapte")
                         q_clear = gr.Button("Șterge scorurile", variant="stop", elem_id="clearScores")
                     q_msg = gr.Markdown()
                     def latest_scores():
@@ -862,6 +924,7 @@ def build_ui():
                         _quality.quality_speed, None, q_plot)
                     q_cmp.click(_quality.ui_quality_compare, [b_models, engine, ngl, nctx, threads, numa], [q_df, q_det, q_msg], **queue).then(
                         _quality.quality_speed, None, q_plot)
+                    q_night.click(night.add_quality, [b_models, *machine], q_msg)
                     q_clear.click(_quality.quality_clear, None, [q_df, q_det, q_msg], **queue).then(_quality.quality_speed, None, q_plot)
                     b_df.change(_quality.quality_speed, None, q_plot, show_progress="hidden")
 
@@ -884,6 +947,14 @@ def build_ui():
                     vs_model.change(versus.card, vs_model, vs_card, show_progress="hidden")
                     vs_go.click(versus.run, [vs_model, engine, ngl, nctx, threads, numa], [vs_card, q_df, q_det, vs_msg], **queue).then(
                         _quality.quality_speed, None, q_plot)
+
+                views = [work_ui.ranking_panel(machine, queue)]
+            with tab["teste"], gr.Column(elem_id="batchPane"):
+                views.append(work_ui.batch_panel(machine, queue))
+            with tab["teste"], gr.Column(elem_id="nightPane"):
+                views.append(work_ui.night_panel())
+            for view in views:
+                tab["teste"].select(*view, show_progress="hidden")
 
             # --- Sistem
             with settings_tab, gr.Column(elem_id="systemPane"):
@@ -919,7 +990,7 @@ def build_ui():
                         up_check = gr.Button("Caută versiune nouă", size="sm", min_width=150)
                         up_go = gr.Button("Actualizează", size="sm", min_width=130, variant="primary", visible=False)
                         up_back = gr.Button("Revino la versiunea dinainte", size="sm", min_width=190, visible=False)
-                        up_restart = gr.Button("Repornește HF Lab", size="sm", min_width=150)
+                        up_restart = gr.Button("Repornește HF Lab", variant="primary", min_width=150)
                     up_msg = gr.Markdown(elem_id="updateMsg")
                 with gr.Column(elem_id="memoryPanel"):
                     gr.HTML(ops.heading("chip", "CONTEXT", "Memorie").replace("h1>", "h2>"))
@@ -957,6 +1028,13 @@ def build_ui():
                                                      "e vizibil pentru Open WebUI (doar containerele Docker, nu rețeaua)")
                     webui_state = gr.Markdown(_webui.bridge_start() if _prefs.get("webui_bridge")
                                               else _webui.bridge_status())
+                    with gr.Row():
+                        octx = gr.Dropdown(_ollama.CTX_CHOICES, value=_prefs.get("ollama_ctx") or 16384, scale=4,
+                                           label="Memoria conversației la modelele Ollama",
+                                           info="Cât text ține minte un model când îl folosești prin Ollama, de exemplu "
+                                                "în Open WebUI. Se aplică și modelelor adăugate din HF Lab.")
+                        octx_ok = gr.Button("Aplică", min_width=110, scale=0)
+                    octx_msg = gr.Markdown()
                 with gr.Column(elem_id="backupPanel"):
                     gr.HTML(ops.heading("book", "MUTARE", "Export / import date").replace("h1>", "h2>"))
                     gr.Markdown("Toate datele tale într-o arhivă (fără modele și fără token-ul Hugging Face): "
@@ -1047,6 +1125,8 @@ def build_ui():
                     return _webui.button_update(refresh=False)
                 webui_pick.input(webui_set, webui_pick, webui_btn)
                 webui_bridge.input(_webui.bridge_toggle, webui_bridge, webui_state)
+                octx_ok.click(_ollama.set_context, octx, octx_msg)
+                settings_tab.select(_ollama.context_status, None, octx_msg, show_progress="hidden")
                 webui_ref.click(lambda: (gr.update(choices=_webui.choices(True), value=_webui.current_url()),
                                          _webui.button_update(False)), None, [webui_pick, webui_btn])
                 settings_tab.select(mem_view, None, mem_out, show_progress="hidden")
@@ -1221,6 +1301,7 @@ def build_ui():
                 demo.load(None, None, None, js=_lora_ui.ICON_JS)
 
         dl_btn.click(_downloads.start_download, [repo, gguf_pick, dl_dest], dl_msg, concurrency_id="download", concurrency_limit=1)
+        dl_night.click(night.add_download, [repo, gguf_pick, dl_dest], dl_night_msg)
         dl_dest.focus(lambda v: gr.update(choices=dest_choices(), value=v), dl_dest, dl_dest)
         dl_stop.click(_downloads.stop_download, None, dl_msg)
         dl_resume.click(_downloads.resume_download, None, dl_msg)

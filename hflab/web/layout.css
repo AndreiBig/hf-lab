@@ -1,0 +1,34 @@
+/* Alinierea paginilor pe calculator: aceleași margini, rânduri la același nivel, panouri alăturate cu aceeași înălțime.
+   Se încarcă în <head> (app.py). */
+@media(min-width:1000px){
+ /* antetele și cardurile încep exact unde încep panourile */
+ .html-container.html-container:has(>.prose>.hf-status),
+ #sections#sections .tabitem>.column>.block>.html-container,
+ #sections#sections .tabitem>.column>.column:not(.opsPanel):is([id$=Pane],#pairLab)>.block>.html-container{padding-inline:0!important}
+ /* butonul de lângă un câmp stă la nivelul câmpului, nu la nivelul etichetei */
+ #sections#sections .row:has(>:is(.form,.block)):has(>button){align-items:flex-end}
+ #sections#sections .row:has(>button):not(:has(>:is(.form,.block,.column))){align-items:stretch}
+ /* panourile alăturate se termină la același nivel */
+ #sections#sections :is(#trainStudio,#dialogStudio,#docDesk,#accessDesk,#studio){align-items:stretch}
+ #sections#sections :is(#trainStudio,#dialogStudio,#docDesk,#accessDesk,#studio)>.column{justify-content:flex-start}
+ /* textul butoanelor din rânduri rămâne pe o linie; rândul se rupe singur dacă nu încap */
+ #sections#sections .row>button:is(.sm,.lg),#sections#sections .row>a:is(.sm,.lg){white-space:nowrap!important;min-width:max-content!important;flex-basis:auto!important}
+ /* Dialog AI: setările mai late (deci mai scurte), iar scena umple înălțimea lor */
+ #sections#sections #dialogSetup{flex-grow:2!important}
+ #sections#sections #dialogDesk{flex-grow:3!important}
+ #sections#sections #dialogDesk>#dialogChat{flex:1 1 auto!important;max-height:900px}
+ #sections#sections #dialogDesk .row>.form{min-width:210px!important}
+ /* „Format GGUF” avea lățimea 0 și nu se vedea */
+ #sections#sections #trainDesk .row>.form{min-width:150px!important}
+ #sections#sections #trainDesk .row>.form>.block{flex:1 1 100%!important}
+ /* casetele goale pentru fișiere nu mai împing restul în jos */
+ #sections#sections :is(#backupPanel,#benchPane .row) .block:has(>.empty){min-height:0!important;height:120px!important}
+ /* statistica răspunsului pe rândul ei, butoanele dedesubt */
+ #sections#sections #chatActions{flex-wrap:wrap}
+ #sections#sections #chatActions>#replyStats{flex:1 1 100%!important}
+ #sections#sections #chatActions>button{flex:1 1 0!important}
+ /* corectarea unui răspuns: caseta cât conversația, nu cât un cuvânt */
+ #dialog .message-row:has(.edit-textarea){width:calc(100% - 44px)!important;max-width:calc(100% - 44px)!important}
+ #dialog .message-row:has(.edit-textarea) :is(.flex-wrap,.message){width:100%!important;max-width:100%!important}
+ #dialog .edit-textarea{box-sizing:border-box;width:100%!important;min-height:180px!important;resize:vertical}
+}

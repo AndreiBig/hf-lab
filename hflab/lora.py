@@ -595,6 +595,7 @@ def to_ollama(job, quant="q8_0", progress=gr.Progress()):
                        env=dict(os.environ, OLLAMA_HOST=host))
     if r.returncode != 0:
         raise gr.Error(f"Ollama nu a acceptat modelul: {(r.stderr or r.stdout)[-400:]}", print_exception=False)
+    _ollama.set_context()
     with open(Path(job) / "model.txt", "a") as f:
         f.write(f"  \n🦙 În Ollama: `{name}`")
     return f"🦙 Modelul e în Ollama ca **{name}**: îl găsești în Open WebUI, Dialog AI și Compară."

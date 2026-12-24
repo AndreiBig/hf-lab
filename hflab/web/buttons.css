@@ -1,0 +1,27 @@
+/* Un singur model pentru toate butoanele de acțiune: aceeași înălțime, același text, aceeași culoare (din tema aleasă).
+   Rămân cum sunt: meniul, filtrele și comutatoarele (starea lor se vede din culoare), cardurile și iconițele din câmpuri.
+   Se încarcă în <head> (app.py); #sections de trei ori ca să treacă peste stilurile fiecărei pagini. */
+#sections#sections#sections :is(
+ button:is(.sm,.md,.lg):is(.primary,.secondary,.stop),a:is(.sm,.md,.lg):is(.primary,.secondary,.stop),
+ .faceRow :is(button,a),.faceSetup button,.faceRun button,.faceTip button,.faceMore button,
+ .commands :is(button,a),.vaultHead button,.diskView button,#faceBar button,#deckBar button,.barLinks a,
+ .nodeActions button,.paletteTools button,.prefLinks button,.voiceCapture button,#freeModel
+):not(.visually-hidden *),#confirmLab#confirmLab#confirmLab button{
+ box-sizing:border-box;margin-bottom:0!important;min-height:48px!important;height:auto;padding:8px 16px!important;border:0!important;border-radius:12px!important;
+ background:linear-gradient(110deg,var(--a),color-mix(in srgb,var(--b) 68%,white));color:#030a13;
+ font:650 15px/1.25 system-ui;text-align:center;text-decoration:none;white-space:normal;overflow-wrap:normal;cursor:pointer;
+ box-shadow:0 0 0 1px color-mix(in srgb,var(--a) 55%,transparent),0 4px 16px color-mix(in srgb,var(--a) 20%,transparent)
+}
+#sections#sections#sections :is(button:is(.sm,.md,.lg),a:is(.sm,.md,.lg),.faceRow *,.faceSetup *,.faceRun *,.faceTip *,.faceMore *,.commands *,.vaultHead button,.diskView button,#faceBar *,#deckBar *,.nodeActions *,.paletteTools *,.prefLinks *,.voiceCapture *,#freeModel):is(button,a):not(.visually-hidden *){
+ &:hover:not(:disabled){filter:brightness(1.12)}
+ &:focus-visible{outline:2px solid #fff!important;outline-offset:3px}
+ &:disabled{opacity:.42;filter:saturate(.45);box-shadow:none;cursor:not-allowed}
+ & *{color:inherit!important}
+ & svg{stroke:currentColor}
+ &[data-asked]{background:#ffb14a} /* cere a doua apăsare */
+}
+/* locuri înguste (#sections de cinci ori: regula de sus conține și ea un id) */
+#sections#sections#sections#sections#sections :is(.faceRow,.faceSetup,.faceRun,.faceTip,.commands,.nodeActions) :is(button,a){padding-inline:8px!important}
+#sections#sections#sections#sections#sections .faceRow :is(button,a){padding-inline:2px!important;white-space:nowrap}
+#sections#sections#sections#sections#sections .commands button[aria-label]{min-width:48px}
+#confirmLab#confirmLab#confirmLab button:last-child{background:#c2304c;color:#fff;box-shadow:none}

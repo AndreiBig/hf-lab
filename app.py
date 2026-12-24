@@ -31,6 +31,8 @@ if __name__ == "__main__":
     signal.signal(signal.SIGTERM, lambda *a: (_cleanup(), os._exit(0)))
     import hflab.backup as _backup
     _backup.start_scheduler()  # backup automat (Setări → Export / import date)
+    import hflab.night as _night
+    _night.start_scheduler()  # coada de noapte (Teste)
     import hflab.updates as _updates
     _updates.confirm_start(int(os.environ.get("HFLAB_PORT", "7860")))
     _updates.check_later()
@@ -42,4 +44,5 @@ if __name__ == "__main__":
     demo.launch(server_name=host, server_port=port, inbrowser=False, css=status.CSS + ui.CSS, js=ui.hud.JS,
                             app_kwargs=app_kwargs,
                             head=guard + "<style>" + (ui.hud.WEB / "responsive.css").read_text() + (ui.hud.WEB / "experience.css").read_text()
-                                 + (ui.hud.WEB / "menu.css").read_text() + "</style>")
+                                 + (ui.hud.WEB / "menu.css").read_text() + (ui.hud.WEB / "buttons.css").read_text()
+                                 + (ui.hud.WEB / "layout.css").read_text() + "</style>")

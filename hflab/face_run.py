@@ -439,7 +439,11 @@ def get_model(key):
         return False, "Pornește întâi Ollama."
     name = f"hf.co/{best['repo']}:Q4_K_M"
     env = dict(os.environ, OLLAMA_HOST=ollama.api_url().removeprefix("http://"))
-    text = manager.start_job("ollama", "Descărcare model", lambda: manager.run(["ollama", "pull", name], env=env))
+
+    def pull():
+        manager.run(["ollama", "pull", name], env=env)
+        ollama.set_context()
+    text = manager.start_job("ollama", "Descărcare model", pull)
     return text.startswith("⏳"), _plain(text)
 
 

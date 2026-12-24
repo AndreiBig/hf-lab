@@ -26,6 +26,8 @@ from hflab.core import *  # noqa: F401,F403
 import hflab.engine as _engine
 import hflab.memory as _memory
 import hflab.usage as _usage
+import hflab.sources as _sources
+import hflab.websearch as _websearch
 
 
 CHATS_DIR = BASE / "chats"
@@ -36,7 +38,8 @@ def image_data_uri(path, max_side=1536):
     import base64
     import io
     from PIL import Image
-    im = Image.open(path)
+    from PIL import ImageOps
+    im = ImageOps.exif_transpose(Image.open(path))  # pozele făcute cu telefonul/aparatul în picioare
     im = im.convert("RGB")
     im.thumbnail((max_side, max_side))
     buf = io.BytesIO()
@@ -132,12 +135,13 @@ def compact(api_hist, system, content, max_new):
 
 
 def api_from_history(history):
-    """Mesajele pentru model reconstruite din ce se vede în chat (fără gândire și fără imagini vechi)."""
-    return [{"role": m["role"], "content": m["content"]} for m in normalize_history(history)
+    """Mesajele pentru model reconstruite din ce se vede în chat (fără gândire, surse și imagini vechi)."""
+    return [{"role": m["role"], "content": _sources.strip(m["content"]) if m["role"] == "assistant" else m["content"]} for m in normalize_history(history)
             if isinstance(m["content"], str) and not m.get("metadata") and m["content"]]
 
 
-def chat_fn(message, history, api_hist, chat_id, system_prompt, max_new, temperature, top_p, use_memory=True):
+def chat_fn(message, history, api_hist, chat_id, system_prompt, max_new, temperature, top_p, use_memory=True,
+            web="local", kb=""):
     """message = {"text", "files"} din MultimodalTextbox. api_hist = mesajele trimise modelului (cu imagini)."""
     history, api_hist = normalize_history(history), list(api_hist or [])
     if isinstance(message, str):
@@ -189,6 +193,9 @@ def chat_fn(message, history, api_hist, chat_id, system_prompt, max_new, tempera
     if remembered and _memory.add(remembered, src="chat"):
         note += f" · 🧠 am reținut: „{remembered}” (vezi ⚙️ Setări → Memorie)"
     system = _memory.with_memory(system_prompt, use_memory)
+    online = web == "internet"
+    if online:
+        system = f"{system}\n\n{_websearch.INSTRUCTION}\nAzi este {time.strftime('%d.%m.%Y')}.".strip()
     history.append({"role": "assistant", "content": ""})
     t0 = time.time()
     n, ttft, info = None, None, {"reasoning": ""}
@@ -202,14 +209,53 @@ def chat_fn(message, history, api_hist, chat_id, system_prompt, max_new, tempera
         yield history, empty, "Pregătesc răspunsul…", api_hist, chat_id
         api_hist, cnote = compact(api_hist, system, content, max_new)
         note += cnote
-        msgs = ([{"role": "system", "content": system}] if system else []) + api_hist + \
-            [{"role": "user", "content": content}]
+        ask, found = content, []
+        if kb and text:
+            yield history, empty, f"Caut în documente („{kb}”)…", api_hist, chat_id
+            previous = next((m["content"] for m in reversed(api_hist) if m["role"] == "user" and isinstance(m["content"], str)), "")
+            extra, names = _sources.documents(text, kb, previous)
+            found += [names] if names else []
+            ask = [{"type": "text", "text": extra}] + content if files else f"{extra}\n\nÎntrebare: {content}"
+        query = _websearch.asked(text) if online else None  # „caută: …” scris de tine: caut direct
+        if query:
+            yield history, empty, f"🌐 Caut pe internet: „{query}”…", api_hist, chat_id
+            extra, links, said = _sources.web_prompt(query)
+            found += [links] if links else []
+            note += said
+            ask = [{"type": "text", "text": extra}] + content if files else f"{extra}\n\nÎntrebarea mea: {content}"
+        msgs = ([{"role": "system", "content": system}] if system else []) + api_hist + [{"role": "user", "content": ask}]
+        may_search = online and not query
+        if online and MODEL["kind"] == "openai":  # răspuns direct: altfel „gândirea” consumă tokenii înainte să caute
+            from hflab.dialog import no_think
+            info["body"] = no_think(MODEL["obj"]["url"], MODEL.get("owned"))
+        started = time.time()
         gen = _engine.stream_generate(msgs, max_new, temperature, top_p, info)
-        for out, n, ttft in gen:
+        while True:
+            try:
+                out, n, ttft = next(gen)
+            except StopIteration:
+                wanted = _websearch.asked(history[-1]["content"]) if may_search else None
+                if not wanted:
+                    break
+                out = history[-1]["content"]
+            else:
+                wanted = _websearch.asked(out, complete=True) if may_search else None
             if STOP.is_set():
                 gen.close()
                 note += " · ⏹ oprit"
                 break
+            if wanted:  # modelul a cerut o căutare: i-o dau și răspunde din nou
+                gen.close()
+                may_search = False
+                history[-1]["content"] = ""
+                yield history, empty, f"🌐 Caut pe internet: „{wanted}”…", api_hist, chat_id
+                extra, links, said = _sources.web_prompt(wanted)
+                found += [links] if links else []
+                note += said
+                msgs += [{"role": "assistant", "content": f"CAUTĂ: {wanted}"}, {"role": "user", "content": extra}]
+                started, n, ttft = time.time(), None, None
+                gen = _engine.stream_generate(msgs, max_new, temperature, top_p, info)
+                continue
             if info["reasoning"] and think_idx is None:  # mesaj separat, pliabil, pentru „gândire”
                 think_idx = len(history) - 1
                 history.insert(think_idx, {"role": "assistant", "content": "",
@@ -232,19 +278,25 @@ def chat_fn(message, history, api_hist, chat_id, system_prompt, max_new, tempera
                 reason = "Modelul nu a trimis un răspuns. Mărește limita de tokeni sau încearcă un fragment mai scurt."
             yield history[:before_upload], message, reason, previous_api, chat_id
             return
+        reply = history[-1]["content"]
+        if not reply.strip() and info["reasoning"] and not STOP.is_set():
+            note += (" · ⚠️ modelul a gândit până la limita de tokeni și nu a mai scris răspunsul: mărește „Tokeni noi” "
+                     "în „Parametrii conversației” și apasă ↻")
+        if found and reply.strip():
+            history[-1]["content"] = reply + _sources.SOURCES + " · ".join(found)
         api_hist += [{"role": "user", "content": content if not files else
                       [c for c in content if c["type"] == "text"] + [{"type": "text", "text": f"[{label}]"}]},
-                     {"role": "assistant", "content": history[-1]["content"]}]
+                     {"role": "assistant", "content": reply}]
         # imaginile rămân doar în tura curentă (economisim context); textul rămâne în istoric
         summary = api_hist[0]["content"] if api_hist and str(api_hist[0]["content"]).startswith(SUMMARY_TAG) else ""
         chat_id = save_chat(chat_id, history, system_prompt, use_memory=bool(use_memory), summary=summary,
                             params={"max_new": max_new, "temperature": temperature, "top_p": top_p})
-        elapsed = time.time() - t0 - (ttft or 0)
+        elapsed = time.time() - started - (ttft or 0)
         last_rate = round(n / elapsed, 1) if n and elapsed > 0 else None
         _usage.note_speed(last_rate, n)
         used = est_tokens([{"role": "system", "content": system}] + api_hist)
         ctx_note = f" · context ~{used:,} / {ctx_size():,}".replace(",", ".")
-        yield history, empty, _engine.stats_line(n, ttft, time.time() - t0) + ctx_note + note, api_hist, chat_id
+        yield history, empty, _engine.stats_line(n, ttft, time.time() - started) + ctx_note + note, api_hist, chat_id
     except Exception as e:
         if files and not history[-1]["content"]:
             yield history[:before_upload], message, f"❌ {friendly_error(e)}", previous_api, chat_id
@@ -319,8 +371,7 @@ def chat_open(chat_id):
         if (msg.get("metadata") or {}).get("title") == "💭 Gândire":
             msg["metadata"]["title"] = "Gândire"
     history = [m for m in d["messages"] if not isinstance(m["content"], dict) or Path(m["content"]["path"]).exists()]
-    api = [{"role": m["role"], "content": m["content"]} for m in d["messages"]
-           if isinstance(m["content"], str) and not m.get("metadata") and m["content"]]
+    api = api_from_history(d["messages"])
     return history, api, d.get("system", ""), chat_id, f"📂 Deschis: {d.get('saved')} · model: {d.get('model')}"
 
 
@@ -363,14 +414,15 @@ def chat_delete(chat_id):
     return gr.update(choices=chat_list(), value=None), "🗑️ Conversație ștearsă."
 
 
-def regenerate(history, api, system, maximum, temperature, top_p):
+def regenerate(history, api, system, maximum, temperature, top_p, use_memory=True, web="local", kb=""):
     """Ramifică ultima întrebare într-o conversație separată."""
     if (not api or len(api) < 2 or api[-1]["role"] != "assistant"
             or api[-2]["role"] != "user" or not isinstance(api[-2]["content"], str)):
         raise gr.Error("Regenerarea necesită o întrebare text.")
     history = normalize_history(history)
     index = max(i for i, m in enumerate(history) if m["role"] == "user")
-    yield from chat_fn(api[-2]["content"], history[:index], api[:-2], None, system, maximum, temperature, top_p)
+    yield from chat_fn(api[-2]["content"], history[:index], api[:-2], None, system, maximum, temperature, top_p,
+                       use_memory, web, kb)
 
 
 # ----------------------------------------------------------------------------- lista din stânga (ca la Claude / ChatGPT)
@@ -456,7 +508,7 @@ def _last_user_index(history):
                default=None)
 
 
-def retry_inplace(history, api_hist, chat_id, system, max_new, temperature, top_p, use_memory=True):
+def retry_inplace(history, api_hist, chat_id, system, max_new, temperature, top_p, use_memory=True, web="local", kb=""):
     """↻ pe ultimul răspuns: îl generează din nou în aceeași conversație."""
     history = normalize_history(history)
     i = _last_user_index(history)
@@ -468,20 +520,51 @@ def retry_inplace(history, api_hist, chat_id, system, max_new, temperature, top_
         start -= 1  # imaginile trimise cu întrebarea
     files = [history[k]["content"]["path"] for k in range(start, i)]
     yield from chat_fn({"text": text, "files": files}, history[:start], api_from_history(history[:start]), chat_id,
-                       system, max_new, temperature, top_p, use_memory)
+                       system, max_new, temperature, top_p, use_memory, web, kb)
 
 
-def edit_message(history, api_hist, chat_id, system, max_new, temperature, top_p, use_memory, evt: gr.EditData):
-    """✎ pe un mesaj al tău: conversația continuă de la mesajul modificat (ce era după el dispare)."""
+def _edited(value):
+    """Textul dintr-un mesaj modificat (Gradio îl trimite ca text, bloc sau listă de blocuri)."""
+    if isinstance(value, dict):
+        value = value.get("text", "")
+    if isinstance(value, list):
+        value = " ".join(p.get("text", "") for p in value if isinstance(p, dict))
+    return value if isinstance(value, str) else ""
+
+
+def correct_reply(history, api_hist, chat_id, system, idx, text, previous):
+    """Răspuns corectat de utilizator: rămâne în conversație și devine exemplu de antrenare."""
+    import hflab.corrections as _corrections
+    at = max((i for i in range(idx) if history[i]["role"] == "user" and isinstance(history[i]["content"], str)), default=None)
+    if at is None or history[idx].get("metadata"):
+        raise gr.Error("Poți corecta doar răspunsurile la o întrebare scrisă.", print_exception=False)
+    if not (text or "").strip():
+        raise gr.Error("Răspunsul corectat este gol.", print_exception=False)
+    if at and isinstance(history[at - 1]["content"], dict) and history[at - 1]["role"] == "user":
+        raise gr.Error("Răspunsurile despre imagini, audio sau video nu pot fi folosite la antrenare.", print_exception=False)
+    old = previous or history[idx]["content"]
+    history[idx] = {**history[idx], "content": text}
+    chat_id = save_chat(chat_id, history, system)
+    note = _corrections.record(chat_id, history[at]["content"], old, text, MODEL.get("name") or _read(chat_id).get("model"))
+    head = api_hist[:2] if api_hist and str(api_hist[0].get("content", "")).startswith(SUMMARY_TAG) else []
+    api = api_from_history(history)
+    return history, gr.skip(), note, head + (api[-4:] if head else api), chat_id
+
+
+def edit_message(history, api_hist, chat_id, system, max_new, temperature, top_p, use_memory, web, kb,
+                 evt: gr.EditData):
+    """✎ pe un mesaj al tău: conversația continuă de la el (ce era după dispare). Pe un răspuns: îl corectezi."""
     history = normalize_history(history)
     idx = evt.index if isinstance(evt.index, int) else (evt.index or [0])[0]
-    if idx >= len(history) or history[idx]["role"] != "user":
-        raise gr.Error("Poți modifica doar mesajele tale.", print_exception=False)
-    text = evt.value if isinstance(evt.value, str) else (evt.value or {}).get("text", "")
-    if isinstance(text, list):
-        text = " ".join(p.get("text", "") for p in text if isinstance(p, dict))
+    if idx >= len(history):
+        raise gr.Error("Mesajul nu mai există.", print_exception=False)
+    text = _edited(evt.value)
+    if history[idx]["role"] == "assistant":
+        yield correct_reply(history, list(api_hist or []), chat_id, system, idx, text,
+                            _edited(getattr(evt, "previous_value", None)))
+        return
     yield from chat_fn(text, history[:idx], api_from_history(history[:idx]), chat_id, system, max_new, temperature,
-                       top_p, use_memory)
+                       top_p, use_memory, web, kb)
 
 
 def propose_memory(api_hist):

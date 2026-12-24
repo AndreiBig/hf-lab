@@ -140,6 +140,9 @@ def send_to_app(repo_id, picked, app_key):
                 yield f"⏳ `{' '.join(cmd)}`\n\n{last}"
         proc.wait()
         if proc.returncode == 0:
+            if app_key == "ollama":
+                from . import ollama
+                ollama.set_context()
             yield f"✅ Modelul e acum în {a['label']}: `hf.co/{repo_id}:{q}`. Îl testezi din tabul Interfețe."
         else:
             hint = " Pornește întâi serverul: `ollama serve`." if app_key == "ollama" and "connect" in last.lower() else ""
