@@ -22,7 +22,7 @@ READY = {
     "Redactor": {"system": "Corectezi și îmbunătățești texte în română: greșeli, diacritice, claritate. Păstrezi sensul și vocea autorului. "
                            "Întâi scrii textul corectat, apoi pe scurt ce ai schimbat.", "max_new": 1500, "temperature": 0.3, "memory": False},
 }
-DEFAULT = {"system": "Ești un asistent util. Răspunde concis.", "max_new": 512, "temperature": 0.7, "top_p": 0.95, "memory": True,
+DEFAULT = {"system": "Ești un asistent util. Răspunde concis.", "max_new": 2048, "temperature": 0.7, "top_p": 0.95, "memory": True,
            "web": "local", "kb": "", "model": ""}
 
 

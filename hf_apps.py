@@ -237,10 +237,11 @@ def scan_servers():
     return rows
 
 
-def stream_chat(base_url, model, messages, max_tokens, temperature, top_p, api_key=None, extra=None):
+def stream_chat(base_url, model, messages, max_tokens, temperature, top_p, api_key=None, extra=None, end=None):
     """Streaming /chat/completions. Yield (delta_text, usage_or_None, delta_reasoning).
 
-    extra = câmpuri în plus în cerere (ex. {"chat_template_kwargs": {"enable_thinking": False}} pentru llama.cpp)."""
+    extra = câmpuri în plus în cerere (ex. {"chat_template_kwargs": {"enable_thinking": False}} pentru llama.cpp).
+    end["finish"] primește motivul opririi („length” = limita de tokeni)."""
     headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
     body = {"model": model, "messages": messages, "max_tokens": int(max_tokens), "temperature": float(temperature),
             "top_p": float(top_p), "stream": True, "stream_options": {"include_usage": True}, **(extra or {})}
@@ -259,6 +260,8 @@ def stream_chat(base_url, model, messages, max_tokens, temperature, top_p, api_k
             usage = chunk.get("usage")
             choices = chunk.get("choices") or []
             d = (choices[0].get("delta") or {}) if choices else {}
+            if end is not None and choices and choices[0].get("finish_reason"):
+                end["finish"] = choices[0]["finish_reason"]
             delta, think = d.get("content"), d.get("reasoning_content") or d.get("reasoning")
             if delta or usage or think:
                 yield delta or "", usage, think or ""

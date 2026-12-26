@@ -569,17 +569,19 @@ def task_visibility(task):
 # ----------------------------------------------------------------------------- generare (chat)
 def stream_generate(messages, max_new, temperature, top_p, info=None, model=None):
     """Generator: (text_acumulat, nr_tokeni, timp_primul_token). Comun pentru chat și benchmark.
+    `info["finish"]` = „length” dacă s-a oprit la limita de tokeni.
     `info["reasoning"]` primește „gândirea” modelelor care raționează; `model` = alt MODEL (comparație)."""
     M = model or MODEL
     t0 = time.time()
     ttft = None
     info = info if info is not None else {}
     info.setdefault("reasoning", "")
+    info["finish"] = None
     if M["kind"] == "openai":
         text, n, usage_n = "", 0, None
         srv = M["obj"]
         for delta, usage, think in hf_apps.stream_chat(srv["url"], srv["model"], messages, max_new, temperature,
-                                                       top_p, srv.get("key"), info.get("body")):
+                                                       top_p, srv.get("key"), info.get("body"), info):
             if usage and usage.get("completion_tokens") is not None:
                 usage_n = usage["completion_tokens"]
                 info["completion_tokens"] = usage_n
@@ -604,6 +606,7 @@ def stream_generate(messages, max_new, temperature, top_p, info=None, model=None
                                                           temperature=float(temperature), top_p=float(top_p),
                                                           stream=True):
             delta = chunk["choices"][0]["delta"].get("content")
+            info["finish"] = chunk["choices"][0].get("finish_reason") or info["finish"]
             if delta:
                 if ttft is None:
                     ttft = time.time() - t0
@@ -615,7 +618,8 @@ def stream_generate(messages, max_new, temperature, top_p, info=None, model=None
     from transformers import TextIteratorStreamer
     tok, model = M["tok"], M["obj"]
     if getattr(tok, "chat_template", None):
-        inputs = tok.apply_chat_template(messages, add_generation_prompt=True, return_tensors="pt", return_dict=True)
+        inputs = tok.apply_chat_template(messages, add_generation_prompt=True, return_tensors="pt", return_dict=True,
+                                         **(info.get("body") or {}).get("chat_template_kwargs", {}))
     else:  # model de bază fără chat template
         prompt = "\n".join(m["content"] for m in messages) + "\n"
         inputs = tok(prompt, return_tensors="pt")
@@ -648,7 +652,9 @@ def stream_generate(messages, max_new, temperature, top_p, info=None, model=None
     th.join()
     if "err" in holder:
         raise holder["err"]
-    yield text, int(holder["out"].shape[1] - in_len), ttft
+    made = int(holder["out"].shape[1] - in_len)
+    info["finish"] = "length" if made >= int(max_new) else "stop"
+    yield text, made, ttft
 
 
 def stats_line(n, ttft, elapsed):

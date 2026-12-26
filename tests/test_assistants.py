@@ -98,7 +98,7 @@ def test_corrected_reply_becomes_training_example(lab):
          {"role": "assistant", "content": "Sydney" + sources.SOURCES + "[1] a"}]
 
     def edit(history, index, text, before):
-        return list(chat.edit_message(history, [], "c1", "", 32, .3, .9, True, "local", "",
+        return list(chat.edit_message(history, [], "c1", "", 32, .3, .9, True, "local", "", True,
                                       SimpleNamespace(index=index, value=text, previous_value=before)))[-1]
     out = edit(h, 2, "Canberra", h[2]["content"])
     assert out[0][2]["content"] == "Canberra" and out[3][-1]["content"] == "Canberra" and "exemplu de antrenare" in out[2]

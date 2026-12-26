@@ -11,6 +11,8 @@ from concurrent.futures import ThreadPoolExecutor
 from html import escape
 from pathlib import Path
 
+from . import sandbox
+
 BASE = Path(__file__).resolve().parent.parent
 TORCH = "https://download.pytorch.org/whl/"
 LABEL = {"ok": "Merge", "warn": "Atenție", "bad": "De reparat", "info": "Bine de știut"}
@@ -141,7 +143,8 @@ def _files():
     models = Path(os.environ.get("HFLAB_MODELS", BASE / "models"))
     return {"free": shutil.disk_usage(models if models.exists() else BASE).free / 1e9,
             "lost": [p for p in library.libraries() if not Path(p).is_dir()],
-            "ffmpeg": bool(shutil.which("ffmpeg") and shutil.which("ffprobe"))}
+            "ffmpeg": bool(shutil.which("ffmpeg") and shutil.which("ffprobe")),
+            "sandbox": sandbox.ready()}
 
 
 def _docker():
@@ -294,6 +297,9 @@ def judge(f):
                 "Conectează discul sau scoate folderul din lista de biblioteci.")
         if not files["ffmpeg"]:
             add("warn", "FFmpeg", "Lipsește: sunetul și clipurile video din chat nu vor merge.", "sudo apt install ffmpeg")
+        if files.get("sandbox") is False:
+            add("warn", "Teste de cod", "Mediul închis (bubblewrap) lipsește sau este blocat: întrebările de cod din testul de "
+                "calitate nu vor fi rulate.", sandbox.HELP)
     docker = f.get("docker")
     if docker == "refused":
         add("warn", "Docker", "Este instalat, dar nu răspunde sau contul tău nu are acces. Open WebUI are nevoie de el. "

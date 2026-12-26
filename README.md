@@ -113,7 +113,10 @@ reținut pentru fiecare model și calculator (profilul „Reglat automat”). Go
     le verifică. Rezultatul e identic, doar mai rapid. Exemplu măsurat: Qwen2.5-Coder 7B, 53 → 81 tok/s cu
     Qwen2.5-Coder 1.5B ca ajutător (85% acceptat). „Automat” alege cel mai mic model local din aceeași familie.
 - **Chat cu imagini**: 📎 în caseta de mesaj; merge cu modelele care au proiector de imagine (`mmproj`) în folder.
-  „Gândirea” modelelor care raționează apare separat, pliabilă (💭).
+  „Gândirea” modelelor care raționează apare separat, pliabilă (💭). Din „Gândire: Nu” o poți opri; unele
+  modele gândesc oricum. La imagini, sunet și căutarea pe internet este mereu oprită.
+- **Răspunsuri lungi**: „Tokeni noi” pornește de la 2.048 și merge până la 16.384. Când un răspuns atinge limita apare
+  **Continuă răspunsul**, care scrie mai departe în același mesaj.
 - **Microfon în Testare / Chat AI**. Încarcă un model cu suport audio, de exemplu Gemma 4 12B cu
   proiectorul corespunzător. Deschide HF Lab pe localhost sau HTTPS. Apasă „Înregistrează” și permite
   accesul în browser. Dacă indicatorul nu se mișcă, anulează, alege microfonul digital din listă și reia.
@@ -131,8 +134,9 @@ reținut pentru fiecare model și calculator (profilul „Reglat automat”). Go
 - **⏱️ Benchmark**: compară mai multe modele pe rând (inclusiv timpul de încărcare), cu grafic; rezultatele rămân în
   `benchmark_results.jsonl`.
 - **🎯 Test de calitate** (în Benchmark): 21 de întrebări cu răspuns cunoscut (matematică, logică, cunoștințe,
-  română, respectarea instrucțiunilor, cod) notate automat. Codul generat rulează într-un proces separat, cu timp
-  și memorie limitate. Scorurile rămân în `quality_results.jsonl`; răspunsurile ultimului model se pot vedea.
+  română, respectarea instrucțiunilor, cod) notate automat. Codul generat rulează într-un mediu închis
+  (bubblewrap): nu vede fișierele tale, nu are internet și are timp și memorie limitate. Dacă mediul lipsește
+  (`sudo apt install bubblewrap`), întrebările de cod nu se rulează și nu intră în scor. Scorurile rămân în `quality_results.jsonl`; răspunsurile ultimului model se pot vedea.
 - **Original și antrenat** (în Benchmark): un model antrenat aici și topit este comparat cu originalul lui: cât seamănă
   răspunsurile cu exemplele tale și câte întrebări generale mai știe. Rezultatul rămâne lângă model.
 - **Căutare → Format**: GGUF / safetensors / MLX / ONNX / doar ce poate rula HF Lab / ascunde formatele proprii.
@@ -277,7 +281,7 @@ automată a datelor existente. De pe alt calculator, rămân neschimbate setări
   Ollama), `rag` (Documente), `recommend` (recomandări), `ui` (interfața),
   `interfaces` (filtrul pe interfețe), `face_setup` și `face_run` (instalare, pornire, recomandări pe card), `loading` (bara de încărcare, golirea memoriei),
   `disk` (curățenia pe disc, copierea în Ollama), `usage` (ultima folosire, viteza pe interfață),
-  `assistants`, `sources`, `corrections` și `voice` (chat), `work`, `batch`, `ranking`, `night` și `work_ui` (lot, clasament, coadă),
+  `assistants`, `sources`, `corrections` și `voice` (chat), `sandbox` (codul din teste), `work`, `batch`, `ranking`, `night` și `work_ui` (lot, clasament, coadă),
   `tune` (reglaj automat), `updates` (actualizarea HF Lab), `autostart` (pornire automată), `backup` (export / import).
 - `hf_apps.py` (aplicațiile HF), `app_manager.py` (instalare aplicații), `library.py` (HDD / biblioteci).
 - Teste: `.venv/bin/python -m pip install -r requirements-dev.txt` apoi `.venv/bin/python -m pytest -q`

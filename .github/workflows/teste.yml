@@ -24,6 +24,10 @@ jobs:
         run: |
           pip install torch --index-url https://download.pytorch.org/whl/cpu
           pip install -r requirements.txt -r requirements-dev.txt
+      - name: Mediul închis pentru testele de cod (bubblewrap)
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Verificarea codului
         run: python -m compileall -q app.py app_manager.py hf_apps.py library.py hflab
       - name: Teste

@@ -107,6 +107,7 @@ def test_free_all(monkeypatch):
     monkeypatch.setattr(dialog, "PART", {"A": None, "B": None})
     monkeypatch.setattr(lora, "running", lambda: False)
     monkeypatch.setattr(loading.app_manager, "find", lambda key: "strata")
+    monkeypatch.setattr(loading.app_manager, "server_running", lambda key: key == "strata")  # nu ce rulează pe calculator
     monkeypatch.setattr(loading.app_manager, "stop", lambda key: stopped.append(key) or "⏹️ Strata oprit.")
     monkeypatch.setattr(console.hf_apps, "server_models", lambda *a, **k: ["x"])
     monkeypatch.setitem(chat.__dict__, "generating", 1)

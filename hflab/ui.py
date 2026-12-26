@@ -367,7 +367,9 @@ def build_ui():
                             with gr.Row(elem_id="chatSetup"):
                                 helper = gr.Dropdown(assistants.names(), value=assistants.NONE, label="Asistent", min_width=170, scale=2)
                                 chat_kb = gr.Dropdown(_sources.kb_choices(), value="", label="Răspunde și din documente", min_width=170, scale=2)
-                                chat_web = gr.Radio(_sources.WEB, value="local", label="Internet", min_width=300, scale=3)
+                                chat_web = gr.Radio(_sources.WEB, value="local", label="Internet", min_width=220, scale=3)
+                                think = gr.Radio([("Da", True), ("Nu", False)], value=_prefs.get("think", True) is not False,
+                                                 label="Gândire", min_width=100, scale=1, elem_id="thinkPick")
                             with gr.Row(elem_id="chatShell", equal_height=False):
                                 # lista conversațiilor salvate (ca la Claude / ChatGPT)
                                 with gr.Column(scale=0, min_width=210, elem_id="chatSide"):
@@ -400,6 +402,7 @@ def build_ui():
                                     api_hist, chat_id = gr.State([]), gr.State(None)
                                     with gr.Row(elem_id="chatActions"):
                                         chat_stats = gr.Markdown(elem_id="replyStats")
+                                        cont = gr.Button("Continuă răspunsul", size="sm", min_width=170, scale=0, visible=False)
                                         listen = gr.Button("Ascultă", size="sm", min_width=100, scale=0)
                                         retry = gr.Button("Regenerează în chat nou", size="sm", min_width=175, scale=0)
                                     from . import voice
@@ -419,7 +422,7 @@ def build_ui():
                                 sys_p = gr.Textbox(label="Instrucțiuni de sistem (pentru conversația aceasta)", lines=2,
                                                    value="Ești un asistent util. Răspunde concis.")
                                 with gr.Row():
-                                    max_new = gr.Slider(16, 4096, value=512, step=16, label="Tokeni noi")
+                                    max_new = gr.Slider(16, 16384, value=2048, step=16, label="Tokeni noi")
                                     temp = gr.Slider(0, 2, value=0.7, step=0.05, label="Temperatură")
                                     top_p = gr.Slider(0.05, 1, value=0.95, step=0.05, label="Top P")
                                 voice_on = gr.Checkbox(False, label="Citește răspunsurile cu voce")
@@ -433,23 +436,29 @@ def build_ui():
                                     helper_name = gr.Textbox(label="Numele asistentului", placeholder="ex. Răspunsuri clienți", scale=3)
                                     helper_save = gr.Button("Salvează asistentul", min_width=170, scale=0)
                                     helper_del = gr.Button("Șterge asistentul", min_width=160, scale=0)
-                            gen_in = [chatbot, api_hist, chat_id, sys_p, max_new, temp, top_p, use_mem, chat_web, chat_kb]
+                            gen_in = [chatbot, api_hist, chat_id, sys_p, max_new, temp, top_p, use_mem, chat_web, chat_kb, think]
                             gen_out = [chatbot, msg, chat_stats, api_hist, chat_id]
+                            nav_out = [chat_nav, cont]
 
                             def nav_refresh(q, cid):
                                 ch = _chat.sidebar_choices(q)
-                                return gr.update(choices=ch, value=cid if cid in [v for _, v in ch] else None)
+                                return (gr.update(choices=ch, value=cid if cid in [v for _, v in ch] else None),
+                                        gr.update(visible=_chat.can_continue(cid)))
                             new_chat.click(lambda: ([], [], None, "", None, gr.update(value=None, visible=False),
-                                                    gr.update(value=None), ""), None,
-                                           [chatbot, api_hist, chat_id, chat_stats, msg, hist_file, chat_nav, chat_title])
+                                                    gr.update(value=None), "", gr.update(visible=False)), None,
+                                           [chatbot, api_hist, chat_id, chat_stats, msg, hist_file, chat_nav, chat_title, cont])
                             retry.click(
-                                _chat.regenerate, [chatbot, api_hist, sys_p, max_new, temp, top_p, use_mem, chat_web, chat_kb],
-                                gen_out, show_progress="hidden").then(nav_refresh, [chat_search, chat_id], chat_nav)
+                                _chat.regenerate, [chatbot, api_hist, sys_p, max_new, temp, top_p, use_mem, chat_web, chat_kb, think],
+                                gen_out, show_progress="hidden").then(nav_refresh, [chat_search, chat_id], nav_out)
                             sent = msg.submit(_chat.chat_fn, [msg, *gen_in], gen_out, show_progress="hidden")
-                            sent.then(nav_refresh, [chat_search, chat_id], chat_nav)
+                            sent.then(nav_refresh, [chat_search, chat_id], nav_out)
+                            more = cont.click(_chat.continue_reply, gen_in, gen_out, show_progress="hidden")
+                            more.then(nav_refresh, [chat_search, chat_id], nav_out)
+                            think.input(lambda v: _prefs.put("think", bool(v)), think, None, show_progress="hidden")
+                            demo.load(lambda: _prefs.get("think", True) is not False, None, think, show_progress="hidden")
                             msg.stop(_chat.request_stop, None, None, queue=False)
                             again = chatbot.retry(_chat.retry_inplace, gen_in, gen_out, show_progress="hidden")
-                            again.then(nav_refresh, [chat_search, chat_id], chat_nav)
+                            again.then(nav_refresh, [chat_search, chat_id], nav_out)
                             speech = dict(concurrency_id="voice", concurrency_limit=1, show_progress="hidden")
                             for answered in (sent, again):
                                 answered.then(voice.ui_auto, [voice_on, chatbot, voice_seen], [voice_out, chat_stats, voice_seen], **speech)
@@ -461,8 +470,8 @@ def build_ui():
                             gr.on([new_chat.click, chat_nav.input], lambda: gr.update(value=None, visible=False), None, voice_out,
                                   show_progress="hidden")
                             chatbot.edit(_chat.edit_message, gen_in, gen_out, show_progress="hidden").then(
-                                nav_refresh, [chat_search, chat_id], chat_nav)
-                            chat_search.change(nav_refresh, [chat_search, chat_id], chat_nav, show_progress="hidden")
+                                nav_refresh, [chat_search, chat_id], nav_out)
+                            chat_search.change(nav_refresh, [chat_search, chat_id], nav_out, show_progress="hidden")
                             def open_saved_chat(selected):
                                 return (*_chat.sidebar_open(selected), gr.update(value=None, visible=False), None)
 
@@ -475,10 +484,12 @@ def build_ui():
                                 return (*result, "", gr.update(value=None, visible=False), None)
 
                             chat_nav.input(open_saved_chat, chat_nav,
-                                           [chatbot, api_hist, sys_p, chat_id, chat_stats, chat_title, use_mem, hist_file, msg])
+                                           [chatbot, api_hist, sys_p, chat_id, chat_stats, chat_title, use_mem, hist_file, msg]).then(
+                                lambda cid: gr.update(visible=_chat.can_continue(cid)), chat_id, cont, show_progress="hidden")
                             chat_ren.click(_chat.chat_rename, [chat_id, chat_title], [chat_nav, chat_stats])
                             chat_del.click(delete_saved_chat, [chat_nav, chat_search, gr.State({}), chat_id],
-                                           [chat_nav, chat_stats, chatbot, api_hist, chat_id, chat_title, hist_file, msg])
+                                           [chat_nav, chat_stats, chatbot, api_hist, chat_id, chat_title, hist_file, msg]).then(
+                                lambda cid: gr.update(visible=_chat.can_continue(cid)), chat_id, cont, show_progress="hidden")
                             hist_exp.click(_chat.chat_export, [chat_id, chatbot, sys_p], [hist_file, chat_stats])
                             mem_propose.click(_chat.propose_memory, api_hist, chat_stats)
 

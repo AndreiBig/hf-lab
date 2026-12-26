@@ -1,14 +1,12 @@
 """Test de calitate: întrebări cu răspuns cunoscut, notate automat (nu doar viteză)."""
 import json
 import re
-import subprocess
-import sys
-import tempfile
 import time
 from pathlib import Path
 
 from hflab.core import *  # noqa: F401,F403
 import hflab.engine as _engine
+import hflab.sandbox as _sandbox
 
 QUALITY_FILE = BASE / "quality_results.jsonl"
 
@@ -62,25 +60,11 @@ def extract_code(ans):
 
 
 def _code(func, tests):
-    """Rulează codul generat într-un proces separat, izolat (timp și memorie limitate), cu teste fixe."""
+    """Rulează codul generat într-un mediu închis (hflab/sandbox.py), cu teste fixe."""
     def check(ans):
-        code = extract_code(ans)
-        prog = code + "\n\n" + "\n".join(f"assert {t}" for t in tests) + "\nprint('OK')\n"
-        with tempfile.TemporaryDirectory() as d:
-            f = Path(d) / "t.py"
-            f.write_text(prog)
-
-            def limits():
-                import resource
-                resource.setrlimit(resource.RLIMIT_CPU, (5, 5))
-                resource.setrlimit(resource.RLIMIT_AS, (512 * 1024 ** 2, 512 * 1024 ** 2))
-                resource.setrlimit(resource.RLIMIT_FSIZE, (1024 ** 2, 1024 ** 2))
-            try:
-                r = subprocess.run([sys.executable, "-I", str(f)], cwd=d, capture_output=True, text=True,
-                                   timeout=10, preexec_fn=limits, env={"PATH": "/usr/bin:/bin"})
-                return r.returncode == 0 and "OK" in r.stdout
-            except Exception:
-                return False
+        prog = extract_code(ans) + "\n\n" + "\n".join(f"assert {t}" for t in tests) + "\nprint('OK')\n"
+        status, out = _sandbox.run(prog)
+        return status == 0 and "OK" in out
     check.func = func
     return check
 
@@ -211,17 +195,27 @@ def run_quality_current(progress=None):
         try:
             ans = ask(q)
             ok = bool(check(ans))
+        except _sandbox.Unavailable as e:  # nu se poate verifica: nu intră în scor
+            details.append([cat, q[:80], str(e), "nerulat"])
+            continue
         except Exception as e:
             ans, ok = f"❌ {e}", False
         per[cat][1] += 1
         per[cat][0] += ok
         details.append([cat, q[:80], ans[:200].replace("\n", " "), "✅" if ok else "❌"])
     total = sum(v[0] for v in per.values())
-    row = dict(zip(HEADERS, [time.strftime("%Y-%m-%d %H:%M"), MODEL["name"], f"{100 * total / len(qs):.0f}%"]
+    asked = sum(v[1] for v in per.values())
+    row = dict(zip(HEADERS, [time.strftime("%Y-%m-%d %H:%M"), MODEL["name"], f"{100 * total / max(asked, 1):.0f}%"]
                    + [f"{v[0]}/{v[1]}" if v[1] else "—" for v in per.values()] + [round(time.time() - t0)]))
     with open(QUALITY_FILE, "a") as f:
         f.write(json.dumps(row, ensure_ascii=False) + "\n")
     return row, details
+
+
+def skipped(details):
+    n = sum(d[-1] == "nerulat" for d in details)
+    return (f" · ⚠️ {n} întrebări de cod nu au fost rulate și nu intră în scor: lipsește mediul închis (`{_sandbox.HELP}`)"
+            if n else "")
 
 
 def quality_rows():
@@ -239,7 +233,7 @@ def quality_rows():
 def ui_quality_current(progress=gr.Progress()):
     try:
         row, details = run_quality_current(progress)
-        msg = f"🎯 **{row['model']}**: scor **{row['scor']}** ({row['timp (s)']}s)"
+        msg = f"🎯 **{row['model']}**: scor **{row['scor']}** ({row['timp (s)']}s)" + skipped(details)
     except Exception as e:
         details, msg = [], f"❌ {e}"
     return quality_rows(), details, msg
@@ -264,7 +258,7 @@ def ui_quality_compare(models, engine, ngl, nctx, threads, numa, progress=gr.Pro
         yield quality_rows(), details, "\n\n".join(log + [f"🎯 ({i + 1}/{len(models)}) întreb **{label}**…"])
         try:
             row, details = run_quality_current()
-            log.append(f"✅ **{label}**: {row['scor']}")
+            log.append(f"✅ **{label}**: {row['scor']}" + skipped(details))
         except Exception as e:
             log.append(f"❌ {label}: {e}")
         _engine.unload_model()

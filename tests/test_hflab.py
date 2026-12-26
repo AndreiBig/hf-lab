@@ -233,7 +233,9 @@ def test_benchmark_without_model_returns_message(tmp_path, monkeypatch):
 
 # ----------------------------------------------------------------------------- test de calitate
 def test_quality_checkers():
-    from hflab import quality as q
+    from hflab import quality as q, sandbox
+    if not sandbox.ready():
+        pytest.skip("bubblewrap lipsește")
     good = {"Cât face 17": "391", "Un tren": "Durează 155 de minute", "Un produs": "68 lei", "Care este suma": "5050",
             "Ana este": "Nu.", "Dacă toate": "Da", "Am 3 mere": "7", "Ce zi": "Luni", "capitala Australiei": "Canberra",
             "cel mai înalt vârf": "Vârful Moldoveanu", "simbolul chimic": "Au", "Marea Unire": "1918",
@@ -251,7 +253,9 @@ def test_quality_checkers():
 
 
 def test_quality_code_sandbox_blocks_runaway():
-    from hflab import quality as q
+    from hflab import quality as q, sandbox
+    if not sandbox.ready():
+        pytest.skip("bubblewrap lipsește")
     check = q._code("f", ["f() == 1"])
     assert not check("```python\ndef f():\n    while True: pass\n```")  # oprit de limita de timp
     assert not check("```python\nimport os\ndef f():\n    return 2\n```")
@@ -754,10 +758,10 @@ def test_chat_retry_and_edit(tmp_path, monkeypatch):
     assert [m["content"] for m in out[0]] == ["unu", "A", "doi", "r1"]
     assert [m["content"] for m in seen[-1]] == ["unu", "A", "doi"]
     evt = SimpleNamespace(index=0, value="UNU")
-    out = list(chat.edit_message(h, [], "x", "", 32, .3, .9, True, "local", "", evt))[-1]
+    out = list(chat.edit_message(h, [], "x", "", 32, .3, .9, True, "local", "", True, evt))[-1]
     assert [m["content"] for m in out[0]] == ["UNU", "r2"]
     with pytest.raises(Exception):
-        list(chat.edit_message(h, [], "x", "", 32, .3, .9, True, "local", "", SimpleNamespace(index=9, value="no")))
+        list(chat.edit_message(h, [], "x", "", 32, .3, .9, True, "local", "", True, SimpleNamespace(index=9, value="no")))
 
 
 def test_auto_title_cuts_on_word():
