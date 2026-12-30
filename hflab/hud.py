@@ -14,6 +14,7 @@ from .core import MODELS_DIR, MODEL, human
 WEB = Path(__file__).with_name("web")
 CSS = "\n".join((WEB / f).read_text() for f in ("themes.css", "lab.css", "library.css", "catalog.css", "studio.css", "comparison.css", "ops.css", "dashboard.css", "navigation.css", "system.css", "bench.css", "documents.css", "settings.css"))
 JS = (WEB / "lab.js").read_text().replace("// ICONS", (WEB / "icons.js").read_text())
+JS = JS.replace("// HARDWARE", (WEB / "hardware.js").read_text())
 JS = JS.replace("// SYSTEM", (WEB / "system.js").read_text())
 JS = JS.replace("// COMPARISON", (WEB / "comparison.js").read_text())
 

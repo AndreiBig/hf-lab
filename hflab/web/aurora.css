@@ -1,0 +1,57 @@
+html body.dark{background:var(--void)!important}
+body.dark:after{
+ content:"";position:fixed;inset:-12%;pointer-events:none;z-index:0;
+ background:radial-gradient(ellipse 75% 37% at 75% 13%,var(--b),transparent 74%),
+ radial-gradient(ellipse 68% 24% at 19% 46%,var(--a),transparent 76%),
+ radial-gradient(ellipse 44% 62% at 95% 91%,var(--b),transparent 80%);
+ opacity:.14;transform:rotate(-12deg)
+}
+html body.dark .gradio-container{position:relative;z-index:1}
+@keyframes polarSky{to{transform:translate(5%,4%) rotate(9deg) scale(1.09)}}
+@keyframes bladeTurn{to{transform:rotate(360deg)}}
+@keyframes powerDie{to{fill-opacity:.82;stroke:white}}
+#flight .metrics article svg.silicon{
+ width:37%;height:68px;inset:5px 6px auto auto;filter:drop-shadow(0 0 6px var(--tone));pointer-events:none
+}
+#flight .metrics article .track{inset:70px auto auto 18px!important;width:35%;height:4px}
+#flight .metrics article svg:not(.silicon){height:39px;filter:drop-shadow(0 0 5px var(--tone))}
+#flight .metrics article svg:not(.silicon) path[vector-effect]{stroke:var(--tone)}
+#flight .metrics article:nth-child(3){--tone:color-mix(in srgb,var(--a),#51ffb2)}
+#flight .metrics article:nth-child(4){--tone:color-mix(in srgb,var(--b),#f6baff)}
+#flight .metrics article{background:radial-gradient(ellipse at 85% 4%,color-mix(in srgb,var(--tone) 17%,transparent),transparent 65%),var(--glass)}
+#flight .metrics article:hover{border-color:var(--tone)}
+#sections .services{grid-template-columns:repeat(3,minmax(0,1fr))}
+#sections .dock .hologram{transform:perspective(550px) rotateX(var(--pitch,0deg)) rotateY(var(--tilt,0deg));transition:transform .4s,opacity .45s}
+#sections .dock[data-up="0"]:not(:hover):not(:focus-visible) .hologram{opacity:.64}
+#sections .dock[data-up="1"]{border-color:var(--beam);box-shadow:inset 0 0 32px color-mix(in srgb,var(--beam) 16%,transparent)}
+#sections .dock .state{font-size:13px;color:#c0cfe4}
+#sections .dock .hologram .orbitDeck{stroke-dasharray:34 5 2 6;opacity:.7}
+@keyframes deckSpin{to{stroke-dashoffset:-94}}
+.voiceCapture .voiceScope{width:100%;flex:1 1 100%;min-width:0;padding:12px;border:1px solid var(--line);border-radius:16px;background:radial-gradient(ellipse at left,color-mix(in srgb,var(--b) 19%,transparent),transparent 70%),var(--glass)}
+.voiceScope canvas{display:block;width:100%;height:78px}
+.voiceScope div{display:flex;justify-content:space-between;font:600 11px var(--mono);letter-spacing:1px;color:var(--a)}
+.voiceScope output{letter-spacing:0;color:#ddefff}
+.voiceCapture[data-recording] .voiceScope{border-color:var(--a)}
+@media(max-width:760px){
+ #flight .metrics article .track{inset:58px auto auto 12px!important}
+ #flight .metrics article svg.silicon{height:54px;width:33%;right:3px}
+ #flight .metrics article svg:not(.silicon){height:32px}
+ #sections .services .dock:last-child:nth-child(odd){grid-column:1/-1}
+}
+@media(prefers-reduced-motion:no-preference){
+ html[data-effects=on] body.dark:after{animation:polarSky var(--period) ease-in-out infinite alternate}
+ html[data-effects=on] .silicon .turbine{animation:bladeTurn var(--cycle) linear infinite}
+ html[data-effects=on] .silicon .die{animation:powerDie 1.4s ease-in-out alternate infinite}
+ html[data-effects=on] .dock:is(:hover,[data-up="1"]) .orbitDeck{animation:deckSpin 5s linear infinite}
+ html[data-effects=on] #sections .dock:hover{--tilt:var(--lean,12deg);--pitch:var(--rise,0deg)}
+}
+@media(min-width:761px) and (max-width:1110px){
+ #sections .services .dock:last-child:nth-child(odd){grid-column:1/-1}
+ #flight .metrics article svg.silicon{width:29%;right:2px}
+ #flight .metrics article b{font-size:clamp(16px,2vw,21px)}
+}
+@media(prefers-reduced-motion:no-preference){
+ html[data-effects=on] #sections .dock .crystal{transform-box:fill-box;transform-origin:center}
+ html[data-effects=on] #sections .dock:hover .crystal{translate:0 -4px;scale:1.08}
+ html[data-effects=on] #sections .dock .hologram{transition:transform .18s ease-out,opacity .45s}
+}

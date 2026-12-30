@@ -1,0 +1,103 @@
+/* Dashboard projection */
+#flight .flightTop button:first-of-type{margin-left:auto}
+#flight .flightTop .openStage{background:linear-gradient(115deg,color-mix(in srgb,var(--b) 35%,#060b18),#050a18);color:#eafaff;border-color:var(--line)}
+#flight .flightTop .openStage:hover{border-color:var(--a);box-shadow:0 0 18px var(--line)}
+#labStage{margin:0;inset:0;position:fixed;box-sizing:border-box;width:100vw;height:100dvh;max-width:none;max-height:none;padding:0 3vw;border:0;
+ background:radial-gradient(ellipse at 50% 42%,color-mix(in srgb,var(--b) 20%,var(--void)),transparent 65%),var(--void);
+ color:#f0f8ff;font:500 14px system-ui;overflow:auto}
+#labStage[open]{display:grid;grid-template-rows:auto minmax(340px,1fr) auto}
+#labStage::backdrop{background:var(--void)}
+#labStage header{display:flex;align-items:center;justify-content:space-between;padding:18px 0;border-bottom:1px solid var(--line);letter-spacing:.23em}
+#labStage header span,#labStage em,#labStage small{color:var(--a)}
+#labStage button{background:var(--glass);color:var(--a);border:1px solid var(--line);border-radius:24px;padding:9px 16px;cursor:pointer}
+#labStage section{position:relative;display:flex;justify-content:space-between;align-items:center}
+#labStage canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.stageTitle{position:absolute;bottom:2%;left:20%;width:60%;text-align:center}
+.stageTitle small{font:600 11px var(--mono);letter-spacing:3px}
+.stageTitle strong{display:block;font-size:clamp(16px,2.1vw,38px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stageMeters{width:20%;display:grid;gap:4vh;position:relative}
+.stageMeters article{background:linear-gradient(110deg,var(--line),transparent);border-left:2px solid var(--a);padding:1vw 1.3vw;border-radius:4px 20px 20px 4px}
+.stageMeters .silicon{width:40%;float:right;color:var(--a);filter:drop-shadow(0 0 6px var(--line))}
+.stageMeters b{display:block;font:600 clamp(18px,2vw,40px) var(--mono)}
+#labStage footer{display:grid!important;grid-template-columns:repeat(9,1fr);padding:1.5vh 0 3vh;border-top:1px solid var(--line);gap:4px}
+#labStage footer div{text-align:center;color:var(--beam);font-size:clamp(10px,1vw,16px)}
+#labStage footer svg{display:block;width:100%;height:9vh}
+#labStage footer [data-up="0"]{opacity:.62}
+#labStage footer [data-up="1"]{text-shadow:0 0 14px var(--beam);background:radial-gradient(ellipse,var(--line),transparent 72%)}
+#labStage footer [data-up="1"] .name:before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:6px;background:#51ffc6;box-shadow:0 0 8px #51ffc6}
+#labStage footer .crystal{filter:drop-shadow(0 0 4px currentColor)}
+/* Live activity */
+#liveIsland{border-color:var(--line);box-shadow:0 0 0 3px #ffffff05,0 6px 26px #0006,0 0 20px var(--line)}
+#liveIsland .liveHead{display:flex;justify-content:space-between;padding:10px;font:11px var(--mono);gap:14px}
+#liveIsland .liveHead b{letter-spacing:1.6px;color:var(--a)}
+#liveIsland .liveDial:not([hidden]){display:block;width:19px;height:19px;background:conic-gradient(var(--a) var(--arc),#ffffff30 0);mask:radial-gradient(transparent 46%,black 49%);border-radius:50%;flex:none}
+#liveIsland[data-voice=false]:has(.liveDial:not([hidden])) .liveWave,#liveIsland[data-voice=true] .liveDial{display:none}
+#liveIsland[data-hot=true] .liveHead span{color:#ff9979}
+#liveIsland[data-voice=true] i{animation:none;background:#ff829d;transition:height .1s}
+#liveIsland[data-voice=true]{border-color:#ff829d}
+#liveIsland .liveReadings strong{font-size:13px}
+#mast b{font:650 clamp(14px,1.5vw,21px) system-ui;letter-spacing:-.02em;max-width:23vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#sections [role=tablist] [role=tab]{border-radius:15px;gap:12px;color:#bfd0e4}
+#sections [role=tablist] [role=tab][aria-selected=true]{background:linear-gradient(103deg,var(--line),#ffffff05 90%)!important;box-shadow:inset 0 0 20px var(--line)}
+#sections [role=tablist] [role=tab][aria-selected=true] .navGlyph{border-color:var(--a);box-shadow:0 0 13px var(--line)}
+#sections .navGroup{color:color-mix(in srgb,var(--a) 36%,#bdc9df)}
+#sections .navGroup:after{background:linear-gradient(90deg,transparent,var(--a),transparent,var(--line)) 0% 50%/220% 100%}
+#sections [role=tablist] .navGlyph svg{transition:transform .28s}
+#sections [role=tablist] [role=tab]:hover .navGlyph svg{transform:rotate(-9deg) scale(1.13)}
+#sections [role=tablist] [role=tab]:nth-child(even):hover .navGlyph svg{transform:rotate(9deg) scale(1.13)}
+/* Individual light fields */
+html[data-lab=FRIDAY] body.dark:after{background:radial-gradient(ellipse at 25% 103%,#ffb32b,transparent 58%),conic-gradient(from 25deg at 20% 105%,transparent,#ff5718,transparent 28%)}
+html[data-lab=ULTRON] body.dark:after{background:linear-gradient(115deg,transparent 28%,#bd213d 42%,transparent 42.4% 55%,#f43f35 55.2%,transparent 75%)}
+html[data-lab=MATRIX] body.dark:after{background:repeating-linear-gradient(90deg,transparent 0 68px,#32ff8928 69px,transparent 72px 119px),radial-gradient(ellipse at top,#008845,transparent 65%);transform:none}
+html[data-lab=AURORA] body.dark:after{background:radial-gradient(ellipse 66% 56% at 55% 0,transparent 58%,#42ffd5 80%,#9061ff 92%,transparent),radial-gradient(ellipse at bottom,#b579ff,transparent 60%);opacity:.2}
+html[data-lab=NEBULA] body.dark:after{background:radial-gradient(ellipse at 30% 34%,#ae6aff,transparent 38%),radial-gradient(ellipse at 65% 70%,#536bff,transparent 44%);opacity:.24}
+@keyframes islandOpen{from{opacity:0;transform:translateY(-8px) scale(.96)}}
+@keyframes railFlash{to{background-position:180% 50%}}
+@keyframes projection{from{opacity:.25;scale:1.035}}
+@media(prefers-reduced-motion:no-preference){
+ html[data-effects=on] #liveDetails:not([hidden]){animation:islandOpen .22s ease-out}
+ html[data-effects=on] #sections .navGroup:after{animation:railFlash 6s linear infinite}
+ html[data-effects=on] #labStage[open]{animation:projection .4s ease-out}
+ html[data-effects=on] #labStage [data-up="1"] .orbitDeck{animation:deckSpin 5s linear infinite}
+ html[data-effects=on] #sections [role=tablist]{transition:width .23s ease}
+ html[data-effects=on][data-lab=MATRIX] body.dark:after{animation:none}
+}
+@media(max-width:760px){
+ #flight .flightTop button span{display:none}
+ #labStage footer{grid-template-columns:repeat(3,1fr)}
+ #labStage footer svg{height:5vh}
+ #labStage header{font-size:11px}
+ #labStage section{align-items:flex-start}
+ .stageMeters{width:49%;grid-template-columns:1fr 1fr;gap:2px;padding-top:5px}
+ .stageMeters article{padding:5px}
+ .stageMeters .silicon{display:none}
+ .stageMeters b{font-size:15px}
+ .stageTitle{left:0;width:100%}
+ #mast b{max-width:26vw}
+}
+html:has(#labStage[open]){overflow:hidden}
+html[data-effects=off] body:before,html[data-effects=off] #sections .tabitem,html[data-effects=off] #sections .navGlyph,html[data-effects=off] #liveIsland i{animation:none!important}
+#labStage .stageMeters article{min-width:0}
+#labStage header strong{min-width:0;overflow-wrap:anywhere}
+@media(max-width:420px){
+ #labStage header{letter-spacing:.1em}
+ #labStage button{padding:7px 10px}
+ #flight .flightTop{gap:4px}
+ #flight .flightTop button{padding:7px 9px}
+}
+/* Stagger direct siblings in CSS without measuring every block during a switch. */
+@keyframes revealModule{from{opacity:.78;transform:translateY(8px) scale(.995)}}
+@media(prefers-reduced-motion:no-preference){
+ html[data-effects=on] #sections.arriving .tabitem :is(.reactor,.metrics article,.dock,.labBanner,.nodeCard,.toneCard,.tabitem>.block,.tabitem>.column>.block){
+   animation:revealModule .19s cubic-bezier(.2,.8,.2,1) backwards;
+   animation-delay:var(--arrival,0ms)
+ }
+ #sections .tabitem :is(article,.dock,.toneCard,.block):nth-child(2){--arrival:14ms}
+ #sections .tabitem :is(article,.dock,.toneCard,.block):nth-child(3){--arrival:28ms}
+ #sections .tabitem :is(article,.dock,.toneCard,.block):nth-child(4){--arrival:42ms}
+ #sections .tabitem :is(article,.dock,.toneCard,.block):nth-child(n+5){--arrival:56ms}
+}
+.viewTimer{display:none!important}
+
+#sections .labView:not(.viewActive),#labNavigation .tabitem:empty{display:none!important}
+#labNavigation{min-height:0}

@@ -18,6 +18,8 @@ def blocks():
 
 def home(block):
     while block is not None and not isinstance(block, gr.Tab):
+        if "labView" in (getattr(block, "elem_classes", None) or []):
+            return block.elem_id.removeprefix("view-")
         block = block.parent
     return block.id if block else None
 

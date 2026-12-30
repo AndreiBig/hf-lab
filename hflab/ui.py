@@ -41,6 +41,7 @@ import hflab.recommend as _recommend
 
 
 # ----------------------------------------------------------------------------- UI
+from .polling import view_entry, view_timer
 from . import hud, catalog, console as ops, visuals, interfaces, loading, face_run, face_setup, disk, autostart, updates, tune, studio, night, work_ui
 CSS = hud.CSS + (hud.WEB / "chatlist.css").read_text() + (hud.WEB / "dialog.css").read_text() + (hud.WEB / "interfaces.css").read_text()
 
@@ -68,17 +69,20 @@ def build_ui():
     with gr.Blocks(title="HF Lab — testare modele") as demo:
         gr.HTML('<header id="mast"><b>HF LAB</b><time></time></header>')
         sample = gr.HTML(elem_id="feed")
-        gr.Timer(3).tick(hud.telemetry, None, sample, show_progress="hidden")
         demo.load(hud.telemetry, None, sample)
         status_bar = gr.HTML(_status.status_html())
-        gr.Timer(3).tick(_status.status_html, None, status_bar, show_progress="hidden")
+        system_timer = gr.Timer(3)
 
         scan_timer = gr.Timer(5.0)  # aici, nu în „Servere”: un temporizator dintr-o pagină nedeschisă nu pornește
-        with gr.Tabs(elem_id="sections") as tabs:
-            # ordinea din meniu; conținutul se adaugă mai jos, în taburile acestea (iconițele: lab.js, după id)
-            tab = {key: gr.Tab(title, id=key) for key, title in MENU}
-            face_tab, settings_tab = tab["interfete"], tab["settings"]
-            with tab["teste"]:
+        with gr.Column(elem_id="sections"):
+            with gr.Tabs(elem_id="labNavigation") as tabs:
+                tab = {key: gr.Tab(title, id=key) for key, title in MENU}
+            # Gradio mounts ordinary tabs on demand. Prepare the two large
+            # multi-pane views once, without fetching their data on startup.
+            face_tab = tab["interfete"]
+            tests_tab = gr.Column(elem_id="view-teste", elem_classes=["labView", "tabitem"])
+            settings_tab = gr.Column(elem_id="view-settings", elem_classes=["labView", "tabitem"])
+            with tests_tab:
                 pane_switch(("comparePane", "Compară modele"), ("benchPane", "Benchmark"),
                             ("batchPane", "Lucru în lot"), ("nightPane", "Coada de noapte"))
             with settings_tab:
@@ -146,7 +150,7 @@ def build_ui():
                             dl_clearq = gr.Button("Golește coada", size="sm", min_width=105)
                 dl_msg = gr.Markdown()
                 dl_test = gr.Button("Testează acum modelul descărcat", variant="primary", visible=False)
-                dl_timer = gr.Timer(1.0)
+                dl_timer = view_timer("cauta")
                 with gr.Accordion("Detalii, fișiere și descărcare manuală", open=False, elem_id="filePanel") as file_panel:
                     with gr.Row():
                         repo = gr.Textbox(label="Repo selectat", placeholder="org/model", scale=3)
@@ -291,7 +295,7 @@ def build_ui():
                         '<h1>Testare / Chat AI</h1></div><div id="studioModel">Niciun model încărcat</div></div>')
                 load_bar = gr.HTML(loading.html(), elem_id="loadBar")
                 load_seen = gr.State("")
-                gr.Timer(1.0).tick(loading.tick, load_seen, [load_bar, load_seen], show_progress="hidden")
+                view_timer("testare").tick(loading.tick, load_seen, [load_bar, load_seen], show_progress="hidden")
                 with gr.Row(elem_id="studio", equal_height=False):
                     with gr.Column(scale=3, min_width=265, elem_id="modelRail"):
                         gr.HTML((hud.WEB / "chat-avatar.html").read_text(), elem_id="avatarPanel",
@@ -576,8 +580,17 @@ def build_ui():
                 helper_save.click(assistants.save, [helper_name, sys_p, max_new, temp, top_p, use_mem, chat_web, chat_kb, helper_model],
                                   [helper, chat_stats])
                 helper_del.click(assistants.delete, [helper, gr.State({})], [helper, chat_stats])
-                tab["testare"].select(lambda v: gr.update(choices=_sources.kb_choices(), value=v if v in [
-                    k for _, k in _sources.kb_choices()] else ""), chat_kb, chat_kb, show_progress="hidden")
+                def strata_seen_now(old):
+                    on = [face_run.online("strata") is not None, studio.state()[0] in ("ready", "empty")]
+                    return (gr.skip(),) * 3 if on == old else (gr.update(visible=on[0]), gr.update(visible=on[1]), on)
+
+                view_timer("testare", seconds=5).tick(strata_seen_now, strata_seen,
+                                                     [strata_btn, unsloth_btn, strata_seen], show_progress="hidden")
+                def refresh_knowledge(value):
+                    choices = _sources.kb_choices()
+                    return gr.update(choices=choices, value=value if value in {k for _, k in choices} else "")
+
+                view_entry("testare").enter(refresh_knowledge, chat_kb, chat_kb, show_progress="hidden")
 
                 def apply_profile(p):
                     v = _engine.PROFILES.get(p)
@@ -626,7 +639,7 @@ def build_ui():
                 ref_btn.click(lambda: gr.update(choices=_local.local_choices()), None, local_pick)
 
             # --- Două modele
-            with tab["teste"], gr.Column(elem_id="comparePane"):
+            with tests_tab, gr.Column(elem_id="comparePane"):
                 with gr.Column(elem_id="pairLab"):
                     with gr.Row(elem_id="pairHeading"):
                         gr.HTML('<div class="pairTitle"><small>HF LAB &nbsp; / &nbsp; TEST A/B</small>'
@@ -694,7 +707,7 @@ def build_ui():
 
             # --- Documente: model care răspunde doar din documentele tale
             training_selection = gr.State(None)  # fișierul ales pentru Antrenare din Dialog AI sau Documente
-            with tab["documente"] as doc_tab:
+            with tab["documente"]:
                 from .document_view import library as document_library, scope_label
                 _kbs = _rag.kb_list()
                 initial_kb = _kbs[0] if _kbs else None
@@ -771,7 +784,7 @@ def build_ui():
                 rag_clear.click(lambda: [], None, rag_chat)
                 from . import doc_train
                 _dt_open, _dt_in, _dt_out = doc_train.build(kb_pick, doc_scope, tabs, training_selection)
-                doc_tab.select(_dt_open, _dt_in, _dt_out, show_progress="hidden")
+                view_entry("documente").enter(_dt_open, _dt_in, _dt_out, show_progress="hidden")
 
             # --- Servere
             with face_tab, srv_area:
@@ -844,7 +857,7 @@ def build_ui():
                                    concurrency_limit=1).then(ops.monitor, None, node_out, show_progress="hidden")
                 srv_preset.input(ops.configuration, [srv_preset, node_saved], config_out)
                 node_apply.click(ops.save_config, [srv_preset, srv_url, node_model, node_saved], [node_saved, srv_msg])
-                mgr_timer = gr.Timer(1.0)
+                mgr_timer = view_timer("interfete")
                 mgr_in = [mgr_pick, mgr_model, mgr_purge, mgr_variant, gr.State({})]
                 for btn, act in [(mgr_inst, "install"), (mgr_upd, "update"), (mgr_uninst, "uninstall"), (mgr_start, "start"),
                                  (mgr_stop, "stop"), (mgr_cancel, "cancel")]:
@@ -861,7 +874,7 @@ def build_ui():
                 srv_models_btn.click(_servers.server_list_models, srv_url, [srv_model, srv_msg])
                 srv_connect.click(_servers.server_connect, [srv_url, srv_model, srv_key], [srv_msg] + vis)
 
-            with tab["teste"], gr.Column(elem_id="benchPane"):
+            with tests_tab, gr.Column(elem_id="benchPane"):
                 gr.HTML(ops.heading("speed", "PERFORMANȚĂ", "Benchmark"))
                 from .bench_view import quality_board
                 _rows = _tools.bench_load()
@@ -954,18 +967,20 @@ def build_ui():
                         found = versus.choices()
                         value = value if value in [v for _, v in found] else found[0][1] if found else None
                         return gr.update(choices=found, value=value), versus.card(value)
-                    tab["teste"].select(vs_open, vs_model, [vs_model, vs_card], show_progress="hidden")
+
                     vs_model.change(versus.card, vs_model, vs_card, show_progress="hidden")
                     vs_go.click(versus.run, [vs_model, engine, ngl, nctx, threads, numa], [vs_card, q_df, q_det, vs_msg], **queue).then(
                         _quality.quality_speed, None, q_plot)
 
                 views = [work_ui.ranking_panel(machine, queue)]
-            with tab["teste"], gr.Column(elem_id="batchPane"):
+            with tests_tab, gr.Column(elem_id="batchPane"):
                 views.append(work_ui.batch_panel(machine, queue))
-            with tab["teste"], gr.Column(elem_id="nightPane"):
+            with tests_tab, gr.Column(elem_id="nightPane"):
                 views.append(work_ui.night_panel())
-            for view in views:
-                tab["teste"].select(*view, show_progress="hidden")
+            with tests_tab:
+                view_entry("teste", "benchPane").enter(vs_open, vs_model, [vs_model, vs_card], show_progress="hidden")
+                for pane, view in zip(("benchPane", "batchPane", "nightPane"), views):
+                    view_entry("teste", pane).enter(*view, show_progress="hidden")
 
             # --- Sistem
             with settings_tab, gr.Column(elem_id="systemPane"):
@@ -1101,9 +1116,6 @@ def build_ui():
                     setTimeout(again, 6000) } return [text] }"""
                 auto_on.input(autostart.switch, auto_on, auto_info, show_progress="hidden").then(
                     autostart.enabled, None, auto_on, show_progress="hidden")
-                settings_tab.select(up_view, None, up_out, show_progress="hidden")
-                settings_tab.select(lambda: (autostart.enabled(), autostart.status()), None, [auto_on, auto_info],
-                                    show_progress="hidden")
                 up_check.click(up_checked, None, up_out)
                 for button, action in ((up_go, updates.update), (up_back, updates.go_back), (up_restart, up_restart_now)):
                     button.click(action, None, up_msg, concurrency_id="update", concurrency_limit=1).then(
@@ -1116,14 +1128,9 @@ def build_ui():
                     _backup.second_status, None, bk_second_msg, show_progress="hidden")
                 bk_second_ok.click(_backup.second_save, bk_second, bk_second_msg).then(
                     _backup.auto_status, None, bk_auto, show_progress="hidden")
-                settings_tab.select(lambda: (gr.update(choices=_backup.second_choices()), _backup.second_status()), None,
-                                    [bk_second, bk_second_msg], show_progress="hidden")
                 bk_in.change(_backup.inspect, bk_in, bk_info).then(_backup.missing_view, bk_in, bk_get, show_progress="hidden")
                 bk_get.click(_backup.fetch_missing, bk_in, bk_res)
                 bk_imp.click(_backup.restore, [bk_in, bk_ok], bk_res)
-                settings_tab.select(lambda v: gr.update(choices=_backup.choices(), value=v), bk_parts, bk_parts,
-                                    show_progress="hidden")
-                settings_tab.select(_backup.auto_status, None, bk_auto, show_progress="hidden")
 
                 def mem_view(note=""):
                     ch = _memory.pending_choices()
@@ -1137,11 +1144,18 @@ def build_ui():
                 webui_pick.input(webui_set, webui_pick, webui_btn)
                 webui_bridge.input(_webui.bridge_toggle, webui_bridge, webui_state)
                 octx_ok.click(_ollama.set_context, octx, octx_msg)
-                settings_tab.select(_ollama.context_status, None, octx_msg, show_progress="hidden")
                 webui_ref.click(lambda: (gr.update(choices=_webui.choices(True), value=_webui.current_url()),
                                          _webui.button_update(False)), None, [webui_pick, webui_btn])
-                settings_tab.select(mem_view, None, mem_out, show_progress="hidden")
-                demo.load(mem_view, None, mem_out, show_progress="hidden")
+                def preferences_view(parts):
+                    return (*up_view(), autostart.enabled(), autostart.status(),
+                            gr.update(choices=_backup.second_choices()), _backup.second_status(),
+                            gr.update(choices=_backup.choices(), value=parts), _backup.auto_status(),
+                            _ollama.context_status(), *mem_view())
+
+                view_entry("settings", "prefsPane").enter(
+                    preferences_view, bk_parts,
+                    [*up_out, auto_on, auto_info, bk_second, bk_second_msg, bk_parts,
+                     bk_auto, octx_msg, *mem_out], show_progress="hidden")
 
                 def mem_add_fn(t):
                     added = _memory.add(t)
@@ -1183,9 +1197,10 @@ def build_ui():
                     face_bar = gr.HTML(face_setup.progress(), elem_id="faceBar",
                                        js_on_load=(hud.WEB / "interfaces.js").read_text())
                     bar_seen = gr.State("")
-                    faces = gr.HTML(interfaces.html(), elem_id="faces",
+                    initial_faces = interfaces.html()
+                    faces = gr.HTML(initial_faces, elem_id="faces",
                                     js_on_load=(hud.WEB / "interfaces.js").read_text())
-                    face_seen = gr.State("")
+                    face_seen = gr.State(initial_faces)
 
                 face_out = [faces, face_seen, deck, app_f, gguf_f, task_f]
 
@@ -1285,30 +1300,31 @@ def build_ui():
                 after(faces.get(on_get, [face_seen, bar_seen], follow_out, show_progress="hidden"))
                 faces.see(on_see, None, [q, tabs], show_progress="hidden")
                 face_bar.cancel(on_cancel, None, None, show_progress="hidden")
-                gr.Timer(1.0).tick(interfaces.follow, [face_seen, bar_seen], follow_out, show_progress="hidden")
-                face_tab.select(lambda old: (_webui.instances(True), face_run.prepare_tips(), interfaces.refresh(old))[2], face_seen,
-                                [faces, face_seen], show_progress="hidden")
-                scan_timer.tick(interfaces.refresh, face_seen, [faces, face_seen], show_progress="hidden")
+                view_timer("interfete").tick(interfaces.follow, [face_seen, bar_seen], follow_out, show_progress="hidden")
+                def refresh_instances(old):
+                    _webui.instances(True)
+                    face_run.prepare_tips()
+                    return interfaces.refresh(old)
 
-                def strata_seen_now(old):
-                    on = [face_run.online("strata") is not None, studio.state()[0] in ("ready", "empty")]
-                    return (gr.skip(),) * 3 if on == old else (gr.update(visible=on[0]), gr.update(visible=on[1]), on)
-                scan_timer.tick(strata_seen_now, strata_seen, [strata_btn, unsloth_btn, strata_seen], show_progress="hidden")
+                cards_timer = view_timer("interfete", seconds=5, on_entry=True)
+                cards_timer.enter(refresh_instances, face_seen, [faces, face_seen], show_progress="hidden")
+                cards_timer.tick(interfaces.refresh, face_seen, [faces, face_seen], show_progress="hidden")
+
                 demo.load(lambda: interfaces.search_filters(interfaces.current())[::2], None, [app_f, task_f],
                           show_progress="hidden")
 
             # --- Dialog AI: două modele cu roluri vorbesc între ele
-            with tab["dialog"] as dialog_tab:
+            with tab["dialog"]:
                 from . import dialog_ui as _dialog_ui
                 _dlg_open, _dlg_in, _dlg_out = _dialog_ui.build(training_selection)
-                dialog_tab.select(_dlg_open, _dlg_in, _dlg_out, show_progress="hidden")
+                view_entry("dialog").enter(_dlg_open, _dlg_in, _dlg_out, show_progress="hidden")
                 demo.load(None, None, None, js=_dialog_ui.ICON_JS)
 
             # --- Antrenare LoRA: din datele strânse în Dialog AI sau din fișiere proprii
-            with tab["antrenare"] as train_tab:
+            with tab["antrenare"]:
                 from . import lora_ui as _lora_ui
                 _tr_open, _tr_in, _tr_out = _lora_ui.build(training_selection)
-                train_tab.select(_tr_open, _tr_in, _tr_out, show_progress="hidden")
+                view_entry("antrenare").enter(_tr_open, _tr_in, _tr_out, show_progress="hidden")
                 demo.load(None, None, None, js=_lora_ui.ICON_JS)
 
         dl_btn.click(_downloads.start_download, [repo, gguf_pick, dl_dest], dl_msg, concurrency_id="download", concurrency_limit=1)
@@ -1328,8 +1344,12 @@ def build_ui():
                     gr.Tabs(selected="testare"), "")
 
         chain_load(act_test.click(to_testare, act_pick, [local_pick, task_pick, tabs, act_msg]).success(lambda: None, None, None))
-        dl_timer.tick(lambda: gr.update(visible=_downloads.DL["status"] == "done" and bool(_downloads.last_download_value())),
-                      None, dl_test, show_progress="hidden")
+        def download_view():
+            bar, _, _ = _downloads.download_progress(_downloads.DL["seq"])
+            ready = _downloads.DL["status"] == "done" and bool(_downloads.last_download_value())
+            return bar, gr.update(visible=ready)
+
+        dl_timer.tick(download_view, None, [dl_bar, dl_test], show_progress="hidden")
         dl_pending = gr.State(None)
         chain_load(dl_test.click(_downloads.last_download_value, None, dl_pending).then(
             to_testare, dl_pending, [local_pick, task_pick, tabs, act_msg]).success(lambda: None, None, None))
@@ -1418,7 +1438,7 @@ def build_ui():
         for op in ("freerun", "anyway", "forget"):
             follow_deck(getattr(deck_bar, op)(deck_answer(op), [deck_bar_seen, deck_state], deck_out, show_progress="hidden"))
         with library_tab:  # temporizatorul pornește doar cu pagina deschisă
-            gr.Timer(1.0).tick(interfaces.follow_library, [deck_bar_seen, deck_state], deck_out, show_progress="hidden")
+            view_timer("modele").tick(interfaces.follow_library, [deck_bar_seen, deck_state], deck_out, show_progress="hidden")
         flight.freemodel(loading.free_all, None, load_msg, show_progress="hidden").then(
             lambda: _engine.task_visibility(None) if not MODEL["kind"] else (gr.skip(),) * len(vis), None, vis,
             show_progress="hidden").then(hud.telemetry, None, sample, show_progress="hidden").then(
@@ -1435,7 +1455,13 @@ def build_ui():
         lib_add_btn.click(_hdd.lib_add, hdd_path, [hdd_act, lib_md, hdd_drive, local_pick])
         lib_rm_btn.click(_hdd.lib_remove, hdd_path, [hdd_act, lib_md, hdd_drive, local_pick])
         dl_seen = gr.State(0)
-        dl_timer.tick(_downloads.download_progress, dl_seen, [dl_bar, local_pick, dl_seen])
+        def system_view(seen):
+            # Downloads continue when the search view is hidden.
+            seq = _downloads.DL["seq"]
+            choices = gr.update(choices=_local.local_choices()) if seq != seen else gr.skip()
+            return hud.telemetry(), _status.status_html(), choices, seq if seq != seen else gr.skip()
+
+        system_timer.tick(system_view, dl_seen, [sample, status_bar, local_pick, dl_seen], show_progress="hidden")
         local_pick.change(_local.local_table, None, [local_df, local_info])
         def refresh_choices(*values):
             choices = _local.local_choices()

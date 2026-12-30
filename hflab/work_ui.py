@@ -1,6 +1,7 @@
 """Panourile din Teste: clasamentul pe întrebările tale, lucrul în lot și coada de noapte."""
 import gradio as gr
 
+from .polling import view_timer
 from . import batch, local as _local, night, ranking
 
 PANEL = ["opsPanel", "opsArea", "benchPanel"]
@@ -136,5 +137,5 @@ def night_panel():
         bind(go, night.start)
         bind(halt, night.stop)
         report.change(night.read_report, report, text, show_progress="hidden")
-        gr.Timer(2).tick(look, *frame, show_progress="hidden")
+        view_timer("teste", seconds=2, pane="nightPane").tick(look, *frame, show_progress="hidden")
     return look, *frame

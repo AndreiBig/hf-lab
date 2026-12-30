@@ -42,11 +42,85 @@ globe.onkeydown=e=>{
     pitch+=e.key==='ArrowUp'?-.22:e.key==='ArrowDown'?.22:0
     render(time)
 }
+let wasBusy=false, burst=-2, previousModel=''
+const stage=document.createElement('dialog')
+stage.id='labStage'
+stage.setAttribute('aria-label','HF Lab · Cinematic')
+stage.innerHTML=`<header><strong>HF LAB <em> / </em><span></span></strong>
+    <button type="button" aria-label="Închide Cinematic">Ieșire · Esc</button></header>
+    <section><canvas aria-hidden="true"></canvas>
+    <div class="stageMeters"></div><div class="stageMeters"></div>
+    <div class="stageTitle"><small></small><strong></strong></div></section>
+    <footer></footer>`
+document.body.append(stage)
+const screenCanvas=stage.querySelector('canvas'), screenPen=screenCanvas.getContext('2d')
+const stageMeters=stage.querySelectorAll('.stageMeters')
+let stageTimer, nativeStage=false
+function refreshStage(){
+    stage.querySelector('header span').textContent=root.dataset.lab||'JARVIS'
+    stage.querySelector('small').textContent=element.querySelector('#phase').textContent
+    stage.querySelector('.stageTitle strong').textContent=element.querySelector('#model').textContent
+    element.querySelectorAll('.metrics article').forEach((card,i)=>{
+        const pair=stageMeters[Math.floor(i/2)]
+        if(pair.children[i%2]?.textContent===card.textContent)return
+        const copy=card.cloneNode(true)
+        copy.querySelector('svg:not(.silicon)')?.remove()
+        if(pair.children[i%2])pair.children[i%2].replaceWith(copy)
+        else pair.append(copy)
+    })
+    const tray=stage.querySelector('footer')
+    const docks=[...document.querySelectorAll('.services .dock')]
+    const key=docks.map(d=>d.textContent+d.dataset.up).join()
+    if(tray.dataset.key!==key){
+        tray.dataset.key=key
+        tray.replaceChildren(...docks.map(d=>{
+            const item=document.createElement('div')
+            item.style.setProperty('--beam',d.style.getPropertyValue('--beam'))
+            item.dataset.up=d.dataset.up
+            item.append(d.querySelector('.hologram').cloneNode(true),d.querySelector('.name').cloneNode(true))
+            item.title=d.querySelector('.state').textContent
+            return item
+        }))
+    }
+}
+const launch=element.querySelector('.openStage')
+launch.onclick=()=>{
+    if(stage.open)return
+    stage.showModal()
+    refreshStage()
+    stageTimer=setInterval(refreshStage,1000)
+    update()
+    if(!document.fullscreenElement&&root.requestFullscreen){
+        root.requestFullscreen().then(()=>{
+            if(!stage.open&&document.fullscreenElement===root)document.exitFullscreen().catch(()=>{})
+        }).catch(()=>{})
+    }
+}
+stage.querySelector('button').onclick=()=>stage.close()
+function screenChange(){
+    if(stage.open&&document.fullscreenElement===root)nativeStage=true
+    else if(nativeStage&&stage.open)stage.close()
+}
+document.addEventListener('fullscreenchange',screenChange)
+stage.onclose=()=>{
+    clearInterval(stageTimer)
+    const owned=nativeStage;nativeStage=false
+    if(owned&&document.fullscreenElement===root)document.exitFullscreen().catch(()=>{})
+    update()
+}
 function render(t){
+    const wide=stage.open
+    drawCore(t,wide?screenPen:ctx,wide?screenCanvas.clientWidth:w,wide?screenCanvas.clientHeight:h,wide)
+}
+function drawCore(t,ctx,w,h,wide){
     if(!w||!h)return
-    const small=innerWidth<=760,r=small?Math.min(w*.26,79):Math.min(w*.175,(h-76)*.388)
-    const x=w*(small?.5:.694),y=small?215:(h-76)*.5
-    const power=root.classList.contains('busy')?1.6:1
+    const small=innerWidth<=760,r=wide?Math.min(w*(small?.31:.21),h*.29):small?Math.min(w*.26,79):Math.min(w*.175,(h-76)*.388)
+    const x=w*((wide||small)?.5:.694),y=wide?h*.44:small?215:(h-76)*.5
+    const busy=root.classList.contains('busy'), power=busy?1.6:1
+    const model=element.querySelector('#model').textContent
+    if((wasBusy&&!busy)||(previousModel&&model!==previousModel))burst=t
+    previousModel=model
+    wasBusy=busy
     ctx.clearRect(0,0,w,h)
     ctx.save()
     ctx.globalCompositeOperation='lighter'
@@ -112,6 +186,29 @@ function render(t){
             dot(p.u,p.v,.02,'#ffffff',.98)
         }
     })
+    // A segmented equatorial dial and a pulse on model transitions.
+    ctx.save()
+    ctx.rotate(t*.09)
+    ctx.strokeStyle=busy?'#fff':a
+    for(let i=0;i<72;i++){
+        ctx.rotate(tau/72)
+        ctx.globalAlpha=i%6?.32:.85
+        ctx.lineWidth=i%6?.006:.014
+        ctx.beginPath();ctx.moveTo(1.09,0);ctx.lineTo(i%6?1.115:1.16,0);ctx.stroke()
+    }
+    const age=t-burst
+    if(age<1.3){
+        ctx.globalAlpha=.65*(1-age/1.3)
+        ctx.lineWidth=.014
+        ctx.beginPath();ctx.arc(0,0,.18+age,0,tau);ctx.stroke()
+    }
+    if(busy||age<1.3){
+        for(let i=0;i<56;i++){
+            const angle=i*2.4+t, dist=1.35*((i*.618+t*.7)%1)
+            dot(Math.sin(angle)*dist,Math.cos(angle)*dist,.012,a,.9)
+        }
+    }
+    ctx.restore()
     glow(0,0,.68,b,.44)
     glow(0,0,.32+.04*Math.sin(t*2),a,.62)
     glow(0,0,.114,'#ffffff',.95)
@@ -136,6 +233,17 @@ function render(t){
             ctx.strokeStyle=a;ctx.lineWidth=i%5?.016:.045;ctx.globalAlpha=.54;ctx.stroke()
         }
     }
+    if(wide){
+        ctx.lineWidth=.006
+        for(let i=0;i<4;i++){
+            const angle=(i<2?0:Math.PI)+(i%2?.37:-.37)
+            ctx.save();ctx.rotate(angle)
+            ctx.strokeStyle=a;ctx.globalAlpha=.48
+            ctx.beginPath();ctx.moveTo(1.14,0);ctx.lineTo(1.51,0);ctx.stroke()
+            dot(1.14+((t*.38+i*.25)%1)*.37,0,.017,a,.95)
+            ctx.restore()
+        }
+    }
     ctx.restore()
 }
 function animate(now){
@@ -153,9 +261,14 @@ function update(){
     toggle.disabled=locked
     toggle.setAttribute('aria-pressed',String(on))
     toggle.title=locked?'Animații reduse în setări':on?'Oprește animațiile nucleului':'Pornește animațiile nucleului'
-    if(!visible)return
+    if(document.hidden||(!visible&&!stage.open))return
     w=canvas.clientWidth;h=canvas.clientHeight
     const scale=Math.min(devicePixelRatio,1.5)
+    if(stage.open){
+        screenCanvas.width=screenCanvas.clientWidth*scale
+        screenCanvas.height=screenCanvas.clientHeight*scale
+        screenPen.setTransform(scale,0,0,scale,0,0)
+    }
     canvas.width=w*scale;canvas.height=h*scale
     ctx.setTransform(scale,0,0,scale,0,0)
     const style=getComputedStyle(root)
@@ -173,7 +286,9 @@ const viewport=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting
 viewport.observe(canvas)
 const size=new ResizeObserver(update)
 size.observe(canvas)
+size.observe(screenCanvas)
 const theme=new MutationObserver(update)
 theme.observe(root,{attributes:true,attributeFilter:['class','data-lab']})
+document.addEventListener('visibilitychange',update)
 reduce.addEventListener('change',update)
-return ()=>{cancelAnimationFrame(frame);viewport.disconnect();size.disconnect();theme.disconnect();reduce.removeEventListener('change',update)}
+return ()=>{document.removeEventListener("visibilitychange",update);clearInterval(stageTimer);stage.onclose=null;stage.remove();document.removeEventListener("fullscreenchange",screenChange);cancelAnimationFrame(frame);viewport.disconnect();size.disconnect();theme.disconnect();reduce.removeEventListener('change',update)}

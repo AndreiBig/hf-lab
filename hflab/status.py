@@ -55,7 +55,7 @@ def status_html():
         where = "placa video" if MODEL.get("owned") or "cuda" in str(MODEL.get("device", "")) else "CPU"
         items.append(_item("🧪", f"<b>{name}</b> · {where}", MODEL.get("device", "")))
     else:
-        items.append(_item("🧪", "<span class='sb-dim'>niciun model încărcat</span>"))
+        items.append(_item("🧪", "<span class='sb-dim'>HF Lab · niciun model încărcat local</span>"))
     side = [s for s, v in _compare.CMP.items() if v]
     if side:
         items.append(_item("⚖️", f"comparație: {len(side)} model(e) pornite"))

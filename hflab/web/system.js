@@ -11,6 +11,9 @@ document.addEventListener('click',event=>{
     intervalSeconds=Number(button.dataset.window)
     renderSystem()
 })
+document.addEventListener('lab:pane',()=>{
+    if($('#view-settings.viewActive #systemPane:not(.paneOff)'))requestAnimationFrame(renderSystem)
+})
 function renderSystem(){
     const box=$('#systemLive')
     if(!box||!box.offsetWidth||!readings.length)return

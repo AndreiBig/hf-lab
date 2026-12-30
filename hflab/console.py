@@ -104,6 +104,8 @@ def _hologram(key):
           <ellipse cx="0" cy="74" rx="20" ry="5" fill="currentColor" fill-opacity=".36"/>
           <path d="M-20 74-31 22H31L20 74Z" fill="currentColor" opacity=".06" stroke="none"/>
           <path d="M0 74V51" stroke-dasharray="2 3"/>
+          <ellipse class="orbitDeck" cy="79" rx="60" ry="21"/>
+          <path d="M-50 73L-22 8H22L50 73Q0 98-50 73" fill="currentColor" fill-opacity=".045" stroke-opacity=".15"/>
           <ellipse class="fluxRing" cx="0" cy="74" rx="37" ry="15" stroke-width="2" stroke-dasharray="30 14 3 19"/>
           <g class="crystal"><path class="prism" d="{path}" stroke-width="1.5" stroke-linejoin="round" fill="currentColor" fill-opacity=".14"/></g>
         </svg>"""

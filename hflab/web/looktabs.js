@@ -7,6 +7,7 @@ function show(id){
         document.querySelector('#'+button.dataset.pane)?.classList.toggle('paneOff',!on)
     }
     localStorage.setItem(key,id)
+    document.dispatchEvent(new Event('lab:pane'))
     requestAnimationFrame(()=>window.dispatchEvent(new Event('resize'))) // graficele ascunse își reiau lățimea
 }
 for(const button of buttons)button.onclick=()=>show(button.dataset.pane)

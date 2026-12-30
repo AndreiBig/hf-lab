@@ -54,6 +54,7 @@ function installIcons() {
  const tokens=new RegExp('(['+[...paths.keys()].join('')+'](?:️|🇴)?)','u')
  const rendered=new WeakMap()
  function draw(node) {
+   if(!rendered.has(node)&&!tokens.test(node.data))return
    const parent=node.parentElement
    if(!parent||parent.closest('svg,textarea,script,style,.lab-inline,pre,.message,.user,.bot,[contenteditable=true]'))return
    if(rendered.has(node)){

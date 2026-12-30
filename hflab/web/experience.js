@@ -307,16 +307,44 @@ document.addEventListener('pointermove',e=>{
     card.style.setProperty('--tiltX',(0.5-(e.clientY-box.top)/box.height)*5+'deg')
     card.style.setProperty('--tiltY',((e.clientX-box.left)/box.width-.5)*6+'deg')
 },{passive:true})
+// React to keyboard and pointer navigation before the next telemetry poll.
+const navSelection=new MutationObserver(changes=>{
+    if(changes.some(({target})=>target.matches('#sections [role=tab][data-tab-id][aria-selected=true]')))refreshExperience()
+})
+navSelection.observe(document.body,{attributes:true,subtree:true,attributeFilter:['aria-selected']})
+let arrivalTimer
 function refreshExperience(){
     const active=$('#sections [role=tab][aria-selected=true]')
     if(active!==previousTab){
-        if(previousTab&&active&& !root.matches('.eco')&&!matchMedia('(prefers-reduced-motion:reduce)').matches){
-            const dy=previousTab.getBoundingClientRect().top-active.getBoundingClientRect().top
-            active.animate([{transform:'translateY('+dy+'px)',opacity:.3},{transform:'translateY(0)',opacity:1}],{duration:270,easing:'ease-out',pseudoElement:'::before'})
+        if(active){
+            const view=$('#view-'+active.dataset.tabId)
+            const last=$('#sections .viewActive')
+            if(last&&last!==view)last.classList.remove('viewActive')
+            if(view){
+                view.classList.add('viewActive')
+                view.setAttribute('role','tabpanel')
+                view.setAttribute('aria-label',active.title||active.textContent.trim())
+                active.setAttribute('aria-controls',view.id)
+                if(view.id==='view-settings'&&$('#systemPane:not(.paneOff)'))requestAnimationFrame(renderSystem)
+            }
+        }
+        if(active&&$('#mast b'))$('#mast b').textContent=active.title||active.textContent.trim()
+        if(previousTab&&active&&root.dataset.effects==='on'){
+            const from=previousTab
+            $('#sections').classList.add('arriving')
+            clearTimeout(arrivalTimer)
+            arrivalTimer=setTimeout(()=>$('#sections')?.classList.remove('arriving'),450)
+            requestAnimationFrame(()=>{
+                if(previousTab!==active)return
+                const dy=from.offsetTop-active.offsetTop
+                active.animate([{transform:'translateY('+dy+'px)',opacity:.3},{transform:'translateY(0)',opacity:1}],{duration:270,easing:'ease-out',pseudoElement:'::before'})
+            })
         }
         previousTab=active
-        if(active?.dataset.tabId!=='testare'){
+        if(active?.dataset.tabId!=='testare'&&document.body.classList.contains('cinema')){
             cinema(false)
+        }
+        if(active?.dataset.tabId!=='testare'){
             $('#mediaTray')?.querySelectorAll('audio,video').forEach(p=>p.pause())
         }
     }
@@ -375,3 +403,18 @@ document.addEventListener('pointerover',e=>{
     const label=button.getAttribute('aria-label')||button.innerText.trim()
     if(label&&label.length<90)button.title=label
 })
+
+// Opt-in local diagnostics. The second frame follows the first painted selection.
+if(new URLSearchParams(location.search).has('navTiming')){
+    document.addEventListener('click',event=>{
+        const target=event.target.closest('#sections [data-tab-id]')
+        if(!target||target.getAttribute('aria-selected')==='true')return
+        delete target.dataset.paintMs
+        const start=performance.now()
+        requestAnimationFrame(()=>requestAnimationFrame(()=>{
+            if(target.getAttribute('aria-selected')==='true'){
+                target.dataset.paintMs=Math.round(performance.now()-start)
+            }
+        }))
+    },true)
+}
