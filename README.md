@@ -151,6 +151,11 @@ reținut pentru fiecare model și calculator (profilul „Reglat automat”). Go
 - **Internet:** pe „Doar local” nu iese nimic din calculator. Pe „Pot căuta pe internet”, modelul cere singur o căutare când are nevoie;
   poți scrie și tu `caută: …`. Pe internet ajunge doar textul căutării, iar sursele apar sub răspuns.
 - **Răspunde și din documente:** folosește o bază din pagina Documente, în conversația obișnuită.
+- **Un document direct în conversație:** trage un PDF, un Word sau un fișier text în caseta de mesaj și întreabă. Rămâne valabil pentru
+  întrebările următoare. Dacă nu încape în context, modelul primește doar părțile potrivite, iar pagina îți spune asta. Pentru multe
+  documente folosește pagina Documente.
+- **Dictează:** vorbești, iar textul apare în caseta de mesaj, înainte să-l trimiți. Rulează local, pe procesor, cu cel mai potrivit
+  Whisper descărcat (`whisper-small` ajunge; `whisper-large-v3-turbo` greșește mai rar). Înregistrarea nu se păstrează.
 - **Corecturi:** apasă creionul de lângă un răspuns greșit și scrie varianta bună. Devine exemplu de antrenare
   (`date_antrenare/din_corecturi.jsonl`), pe care îl vezi în Antrenare → „Corecturi din chat”.
 
@@ -162,6 +167,10 @@ reținut pentru fiecare model și calculator (profilul „Reglat automat”). Go
 
 - **Care model e cel mai bun pentru mine?** (Benchmark): întrebările tale, puse tuturor modelelor alese. Notele vin din cuvintele cerute
   de tine sau de la un model-arbitru și le poți schimba. Un arbitru slab notează slab: alege cel mai bun model pe care îl ai.
+- **Teste de cod pe niveluri** (Benchmark): 12 sarcini Python, de la N1 (ușor) la N6 (greu), verificate cu probe ascunse într-un mediu
+  închis (`bubblewrap`). Rezultatele rămân în `teste_cod.jsonl`, deci poți compara două calculatoare.
+- **Ce model folosesc?** (Benchmark): modelul recomandat pentru cod, conversații și viteză, doar din testele tale. Vitezele măsurate pe
+  alt calculator nu se iau în calcul.
 - **Lucru în lot:** un folder cu poze sau documente și o instrucțiune; rezultatul e un tabel CSV în `loturi/`. Se salvează după fiecare
   fișier, deci poate fi oprit și continuat. Pozele cer un model care vede imagini.
 - **Coada de noapte:** descărcări, teste, loturi și antrenări, una după alta, la ora aleasă. O lucrare nereușită nu le oprește pe
@@ -281,7 +290,8 @@ automată a datelor existente. De pe alt calculator, rămân neschimbate setări
   Ollama), `rag` (Documente), `recommend` (recomandări), `ui` (interfața),
   `interfaces` (filtrul pe interfețe), `face_setup` și `face_run` (instalare, pornire, recomandări pe card), `loading` (bara de încărcare, golirea memoriei),
   `disk` (curățenia pe disc, copierea în Ollama), `usage` (ultima folosire, viteza pe interfață),
-  `assistants`, `sources`, `corrections` și `voice` (chat), `sandbox` (codul din teste), `work`, `batch`, `ranking`, `night` și `work_ui` (lot, clasament, coadă),
+  `assistants`, `sources`, `corrections`, `voice`, `attach` (documente în chat) și `dictate` (chat), `sandbox` și `codetest` (testele de cod), `advice`
+  (recomandări din măsurători), `gpu` (citirea plăcii), `polling`, `work`, `batch`, `ranking`, `night` și `work_ui` (lot, clasament, coadă),
   `tune` (reglaj automat), `updates` (actualizarea HF Lab), `autostart` (pornire automată), `backup` (export / import).
 - `hf_apps.py` (aplicațiile HF), `app_manager.py` (instalare aplicații), `library.py` (HDD / biblioteci).
 - Teste: `.venv/bin/python -m pip install -r requirements-dev.txt` apoi `.venv/bin/python -m pytest -q`

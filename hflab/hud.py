@@ -3,12 +3,11 @@ from pathlib import Path
 from html import escape
 import json
 import re
-import subprocess
 import psutil
 import gradio as gr
 import app_manager as manager
 import library
-from . import local, engine, chat, loading
+from . import local, engine, chat, loading, gpu as _gpu
 from .core import MODELS_DIR, MODEL, human
 
 WEB = Path(__file__).with_name("web")
@@ -51,16 +50,11 @@ def activities():
 
 def telemetry():
     gpu = vram = temp = watts = used = total = None
-    try:
-        row = subprocess.check_output([
-            "nvidia-smi", "--id=0", "--query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw",
-            "--format=csv,noheader,nounits"], text=True, timeout=2)
-        gpu, used, total, temp, watts = [
-            float(x) if re.fullmatch(r'\d+(?:\.\d+)?', x.strip()) else None for x in row.split(",")]
+    row = _gpu.query("utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw", index=0, timeout=2)
+    if row and len(row[0]) == 5:
+        gpu, used, total, temp, watts = map(_gpu.number, row[0])
         if total and used is not None:
             vram = round(100 * used / total, 1)
-    except (OSError, ValueError, subprocess.TimeoutExpired):
-        pass
     memory = psutil.virtual_memory()
     cpu = psutil.cpu_times()
     data = dict(total=sum(cpu[:8]), idle=cpu.idle + getattr(cpu, "iowait", 0),

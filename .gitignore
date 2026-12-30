@@ -11,6 +11,7 @@ comparatii.jsonl
 *.log
 *.part
 quality_results.jsonl
+teste_cod.jsonl
 documente/
 intrebari_calitate.json
 memorie.json

@@ -13,13 +13,13 @@ from datetime import datetime, timedelta
 
 import gradio as gr
 
-from . import batch, downloads, engine as _engine, lora, quality, ranking, tools, work
+from . import batch, codetest, downloads, engine as _engine, lora, quality, ranking, tools, work
 from .confirmation import confirmed
 from .core import BASE, friendly_error
 
 STORE = BASE / "coada.json"
 REPORTS = BASE / "rapoarte"
-KINDS = {"download": "Descărcare", "bench": "Benchmark de viteză", "quality": "Test de calitate", "rank": "Clasament pe întrebările tale",
+KINDS = {"download": "Descărcare", "bench": "Benchmark de viteză", "quality": "Test de calitate", "code": "Teste de cod", "rank": "Clasament pe întrebările tale",
          "batch": "Lucru în lot", "train": "Antrenare LoRA"}
 STATES = {"wait": "în așteptare", "run": "rulează", "done": "gata", "fail": "eșuat", "stop": "oprit"}
 STOP = threading.Event()
@@ -92,6 +92,11 @@ def add_bench(models, prompt, tokens, runs, *settings):
 def add_quality(models, *settings):
     _need(models, "Bifează cel puțin un model.")
     return add("quality", _names(models), {"models": list(models), "settings": list(settings)})
+
+
+def add_code(models, *settings):
+    _need(models, "Alege cel puțin un model.")
+    return add("code", _names(models), {"models": list(models), "settings": list(settings)})
 
 
 def add_rank(models, judge, *settings):
@@ -196,6 +201,8 @@ def execute(job):
         note = _last(tools.run_compare(a["models"], a["prompt"], a["tokens"], a["runs"], *s, progress=lambda *x, **k: None))
     elif job["kind"] == "quality":
         note = _last(quality.ui_quality_compare(a["models"], *s, progress=lambda *x, **k: None))
+    elif job["kind"] == "code":
+        note = _last(codetest.run(a["models"], s))
     elif job["kind"] == "rank":
         note = _last(ranking.run(a["models"], a["judge"], s))
     else:
@@ -292,6 +299,7 @@ def stop():
     STOP.set()
     batch.STOP.set()
     ranking.STOP.set()
+    codetest.STOP.set()
     return "⏹ Opresc lucrarea curentă. Celelalte rămân în așteptare."
 
 

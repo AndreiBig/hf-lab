@@ -217,12 +217,8 @@ def gguf_moe(path):
 
 def gpu_free_bytes():
     """Memoria liberă pe plăcile NVIDIA (suma), din nvidia-smi; 0 dacă nu se poate citi."""
-    try:
-        out = subprocess.run(["nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits"],
-                             capture_output=True, text=True, timeout=5).stdout
-        return sum(float(x) for x in out.split()) * 2 ** 20
-    except Exception:
-        return 0
+    from . import gpu
+    return gpu.memory("free") or 0
 
 
 def placement(path):

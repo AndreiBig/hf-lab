@@ -1,6 +1,5 @@
 """Bara de stare de sus: model încărcat, memorie, descărcare, servere — vizibilă din orice tab."""
 import html
-import subprocess
 import time
 
 import httpx
@@ -10,6 +9,7 @@ from hflab.core import *  # noqa: F401,F403
 import hflab.compare as _compare
 import hflab.downloads as _downloads
 import hflab.engine as _engine
+import hflab.gpu as _gpu
 import hf_apps
 
 _OLLAMA = {"t": 0.0, "models": []}
@@ -17,13 +17,9 @@ _OLLAMA = {"t": 0.0, "models": []}
 
 def gpu_mem():
     """(folosit, total) în octeți, sau None."""
-    try:
-        out = subprocess.run(["nvidia-smi", "--query-gpu=memory.used,memory.total", "--format=csv,noheader,nounits"],
-                             capture_output=True, text=True, timeout=3).stdout.split("\n")[0]
-        used, total = (float(x) * 1024 ** 2 for x in out.split(","))
-        return used, total
-    except Exception:
-        return None
+    row = _gpu.query("memory.used,memory.total", timeout=3)
+    values = [_gpu.number(x) for x in row[0]] if row else []
+    return (values[0] * 1024 ** 2, values[1] * 1024 ** 2) if len(values) == 2 and None not in values and values[1] else None
 
 
 def ollama_loaded(max_age=10):
@@ -64,6 +60,8 @@ def status_html():
     if g:
         used, total = g
         items.append(_item("🎮", f"{_bar(used / total)} VRAM {used / 2 ** 30:.1f}/{total / 2 ** 30:.0f} GB", "memorie placă video"))
+    elif _gpu.problem():
+        items.append(_item("⚠️", f"⚠️ {html.escape(_gpu.problem())}", _gpu.problem()))
     vm = psutil.virtual_memory()
     items.append(_item("🧠", f"{_bar(vm.percent / 100)} RAM {(vm.total - vm.available) / 2 ** 30:.0f}/{vm.total / 2 ** 30:.0f} GB",
                        "memorie RAM"))

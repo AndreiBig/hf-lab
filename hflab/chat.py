@@ -173,6 +173,21 @@ def chat_fn(message, history, api_hist, chat_id, system_prompt, max_new, tempera
         yield history, empty, "", api_hist, chat_id
         return
     note = ""
+    from . import attach as _attach
+    papers = [f for f in files if _attach.is_doc(f)]
+    files = [f for f in files if f not in papers]
+    try:
+        papers = [_attach.keep(f) for f in papers]
+        for m in history:  # pagina trimite înapoi copii temporare; le legăm de cele păstrate
+            if isinstance(m["content"], dict) and _attach.is_doc(m["content"].get("path")) and Path(m["content"]["path"]).exists():
+                m["content"] = {"path": _attach.keep(m["content"]["path"])}
+        for paper in papers:
+            _attach.pages(paper)
+    except (ValueError, OSError) as exc:
+        yield history, message, f"⚠️ {exc}", api_hist, chat_id
+        return
+    if papers and not text:
+        text = "Rezumă documentul: despre ce este și ce e important." if len(papers) == 1 else "Rezumă pe scurt fiecare document."
     content = text
     if files:
         if MODEL["kind"] != "openai":
@@ -202,8 +217,9 @@ def chat_fn(message, history, api_hist, chat_id, system_prompt, max_new, tempera
         content = [{"type": "text", "text": prompt}] + parts
     before_upload = len(history)
     previous_api = api_hist
-    for f in files:
+    for f in papers + files:
         history.append({"role": "user", "content": {"path": f}})
+    papers = [p for p in _attach.in_history(history) if Path(p).exists()]  # și cele trimise mai devreme în conversație
     if text:
         history.append({"role": "user", "content": text})
     remembered = _memory.remember_request(text)
@@ -226,22 +242,31 @@ def chat_fn(message, history, api_hist, chat_id, system_prompt, max_new, tempera
     STOP.clear()
     try:
         yield history, empty, "Pregătesc răspunsul…", api_hist, chat_id
-        api_hist, cnote = compact(api_hist, system, content, max_new)
+        space = ctx_size() - min(int(max_new), ctx_size() // 4) - 400
+        sheets = 0
+        if papers:  # locul documentelor: tot textul lor, dar cel mult ~60% din context
+            sheets = min(sum(len(t) for p in papers for _, t in _attach.pages(p)) + 400 * len(papers), int(space * 1.5))
+        api_hist, cnote = compact(api_hist, system, text + " " * sheets if papers else content, max_new)
         note += cnote
         ask, found = content, []
+        if papers:
+            left = (space - est_tokens([{"content": system}, *api_hist, {"content": content}])) * 2.5
+            extra, said = _attach.context(papers, text, int(max(1500, left)))
+            note += said
+            ask = [{"type": "text", "text": extra}] + content if files else f"{extra}\n\n{content}"
         if kb and text:
             yield history, empty, f"Caut în documente („{kb}”)…", api_hist, chat_id
             previous = next((m["content"] for m in reversed(api_hist) if m["role"] == "user" and isinstance(m["content"], str)), "")
             extra, names = _sources.documents(text, kb, previous)
             found += [names] if names else []
-            ask = [{"type": "text", "text": extra}] + content if files else f"{extra}\n\nÎntrebare: {content}"
+            ask = [{"type": "text", "text": extra}] + ask if files else f"{extra}\n\nÎntrebare: {ask}"
         query = _websearch.asked(text) if online else None  # „caută: …” scris de tine: caut direct
         if query:
             yield history, empty, f"🌐 Caut pe internet: „{query}”…", api_hist, chat_id
             extra, links, said = _sources.web_prompt(query)
             found += [links] if links else []
             note += said
-            ask = [{"type": "text", "text": extra}] + content if files else f"{extra}\n\nÎntrebarea mea: {content}"
+            ask = [{"type": "text", "text": extra}] + ask if files else f"{extra}\n\nÎntrebarea mea: {ask}"
         msgs = ([{"role": "system", "content": system}] if system else []) + api_hist + [{"role": "user", "content": ask}]
         may_search = online and not query
         if online and MODEL["kind"] == "openai":  # răspuns direct: altfel „gândirea” consumă tokenii înainte să caute
@@ -318,7 +343,7 @@ def chat_fn(message, history, api_hist, chat_id, system_prompt, max_new, tempera
         LAST.update({"id": chat_id} if cut else {})
         last_rate = round(n / elapsed, 1) if n and elapsed > 0 else None
         _usage.note_speed(last_rate, n)
-        used = est_tokens([{"role": "system", "content": system}] + api_hist)
+        used = est_tokens(msgs) + len(reply) // 3 if papers else est_tokens([{"role": "system", "content": system}] + api_hist)
         ctx_note = f" · context ~{used:,} / {ctx_size():,}".replace(",", ".")
         yield history, empty, _engine.stats_line(n, ttft, time.time() - started) + ctx_note + note, api_hist, chat_id
     except Exception as e:
@@ -526,6 +551,8 @@ def chat_delete(chat_id):
             f = CHATS_DIR / f"{chat_id}{ext}"
             if f.exists():
                 f.unlink()
+        from . import attach
+        attach.clean()
     return gr.update(choices=chat_list(), value=None), "🗑️ Conversație ștearsă."
 
 
@@ -657,7 +684,7 @@ def correct_reply(history, api_hist, chat_id, system, idx, text, previous):
     if not (text or "").strip():
         raise gr.Error("Răspunsul corectat este gol.", print_exception=False)
     if at and isinstance(history[at - 1]["content"], dict) and history[at - 1]["role"] == "user":
-        raise gr.Error("Răspunsurile despre imagini, audio sau video nu pot fi folosite la antrenare.", print_exception=False)
+        raise gr.Error("Răspunsurile despre fișiere atașate nu pot fi folosite la antrenare.", print_exception=False)
     old = previous or history[idx]["content"]
     history[idx] = {**history[idx], "content": text}
     chat_id = save_chat(chat_id, history, system)

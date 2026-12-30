@@ -2,13 +2,13 @@
 import json
 import platform
 import shutil
-import subprocess
 import time
 import gradio as gr
 import psutil
 
 from hflab.core import *  # noqa: F401,F403
 import hflab.engine as _engine
+import hflab.gpu as _gpu
 import hflab.search as _search
 from .bench_view import board
 
@@ -70,28 +70,33 @@ BENCH_HEADERS = ["data", "model", "motor / device", "disc", "încărcare (s)", "
 BENCH_FILE = BASE / "benchmark_results.jsonl"
 
 
-def bench_load():
-    rows = []
+def bench_records():
+    """Rezultatele așa cum au fost salvate (cu numele calculatorului, la cele noi)."""
+    out = []
     if BENCH_FILE.exists():
         for line in BENCH_FILE.read_text().splitlines():
             try:
                 d = json.loads(line)
-                rows.append([d.get(h, "") for h in BENCH_HEADERS])
-            except Exception:
-                pass
-    return rows
+            except ValueError:
+                continue
+            if isinstance(d, dict):
+                out.append(d)
+    return out
+
+
+def bench_load():
+    return [[d.get(h, "") for h in BENCH_HEADERS] for d in bench_records()]
 
 
 def gpu_used():
+    row = _gpu.query("memory.used,memory.total")
+    values = [_gpu.number(x) for x in row[0]] if row else []
+    if len(values) == 2 and None not in values:
+        return f"{values[0] / 1024:.1f} / {values[1] / 1024:.0f} GB"
     try:
-        out = subprocess.run(["nvidia-smi", "--query-gpu=memory.used,memory.total", "--format=csv,noheader,nounits"],
-                             capture_output=True, text=True, timeout=5).stdout.split("\n")[0]
-        used, total = (float(x) for x in out.split(","))
-        return f"{used / 1024:.1f} / {total / 1024:.0f} GB"
+        free, total = torch_mod().cuda.mem_get_info()
+        return f"{(total - free) / _search.GB:.1f} / {total / _search.GB:.0f} GB"
     except Exception:
-        if cuda_ok():
-            free, total = torch_mod().cuda.mem_get_info()
-            return f"{(total - free) / _search.GB:.1f} / {total / _search.GB:.0f} GB"
         return "-"
 
 
@@ -136,6 +141,7 @@ def _measure(prompt, max_new, runs, load_s=None):
                                  ("💽 HDD" if _engine.on_slow_disk(path) else "SSD") if path else "server",
                                  round(load_s, 1) if load_s else "", int(runs), round(toks), round(ttft, 2),
                                  round(tps, 1), gpu_used(), human(psutil.Process().memory_info().rss)]))
+    d["pc"] = platform.node()
     with open(BENCH_FILE, "a") as f:
         f.write(json.dumps(d, ensure_ascii=False) + "\n")
     from . import usage

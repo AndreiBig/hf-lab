@@ -2,9 +2,50 @@
 import gradio as gr
 
 from .polling import view_timer
-from . import batch, local as _local, night, ranking
+from . import advice, batch, codetest, local as _local, night, ranking
 
 PANEL = ["opsPanel", "opsArea", "benchPanel"]
+
+
+def advice_panel():
+    """Întoarce (cardurile, butoanele pe feluri); încărcarea în chat se leagă în ui.py."""
+    with gr.Column(elem_classes=PANEL, elem_id="advicePanel"):
+        gr.HTML("<h3>Ce model folosesc?</h3><p>Recomandări doar din testele făcute de tine pe acest calculator, pentru modelele instalate.</p>")
+        cards = gr.HTML(advice.view)
+        with gr.Row():
+            buttons = {kind: gr.Button(f"Deschide în chat: {name}") for kind, name in
+                       (("cod", "cod"), ("chat", "conversații"), ("viteza", "rapid"))}
+    return cards, buttons
+
+
+def code_panel(settings, queue):
+    with gr.Column(elem_classes=PANEL, elem_id="codePanel"):
+        gr.HTML("<h3>Teste de cod pe niveluri</h3><p>12 sarcini Python, de la N1 (ușor) la N6 (greu), verificate cu probe ascunse într-un "
+                "mediu închis. Un model poate avea nevoie de la câteva minute la o oră, deci e potrivit pentru coada de noapte. "
+                "Diferențele de o sarcină sau două pot fi întâmplătoare.</p>")
+        models = gr.Dropdown(_local.local_choices(), multiselect=True, label="Modele (gol = modelul încărcat acum)")
+        with gr.Row():
+            go = gr.Button("Pornește testele de cod", variant="primary")
+            halt = gr.Button("Oprește", variant="stop")
+            later = gr.Button("Pune în coada de noapte")
+        note = gr.Markdown()
+        board = gr.HTML(codetest.card())
+        with gr.Accordion("Istoric și sarcinile picate", open=False):
+            history = gr.Dataframe(codetest.rows(), headers=codetest.HEADERS, interactive=False, max_height=320, label="Toate testele")
+            tasks = gr.Dataframe(codetest.details(), headers=codetest.DETAILS, interactive=False, wrap=True, max_height=460,
+                                 label="Ultimul model testat")
+            wipe = gr.Button("Șterge rezultatele", variant="stop")
+        out = [board, history, tasks, note]
+        go.click(lambda m, *s: (yield from codetest.run(m, s)), [models, *settings], out, show_progress="hidden", **queue)
+        halt.click(codetest.stop, None, note)
+        later.click(night.add_code, [models, *settings], note)
+        wipe.click(codetest.clear, gr.State({}), out)
+
+    def refresh(m):
+        found = _local.local_choices()
+        have = {v for _, v in found}
+        return gr.update(choices=found, value=[x for x in m or [] if x in have]), codetest.card(), codetest.rows(), codetest.details()
+    return (refresh, [models], [models, board, history, tasks]), note
 
 
 def ranking_panel(settings, queue):

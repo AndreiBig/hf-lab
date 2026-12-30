@@ -392,13 +392,14 @@ def build_ui():
                                                          show_label=False, buttons=["copy", "copy_all"],
                                                          elem_id="dialog", editable="all",
                                                          placeholder='<div class="studioWelcome"><strong>Cu ce te pot ajuta?</strong>'
-                                                         '<p>Scrie o întrebare sau atașează o imagine, o înregistrare ori un clip unui model compatibil.</p></div>',
+                                                         '<p>Scrie o întrebare sau atașează un document (PDF, Word, text). Un model compatibil primește și imagini, înregistrări sau clipuri.</p></div>',
                                                          **chatbot_kw)
                                     gr.HTML('<div class="mediaGuide"><span>Audio · 60 s</span>'
-                                            '<span>Video · 60 s · până la 4 cadre, fără sunet</span></div>')
+                                            '<span>Video · 60 s · până la 4 cadre, fără sunet</span>'
+                                            '<span>Documente · PDF, Word, text, CSV: trage-le aici și întreabă</span></div>')
                                     gr.HTML((hud.WEB / "recorder.html").read_text(),
                                             js_on_load=(hud.WEB / "recorder.js").read_text())
-                                    msg = gr.MultimodalTextbox(label="Mesaj", show_label=False, file_types=["image", "audio", "video"],
+                                    msg = gr.MultimodalTextbox(label="Mesaj", show_label=False, file_types=["image", "audio", "video", *sorted(_rag.EXTS)],
                                                                sources=["upload"],
                                                                file_count="multiple", elem_id="composer", lines=1,
                                                                max_lines=8, placeholder="Scrie mesajul…",
@@ -406,6 +407,8 @@ def build_ui():
                                     api_hist, chat_id = gr.State([]), gr.State(None)
                                     with gr.Row(elem_id="chatActions"):
                                         chat_stats = gr.Markdown(elem_id="replyStats")
+                                        dictation = gr.HTML('<button type="button" class="sm secondary" aria-pressed="false">Dictează</button>',
+                                                            js_on_load=(hud.WEB / "dictate.js").read_text(), elem_id="dictate")
                                         cont = gr.Button("Continuă răspunsul", size="sm", min_width=170, scale=0, visible=False)
                                         listen = gr.Button("Ascultă", size="sm", min_width=100, scale=0)
                                         retry = gr.Button("Regenerează în chat nou", size="sm", min_width=175, scale=0)
@@ -419,6 +422,11 @@ def build_ui():
                                                     "ocupă 270 MB în `voce/`.")
                                         voice_get = gr.Button("Instalează vocea")
                                     voice_seen = gr.State(None)
+                                    from . import dictate
+                                    with gr.Column(visible=False, elem_id="dictateSetup") as dictate_box:
+                                        gr.Markdown("Dictarea folosește modelul Whisper, pe procesor și fără internet. Se descarcă o singură dată "
+                                                    "circa 1 GB de pe Hugging Face (`openai/whisper-small`).")
+                                        dictate_get = gr.Button("Descarcă Whisper")
                             with gr.Accordion("Export", open=False, elem_id="archive"):
                                 hist_exp = gr.Button("Export Markdown", min_width=132)
                                 hist_file = gr.File(label="Fișier exportat", visible=False)
@@ -467,6 +475,10 @@ def build_ui():
                             for answered in (sent, again):
                                 answered.then(voice.ui_auto, [voice_on, chatbot, voice_seen], [voice_out, chat_stats, voice_seen], **speech)
                             listen.click(voice.ui_listen, chatbot, [voice_out, chat_stats, voice_box, voice_seen], **speech)
+                            dictation.dictate(dictate.ui_dictate, msg, [msg, chat_stats, dictate_box], concurrency_id="dictate",
+                                              concurrency_limit=1, show_progress="hidden").then(
+                                None, js="() => document.dispatchEvent(new Event('lab:dictated'))")
+                            dictate_get.click(dictate.ui_get, None, [chat_stats, dictate_box], show_progress="hidden")
                             voice_on.input(voice.ui_toggle, voice_on, voice_box, show_progress="hidden")
                             voice_get.click(voice.install, None, [chat_stats, voice_box], show_progress="hidden")
                             demo.load(lambda: bool(_prefs.get("voice", False)), None, voice_on, show_progress="hidden")
@@ -879,6 +891,7 @@ def build_ui():
                 from .bench_view import quality_board
                 _rows = _tools.bench_load()
                 b_chart = gr.HTML(_tools.board(_rows), elem_id="raceLive")
+                advice_cards, advice_open = work_ui.advice_panel()
                 queue = dict(concurrency_id="benchmark", concurrency_limit=1)
                 with gr.Column(elem_classes=["opsPanel", "opsArea", "benchPanel"]):
                     gr.HTML('<h3>Test de viteză</h3><p>Modelele rulează succesiv cu același prompt și aceiași parametri.</p>')
@@ -972,6 +985,7 @@ def build_ui():
                     vs_go.click(versus.run, [vs_model, engine, ngl, nctx, threads, numa], [vs_card, q_df, q_det, vs_msg], **queue).then(
                         _quality.quality_speed, None, q_plot)
 
+                code_view, code_note = work_ui.code_panel(machine, queue)
                 views = [work_ui.ranking_panel(machine, queue)]
             with tests_tab, gr.Column(elem_id="batchPane"):
                 views.append(work_ui.batch_panel(machine, queue))
@@ -979,6 +993,10 @@ def build_ui():
                 views.append(work_ui.night_panel())
             with tests_tab:
                 view_entry("teste", "benchPane").enter(vs_open, vs_model, [vs_model, vs_card], show_progress="hidden")
+                view_entry("teste", "benchPane").enter(*code_view, show_progress="hidden").then(
+                    work_ui.advice.view, None, advice_cards, show_progress="hidden")
+                gr.on([b_msg.change, q_msg.change, code_note.change], work_ui.advice.view, None, advice_cards, show_progress="hidden",
+                      trigger_mode="always_last")
                 for pane, view in zip(("benchPane", "batchPane", "nightPane"), views):
                     view_entry("teste", pane).enter(*view, show_progress="hidden")
 
@@ -1344,6 +1362,14 @@ def build_ui():
                     gr.Tabs(selected="testare"), "")
 
         chain_load(act_test.click(to_testare, act_pick, [local_pick, task_pick, tabs, act_msg]).success(lambda: None, None, None))
+        for kind, button in advice_open.items():  # recomandările din Teste
+            def to_recommended(kind=kind):
+                found = work_ui.advice.value(kind)
+                if not found:
+                    raise gr.Error(work_ui.advice.MISSING[kind], print_exception=False)
+                return to_testare(found)
+            chain_load(button.click(to_recommended, None, [local_pick, task_pick, tabs, act_msg]).success(lambda: None, None, None))
+
         def download_view():
             bar, _, _ = _downloads.download_progress(_downloads.DL["seq"])
             ready = _downloads.DL["status"] == "done" and bool(_downloads.last_download_value())

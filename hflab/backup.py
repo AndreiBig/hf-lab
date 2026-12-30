@@ -37,6 +37,7 @@ PARTS = [
     ("benchmark_results.jsonl", "rezultatele Benchmark", True),
     ("benchmark_results.csv", "rezultatele Benchmark (CSV)", True),
     ("quality_results.jsonl", "testele de calitate", True),
+    ("teste_cod.jsonl", "testele de cod pe niveluri", True),
     ("intrebari_calitate.json", "întrebările de calitate", True),
     ("documente", "bazele de documente (pot fi mari)", False),
     ("outputs", "imaginile și fișierele generate (pot fi mari)", False),

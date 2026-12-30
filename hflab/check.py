@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from html import escape
 from pathlib import Path
 
-from . import sandbox
+from . import gpu, sandbox
 
 BASE = Path(__file__).resolve().parent.parent
 TORCH = "https://download.pytorch.org/whl/"
@@ -56,6 +56,8 @@ def _run(cmd, timeout=20, env=None):
 def _cards():
     r = _run(["nvidia-smi", "--query-gpu=name,driver_version,compute_cap,memory.total,memory.free",
               "--format=csv,noheader,nounits"])
+    if r and r.returncode:
+        raise RuntimeError(gpu.explain(r.stdout + r.stderr))
     out = []
     for line in (r.stdout.splitlines() if r and r.returncode == 0 else []):
         try:
@@ -191,7 +193,10 @@ def judge(f):
 
     # --- placa și driverul
     if not card:
-        if f.get("slots"):
+        if f.get("slots") and gpu.MISMATCH in (f.get("errors") or {}).get("cards", ""):
+            add("bad", "Driver NVIDIA", "Driverul a fost actualizat, dar cel vechi încă rulează, deci placa nu se vede.",
+                "Repornește calculatorul. Nu este nevoie să reinstalezi nimic.")
+        elif f.get("slots"):
             add("bad", "Driver NVIDIA", "Placa este montată, dar driverul nu o vede, deci totul ar merge doar pe procesor.",
                 "Instalează driverul din Administratorul de drivere, apoi repornește calculatorul. Pentru Quadro P5000 alege "
                 "seria 580: seriile mai noi nu mai recunosc plăcile Pascal.")
@@ -308,6 +313,8 @@ def judge(f):
         add("ok" if docker == "ok" else "info", "Docker", "Răspunde (pentru Open WebUI)." if docker == "ok" else
             "Nu este instalat. Trebuie doar pentru Open WebUI.")
     for name, error in (f.get("errors") or {}).items():
+        if gpu.MISMATCH in error:
+            continue  # spus deja la driver
         if name != "torch":
             add("warn", f"Verificare neterminată: {name}", error)
     return sorted(out, key=lambda row: ("bad", "warn", "ok", "info").index(row[0]))

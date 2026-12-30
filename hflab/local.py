@@ -5,7 +5,6 @@ import os
 import platform
 import re
 import shutil
-import subprocess
 import threading
 import time
 from pathlib import Path
@@ -89,13 +88,11 @@ _MEM = {}
 def mem_totals():
     """(VRAM, RAM) totale, în octeți; citite o singură dată."""
     if not _MEM:
-        vram = 0
-        try:
-            out = subprocess.run(["nvidia-smi", "--query-gpu=memory.total", "--format=csv,noheader,nounits"],
-                                 capture_output=True, text=True, timeout=5).stdout.split("\n")[0]
-            vram = float(out) * 1024 ** 2
-        except Exception:
-            pass
+        from . import gpu
+        row = gpu.query("memory.total")
+        vram = (gpu.number(row[0][0]) or 0) * 1024 ** 2 if row else 0
+        if gpu.problem():  # placa există, dar nu răspunde acum: nu ține minte că ar lipsi
+            return vram, psutil.virtual_memory().total
         _MEM.update(vram=vram, ram=psutil.virtual_memory().total)
     return _MEM["vram"], _MEM["ram"]
 

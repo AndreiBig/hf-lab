@@ -3,7 +3,6 @@ import json
 import os
 import re
 import shutil
-import subprocess
 import time
 from pathlib import Path
 
@@ -123,12 +122,8 @@ def context_status():
 # ----------------------------------------------------------------------------- memorie placă video
 def gpu_free():
     """Memoria liberă pe placa cea mai liberă (octeți), sau None fără NVIDIA."""
-    try:
-        out = subprocess.run(["nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits"],
-                             capture_output=True, text=True, timeout=5).stdout.split()
-        return sum(float(x) for x in out) * 1024 ** 2 if out else None
-    except Exception:
-        return None
+    from . import gpu
+    return gpu.memory("free")
 
 
 def make_room(size, enabled=True):
