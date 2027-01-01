@@ -1,6 +1,6 @@
 #flight{--edge:color-mix(in srgb,var(--a) 25%,#101b33);color:#eaf6ff}
 #flight .reactor{position:relative;overflow:hidden;border-radius:20px;border:1px solid var(--edge);background:radial-gradient(ellipse at 68% 47%,color-mix(in srgb,var(--b) 24%,#030714),#030713 70%);height:clamp(360px,30vw,470px);isolation:isolate}
-#flight canvas{position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
+#flight .reactor>canvas{position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
 #flight .flightTop,#flight .flightLabel,#flight .flightTop button,#flight .flightTop span{display:flex;align-items:center;justify-content:space-between;gap:8px}
 #flight .flightTop{position:absolute;inset:20px 3% auto;color:var(--a);font:600 11px var(--mono);letter-spacing:2px}
 #flight .flightTop i{width:7px;height:7px;background:var(--a);border-radius:50%;box-shadow:0 0 13px var(--a)}

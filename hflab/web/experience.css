@@ -48,7 +48,9 @@ body.cinema #dialog{height:60dvh!important;max-height:none!important}
 .nodeDetails .trace{display:flex;gap:3px;align-items:end;height:40px;margin-top:10px}
 .trace i{background:linear-gradient(var(--beam),transparent);flex:1;max-width:10px;border-radius:2px;min-height:2px}
 @media(prefers-reduced-motion:no-preference){
- html:not(.eco) #sections .tabitem:not([hidden]){animation:labPageIn .16s ease-out}
+ /* Keep the page in its final position. Project the entrance glow across
+    the current title instead of compositing a full scrolling surface. */
+ html[data-effects=on] #mast b{transition:color .1s ease-out}
  html:not(.eco) #dialog .message{animation:labReveal .22s ease-out}
  html:not(.eco) #sections article.unit:hover{transform:perspective(850px) rotateX(var(--tiltX,0deg)) rotateY(var(--tiltY,0deg)) translateY(-2px)}
  html:not(.eco) .fluxRing{animation:labFlux var(--rate,8s) linear infinite}
@@ -98,5 +100,3 @@ body.cinema:has(#cinemaToggle[aria-pressed=true]) #exitCinema{display:none}
 #studio .voiceCapture meter{flex:1 1 100%;height:12px;accent-color:var(--a)}
 #studio .voiceCapture small{color:#c3d6e8;font:12px/1.45 system-ui;flex:1 1 100%}
 #studio .voiceCapture :is([hidden],small:empty){display:none!important}
-
-@keyframes labPageIn{from{opacity:.82;transform:translateY(4px)}}

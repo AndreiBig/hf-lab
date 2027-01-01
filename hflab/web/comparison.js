@@ -11,6 +11,11 @@ function watchPair(){
     const now=performance.now()
     const counts=[a,b].map((node,i)=>{
       const side=i?'B':'A'
+      const face=lab.querySelector('.face'+side)
+      if(face){
+        const mood=node.dataset.live==='1'?'thinking':Number(node.dataset.length)>0?'happy':'calm'
+        if(face.dataset.mood!==mood)face.dataset.mood=mood
+      }
       let elapsed=node.dataset.elapsed
       if(node.dataset.live==='1'){
         if(!clocks.has(node))clocks.set(node,now-1000*Number(elapsed))

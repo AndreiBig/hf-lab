@@ -611,7 +611,7 @@ def stream_generate(messages, max_new, temperature, top_p, info=None, model=None
                 yield text, n, ttft
         return
 
-    from transformers import TextIteratorStreamer
+    from transformers import TextIteratorStreamer, StoppingCriteriaList
     tok, model = M["tok"], M["obj"]
     if getattr(tok, "chat_template", None):
         inputs = tok.apply_chat_template(messages, add_generation_prompt=True, return_tensors="pt", return_dict=True,
@@ -629,10 +629,14 @@ def stream_generate(messages, max_new, temperature, top_p, info=None, model=None
     else:
         gen_kw.update(do_sample=False)
     holder = {}
+    cancelled = threading.Event()
+    gen_kw["stopping_criteria"] = StoppingCriteriaList([lambda *args, **kw: cancelled.is_set()])
 
     def run():
         try:
-            holder["out"] = model.generate(**gen_kw)
+            # Inference mode is thread-local. Don't keep the GPU result alive in the UI.
+            with torch_mod().inference_mode():
+                holder["count"] = int(model.generate(**gen_kw).shape[1] - in_len)
         except Exception as e:  # noqa
             holder["err"] = e
             streamer.end()
@@ -640,15 +644,18 @@ def stream_generate(messages, max_new, temperature, top_p, info=None, model=None
     th = threading.Thread(target=run)
     th.start()
     text = ""
-    for piece in streamer:
-        if piece and ttft is None:
-            ttft = time.time() - t0
-        text += piece
-        yield text, None, ttft
-    th.join()
+    try:
+        for piece in streamer:
+            if piece and ttft is None:
+                ttft = time.time() - t0
+            text += piece
+            yield text, None, ttft
+    finally:
+        cancelled.set()
+        th.join()
     if "err" in holder:
         raise holder["err"]
-    made = int(holder["out"].shape[1] - in_len)
+    made = holder["count"]
     info["finish"] = "length" if made >= int(max_new) else "stop"
     yield text, made, ttft
 

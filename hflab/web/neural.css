@@ -1,0 +1,132 @@
+/* Shared glass controls */
+#nxBar,#nxPanel,#nxMonitor,.nxChatTop,#nxChat,#nxUnpin,#nxGrip,#library .nxSpace{
+ color:#effaff;font:14px/1.45 system-ui;box-sizing:border-box;
+ --nxTint:color-mix(in srgb,var(--a) 10%,transparent);
+ --nxDark:color-mix(in srgb,var(--void) 94%,var(--b))
+}
+#nxBar,#nxPanel,#nxChat,#library .nxSpace,#nxUnpin{
+ background:linear-gradient(115deg,var(--nxTint),transparent 40%,color-mix(in srgb,var(--b) 12%,transparent)),var(--nxDark);
+ border:1px solid color-mix(in srgb,var(--a) 32%,#101930);border-radius:19px;
+ box-shadow:inset 0 1px #ffffff20,inset 0 -18px 55px #01051938,0 12px 40px #0003
+}
+#nxBar,.nxChatTop,#nxPanel header,#nxPanel nav,#nxView section,#nxMonitor,#nxPlayer,#nxBar b{
+ display:flex;align-items:center;gap:8px;flex-wrap:wrap
+}
+#nxBar{margin:0 0 14px;padding:8px 12px}
+#nxBar b,#nxPanel header,#nxView small,.nxSky header,.nxPlanet small{
+ color:var(--a);font:700 11px var(--mono);letter-spacing:2px
+}
+#nxBar b{margin-right:auto}
+#nxBar svg,#nxPanel svg,#nxToggle svg{color:var(--a);flex:none}
+#nxBar button,#nxPanel button,#nxMonitor button,.nxChatTop button,#nxUnpin,#boot button,#library .nxSpace button{
+ display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;
+ color:#d5e5fb;background:linear-gradient(#ffffff09,#ffffff03);border:1px solid var(--line);
+ border-radius:12px;padding:9px 13px;font:550 13px system-ui;transition:box-shadow .16s,border-color .16s
+}
+#nxBar button:last-child,#nxPanel nav button[aria-pressed=true],#library .nxGalaxySwitch[aria-pressed=true]{
+ color:var(--a);background:var(--nxTint,var(--line));border-color:var(--a)
+}
+#nxBar button:hover,#nxPanel button:hover,#nxMonitor button:hover,#library .nxSpace button:hover{
+ background:radial-gradient(100px circle at var(--mx,50%) var(--my,50%),#ffffff26,transparent),var(--nxTint);
+ border-color:var(--a);box-shadow:inset 0 1px #fff5,0 0 16px var(--nxTint);color:white
+}
+html[data-effects=on] #sections :is(.nodeCard,.dock,.unit,.sysUnit,.prefCard,.labBanner):hover{
+ background-image:radial-gradient(240px circle at var(--mx,50%) var(--my,50%),#ffffff17,transparent),linear-gradient(135deg,color-mix(in srgb,var(--a) 10%,var(--void)),var(--void) 65%,color-mix(in srgb,var(--b) 12%,var(--void)));
+ border-color:color-mix(in srgb,var(--a) 65%,white 10%);box-shadow:inset 0 1px #fff4,0 12px 24px #0004
+}
+#nxPanel,#nxChat{
+ position:fixed!important;z-index:1250;right:24px;bottom:80px;width:min(460px,96vw);
+ min-width:min(330px,96vw)!important;max-width:96vw!important;max-height:85dvh!important;min-height:180px;
+ overflow:auto!important;resize:both;padding:16px!important;box-shadow:0 22px 75px #000b,inset 0 1px #ffffff28
+}
+#nxPanel:not([hidden]),body.nxMini #nxChat{display:flex!important;flex-direction:column;gap:13px}
+body:not(.nxMini) #nxChat,#nxPanel[hidden],#nxPlayer[hidden],#nxGrip[hidden],#nxUnpin[hidden]{display:none!important}
+#nxPanel header,.nxChatTop{cursor:move;touch-action:none;user-select:none;flex:none}
+#nxPanel header button,.nxChatTop button{margin-left:auto}
+#nxPanel header button{font-size:20px;padding:3px 11px}
+#nxPanel nav button{flex:1;padding:8px 4px;font-size:12px}
+#nxView{overflow:auto;min-height:70px;display:flex;flex-direction:column;gap:9px;padding:2px 6px 6px 0}
+#nxView>*{flex:none}
+#nxView strong{overflow-wrap:anywhere;font-size:17px}
+#nxView small{margin-top:7px}
+#nxView section button{flex:1}
+#nxView .nxEvent{position:relative;display:flex;justify-content:flex-start;align-items:center;padding:11px 8px;gap:12px;text-align:left;border-left:2px solid var(--a);background:linear-gradient(90deg,var(--nxTint),transparent)}
+.nxEvent time,#nxThermal,#nxPlayer time{color:var(--a);font:12px var(--mono)}
+#nxMeters{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;padding:14px;background:#0003;border-radius:12px;font:12px var(--mono)}
+#nxMeters b{float:right;color:var(--a)}
+#nxMeters progress{display:block;width:100%;height:6px;margin-top:8px;accent-color:var(--a)}
+#nxMonitor{margin-top:10px;justify-content:space-between}
+#nxMonitor button{font-size:12px;padding:6px 9px}
+#nxPlayer{width:100%}
+#nxPlayer input{flex:1;min-width:80px;accent-color:var(--a)}
+#liveIsland[data-hot=true] #nxThermal{color:#ff837d}
+#nxReplies{max-height:32dvh;overflow:auto!important}
+#nxReplies p{padding:9px 12px;background:#ffffff09;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:12px;margin:6px}
+#nxReplies .nx-user{margin-left:15%;background:var(--nxTint)}
+#nxReplies .nx-assistant{border-left:2px solid var(--a)}
+@media(min-width:1050px){
+ html body.nxSplit .gradio-container{padding-right:calc(var(--nxWidth) + 32px)!important}
+ body.nxSplit #sections .tabitem.nxPinned{position:fixed!important;display:flex!important;flex-direction:column;inset:106px 10px 12px auto!important;width:calc(var(--nxWidth) - 16px)!important;height:auto!important;overflow:auto!important;z-index:35;visibility:visible!important;background:var(--void);padding:12px!important;border:1px solid var(--line);border-radius:15px}
+ #nxGrip{position:fixed;right:var(--nxWidth);width:10px;top:106px;bottom:14px;cursor:col-resize;touch-action:none;background:linear-gradient(transparent,var(--a),transparent) center/2px 100% no-repeat;z-index:100}
+ #nxUnpin{position:fixed;right:20px;top:64px;z-index:101;background:var(--void)}
+}
+#library .vault.galaxyOpen .units{display:none!important}
+#library .nxSpace{display:grid;grid-template-columns:minmax(0,1fr) minmax(245px,29%);overflow:hidden;margin:16px 0;--nxTint:color-mix(in srgb,var(--planet) 10%,transparent)}
+.nxSky{position:relative;min-height:440px;background:radial-gradient(ellipse at center,#1d2459,#030618 72%)}
+.nxSky canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+.nxSky canvas:active{cursor:grabbing}
+.nxSky header,#library .nxSky footer,.nxPlanet nav{display:flex!important;justify-content:space-between;align-items:center}
+.nxSky header,#library .nxSky footer{position:absolute;inset:15px 18px auto;pointer-events:none;color:#ccd6ff}
+.nxSky header button{pointer-events:auto}
+#library .nxSky footer{inset:auto 0 15px;justify-content:center;font:12px var(--mono)}
+#library .nxPlanet{min-width:0;padding:20px;display:flex;flex-direction:column;gap:12px;background:linear-gradient(130deg,var(--nxTint),transparent)}
+#library .nxPlanet h3{margin:0;font:650 19px/1.3 system-ui;overflow-wrap:anywhere;color:white}
+#library .nxPlanet small,.nxPlanet nav{color:var(--planet)}
+.nxSpec{font:12px/1.5 var(--mono);color:#bfcee6}
+.nxOps{display:flex;flex-wrap:wrap;gap:6px}
+#library .nxOps button{padding:9px}
+.nxIndex{max-height:195px;overflow:auto}
+#library .nxIndex button{width:100%;justify-content:flex-start;overflow-wrap:anywhere;text-align:left;border-color:transparent}
+.nxIndex button:before{content:'';flex:none;width:8px;height:8px;border-radius:100%;background:var(--planet);box-shadow:0 0 10px var(--planet)}
+#library .nxIndex button[aria-pressed=true]{color:var(--planet);border-color:currentColor;background:#ffffff0b}
+@container(max-width:680px){#library .nxSpace{grid-template-columns:1fr}.nxSky{min-height:320px}}
+@media(max-width:720px){#nxBar b{display:none}#nxBar button{flex:auto;font-size:12px;padding:7px}#nxBar button svg{width:15px}#nxChat,#nxPanel{right:2vw;bottom:8dvh}}
+#boot{flex-direction:column;background:radial-gradient(ellipse at center,color-mix(in srgb,var(--b) 22%,var(--void)),var(--void) 65%)}
+#boot svg{width:108px;height:108px;filter:drop-shadow(0 0 17px var(--a));animation:spin 4s linear infinite}
+#boot small{font-size:11px;letter-spacing:2px}
+#boot button{pointer-events:auto}
+#nxAura{position:fixed;inset:0;pointer-events:none;z-index:0;background:radial-gradient(ellipse at 68% 0%,var(--scene,transparent),transparent 65%)}
+#nxAura[data-scene=hot]{--scene:#f431314d}
+#nxAura[data-scene=training]{--scene:#ef941c44}
+#nxAura[data-scene=code]{--scene:#1677ff55}
+#nxAura[data-scene=image]{background:linear-gradient(125deg,#d123fd30,transparent,#29e4ff30)}
+#nxAura[data-scene=bench]{--scene:#10ffbf35}
+#nxAura[data-scene=voice]{background:repeating-radial-gradient(ellipse at 53% 120%,transparent 0 52px,#6de1ff10 56px,transparent 58px)}
+@media(prefers-reduced-motion:no-preference){
+ html[data-effects=on] #nxBar b svg{animation:spin 14s linear infinite}
+ html[data-effects=on] .portrait :is(.miloGaze,.nxIris){translate:var(--gx,0px) var(--gy,0px);transition:translate .13s ease-out}
+ html[data-effects=on] .nxIris{transform-origin:130px 104px;animation:nxBlink 5s infinite;scale:calc(1 + var(--level,0)*.32)}
+ .nxSmile{transform-origin:130px 118px;scale:1 calc(1 + var(--level,0)*2)}
+ #pairLab:has([data-live="1"]) .faceA .miloGaze{translate:5px 0!important}
+ #pairLab:has([data-live="1"]) .faceB .nxIris{translate:-5px 0!important}
+ @keyframes nxBlink{0%,91%,95%,100%{transform:scaleY(1)}93%{transform:scaleY(.06)}}
+}
+/* A narrow workspace has the same constraints as a mobile chat. */
+body.nxSplit #studio #chatShell{flex-wrap:wrap}
+body.nxSplit #studio #chatSide{max-width:none;width:100%}
+body.nxSplit #chatNav{max-height:150px}
+body.nxSplit #studio #chatTools{flex-wrap:wrap}
+body.nxSplit #studio #chatTools button{min-width:110px!important;font-size:12px}
+body.nxSplit #studio #chatTools .block{min-width:120px!important}
+body.nxSplit #studio .modeHead{white-space:normal;font-size:14px}
+body.nxSplit #sections .tabitem:not(.nxPinned){max-width:100%;overflow-x:auto}
+#library .nxSpace button[hidden]{display:none}
+#nxPanel,#nxChat{overscroll-behavior:contain}
+#nxChat>*{flex-shrink:0}
+#nxBar button:focus-visible,#nxPanel button:focus-visible,#nxGrip:focus-visible,.nxSky canvas:focus-visible{outline:2px solid var(--a);outline-offset:-2px}
+@media(min-width:761px){#nxChat,#nxPanel{right:74px}}
+.nxChatTop b{flex:1;min-width:0;overflow-wrap:anywhere}
+@media(max-width:760px){
+ #nxPanel,#nxChat{width:calc(100% - 24px);min-width:min(310px,calc(100% - 24px))!important;max-width:calc(100% - 24px)!important;right:12px}
+ #library .nxSky footer{font-size:11px;text-align:center;line-height:1.5;padding-inline:12px}
+}

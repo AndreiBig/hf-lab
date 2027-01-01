@@ -32,12 +32,15 @@ function paintVoice(peak, samples){
     }
     pen.stroke()
 }
-const resizeScope=new ResizeObserver(()=>{
-    scope.width=Math.max(460,scope.clientWidth*2)
+let scopeVisible=false
+const resizeScope=new ResizeObserver(([entry])=>{
+    scopeVisible=entry.contentRect.width>0
+    if(!scopeVisible)return
+    scope.width=Math.max(460,entry.contentRect.width*2)
     paintVoice(0)
 })
 resizeScope.observe(scope)
-const themeScope=new MutationObserver(()=>paintVoice(0))
+const themeScope=new MutationObserver(()=>{if(scopeVisible)paintVoice(0)})
 themeScope.observe(document.documentElement,{attributes:true,attributeFilter:['data-lab']})
 const devices=navigator.mediaDevices
 const source=panel.closest('#mediaStudio')?'#speechClip':'#composer'
@@ -162,13 +165,24 @@ function stopOnHide(){
     if(document.hidden&&current)finish(true)
 }
 document.addEventListener('visibilitychange',stopOnHide)
-const visibility=new ResizeObserver(()=>{if(!panel.offsetWidth&&current)finish(true)})
+// The recorder is mounted with the page shell. Discover devices only
+// when this particular recorder becomes visible, without requesting access.
+let visible=false
+const visibility=new ResizeObserver(([entry])=>{
+    const shown=entry.contentRect.width>0
+    if(shown===visible)return
+    visible=shown
+    if(!shown){
+        devices?.removeEventListener('devicechange',listInputs)
+        if(current)finish(true)
+    }else if(devices?.getUserMedia&&window.MediaRecorder){
+        devices.addEventListener('devicechange',listInputs)
+        listInputs()
+    }
+})
 visibility.observe(panel)
 if(!devices?.getUserMedia||!window.MediaRecorder){
     start.disabled=true
     status.textContent='Înregistrarea necesită localhost sau HTTPS și un browser compatibil.'
-}else{
-    listInputs()
-    devices.addEventListener('devicechange',listInputs)
 }
 return ()=>{document.removeEventListener('visibilitychange',stopOnHide);resizeScope.disconnect();themeScope.disconnect();disposed=true;finish(true);visibility.disconnect();devices?.removeEventListener('devicechange',listInputs)}

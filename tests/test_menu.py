@@ -36,6 +36,15 @@ def test_menu_order_and_sections(blocks):
         assert tab is None or where[elem] == tab, elem
 
 
+def test_destinations_mount_before_first_selection(blocks):
+    # The tab strip routes requests. Putting the controls back inside gr.Tab
+    # would defer construction of the whole page to the user's first click.
+    panels = [b for b in blocks if "labView" in (getattr(b, "elem_classes", None) or [])]
+    assert [b.elem_id for b in panels] == [f"view-{key}" for key in IDS if key != "dashboard"]
+    assert all(b.children and b.parent.elem_id == "sections" for b in panels)
+    assert all(not b.children for b in blocks if isinstance(b, gr.Tab) and b.id != "dashboard")
+
+
 def test_every_link_leads_somewhere(blocks):
     panes = {b.elem_id for b in blocks if str(getattr(b, "elem_id", "")).endswith("Pane")}
     source = Path(ui.__file__).read_text()

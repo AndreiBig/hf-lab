@@ -28,15 +28,22 @@ function organize() {
         card.hidden = (filter !== 'all' && card.dataset.place !== filter) || !matches(card)
     })
     root.querySelector('.noResults').hidden = cards.some(c => !c.hidden)
+    syncGalaxy(root,cards.filter(c=>!c.hidden))
 }
 element.addEventListener('input',e=>{
     if(e.target.matches('input')) query=e.target.value
-    if(e.target.matches('select')) order=e.target.value
+    if(e.target.matches('.vaultBar select')) order=e.target.value
     organize()
 })
 element.addEventListener('click',e=>{
     const button=e.target.closest('button')
     if(!button)return
+    if(button.matches('.nxGalaxySwitch')){
+        galaxyMode=!galaxyMode
+        localStorage.setItem('lab.galaxy',String(+galaxyMode))
+        organize()
+        return
+    }
     if(button.dataset.filter){filter=button.dataset.filter; organize(); return}
     const action = button.dataset.op
     if(button.dataset.ask&&!button.dataset.asked){ // prima apăsare arată cât spațiu ocupă copia
@@ -53,3 +60,5 @@ element.addEventListener('click',e=>{
 })
 watch('value',organize)
 organize()
+
+return ()=>endGalaxy()

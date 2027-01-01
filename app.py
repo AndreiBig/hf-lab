@@ -46,4 +46,7 @@ if __name__ == "__main__":
                             head=guard + "<style>" + (ui.hud.WEB / "responsive.css").read_text() + (ui.hud.WEB / "experience.css").read_text()
                                  + (ui.hud.WEB / "menu.css").read_text() + (ui.hud.WEB / "buttons.css").read_text()
                                  + (ui.hud.WEB / "layout.css").read_text()
-                                 + (ui.hud.WEB / "aurora.css").read_text() + (ui.hud.WEB / "cinematic.css").read_text() + "</style>")
+                                 + (ui.hud.WEB / "aurora.css").read_text() + (ui.hud.WEB / "cinematic.css").read_text()
+                                 + (ui.hud.WEB / "neural.css").read_text()
+                                 + (ui.hud.WEB / "projections.css").read_text()
+                                 + (ui.hud.WEB / "orbital.css").read_text() + "</style>")

@@ -37,6 +37,7 @@ def test_ordered_frames(tmp_path, ffmpeg):
     from PIL import Image
     assert len(urls) == 1 and "4 cadre în ordine · fără sunet" in label
     with Image.open(io.BytesIO(base64.b64decode(urls[0].split(",")[1]))) as sheet:
+        assert sheet.size == (144, 200)  # Keep the original 64x64 frames plus margins.
         for x in (sheet.width // 4, sheet.width * 3 // 4):
             assert sheet.getpixel((x, sheet.height // 4))[0] > 220
             assert sheet.getpixel((x, sheet.height * 3 // 4))[2] > 220
@@ -148,3 +149,46 @@ def test_preprocess_recording(tmp_path, ffmpeg):
     samples = media.speech_samples(path)
     assert 16000 < len(samples) < 48000
     assert 0 < abs(samples).max() < 1
+
+
+def test_whisper_short_clip_beam_budget(monkeypatch):
+    from hflab import tools
+    from unittest.mock import Mock
+    pipe = Mock(return_value={"text": "Bună ziua"}, device="cuda:0")
+    pipe.model.config.model_type = "whisper"
+    pipe.model.generation_config.is_multilingual = True
+    for key, value in dict(task="automatic-speech-recognition", kind="hf-pipe", obj=pipe).items():
+        monkeypatch.setitem(tools.MODEL, key, value)
+    for width, seconds, beams in [(768, 5, 2), (512, 5, 3), (768, 31, 3)]:
+        pipe.model.config.d_model = width
+        monkeypatch.setattr(media, "speech_samples", lambda path: range(seconds * 16000))
+        tools.run_generic("", "", None, "test.wav", "ro", True)
+        assert pipe.call_args.kwargs["generate_kwargs"]["num_beams"] == beams
+
+
+def test_closing_chat_stream_stops_worker():
+    from types import SimpleNamespace
+    import threading
+    import torch
+    from hflab import engine
+
+    stopped = threading.Event()
+
+    def generate(streamer, stopping_criteria, **kwargs):
+        assert torch.is_inference_mode_enabled()
+        streamer.on_finalized_text("first")
+        for _ in range(500):
+            if stopping_criteria[0]():
+                stopped.set()
+                break
+            stopped.wait(.002)
+        streamer.on_finalized_text("", stream_end=True)
+        return torch.zeros((1, 2))
+
+    model = SimpleNamespace(device="cpu", generate=generate)
+    tok = SimpleNamespace(chat_template=True, pad_token_id=1,
+                          apply_chat_template=lambda *a, **k: {"input_ids": torch.ones((1, 1))})
+    stream = engine.stream_generate([], 128, 0, 1, model=dict(kind="hf-chat", tok=tok, obj=model))
+    assert next(stream)[0] == "first"
+    stream.close()
+    assert stopped.is_set()

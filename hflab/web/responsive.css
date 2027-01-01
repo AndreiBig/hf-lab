@@ -286,3 +286,13 @@ html[data-lab=NEBULA] body::before{background:radial-gradient(ellipse at 60% 20%
 
 html.eco #liveIsland *,html.eco #liveIsland,html.eco body::before{animation:none!important;transition:none!important}
 @media(prefers-reduced-motion:reduce){html[data-lab] body::before,#liveIsland{animation:none!important;transition:none!important}}
+
+/* Allow subnavigation to fit narrow and pinned views. */
+#sections .lookTabs{box-sizing:border-box;max-width:100%;flex-wrap:wrap}
+#sections .labView .lookTabs button{flex:1 1 auto;min-width:0;white-space:normal}
+@media(max-width:760px){
+ html body.dark .gradio-container{padding-inline:0!important}
+ html body.dark .gradio-container .contain{box-sizing:border-box;width:100%;margin-inline:0!important}
+ #sections .labView .lookTabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
+ #sections .labView .lookTabs button{padding:9px 5px;min-height:44px;font-size:13px}
+}

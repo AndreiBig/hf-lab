@@ -1,0 +1,109 @@
+#flight{position:relative}
+#flight .flightTop .infinityLaunch{color:var(--a);border-color:var(--line)}
+#flight .planetList{display:none}
+#flight [data-scene=universe] .planetList{
+ display:block;width:94%;max-width:310px;margin:12px 0 0;padding:7px 10px;
+ border:1px solid var(--line);border-radius:11px;background:#081428;color:#e0fcff;
+ font:12px var(--mono);text-overflow:ellipsis;cursor:pointer
+}
+#flight .reactor.tight[data-scene=universe] h1{display:none}
+#flight .tight .planetList{margin:6px auto 0}
+#flight .projectionModes button:not([aria-pressed=true]) span{display:none}
+#flight .projectionModes button{min-height:32px;min-width:32px}
+#flight .projectionModes button[aria-pressed=true]{color:white}
+#flight [data-scene=universe] .spinGlobe{width:37%!important}
+#flight .tight[data-scene=universe] .spinGlobe{width:68%!important}
+#flight #energyPaths{position:absolute;width:100%;height:100%;inset:0;pointer-events:none;z-index:2;fill:none;stroke:var(--a);stroke-width:1}
+#energyPaths path{opacity:.16}
+#energyPaths .packet{stroke-dasharray:6 94;opacity:.5;stroke-width:2}
+#flight[data-flow=idle] #energyPaths{display:none}
+html[data-effects=on] #flight[data-flow=live] #energyPaths .packet{animation:energyTravel var(--flowTime) linear infinite;opacity:.97;filter:drop-shadow(0 0 4px var(--a))}
+@keyframes energyTravel{to{stroke-dashoffset:-100}}
+#labStage.infinity .stageMeters{visibility:hidden;pointer-events:none}
+#labStage.infinity section{overflow:hidden;background:radial-gradient(ellipse at 50% 44%,color-mix(in srgb,var(--b) 18%,transparent),transparent 65%)}
+#labStage.infinity header strong:after{content:" / INFINITY";color:#fff;font-size:11px}
+#labStage.infinity .stageTitle{pointer-events:none}
+#labStage.infinity .stageTitle strong{font-size:clamp(15px,2vw,27px)}
+#orbitWheel{
+ width:min(94vw,86dvh,475px);aspect-ratio:1;max-width:none;max-height:none;box-sizing:border-box;
+ border-radius:50%;border:1px solid var(--line);margin:auto;padding:0;
+ background:repeating-radial-gradient(circle,#0000 0 15%,var(--line) 15.2%,#0000 15.5%),radial-gradient(circle,#101e39,#040a18 67%,var(--line));
+ box-shadow:inset 0 0 40px var(--line),0 0 45px #000b;perspective:780px
+}
+#orbitWheel::backdrop{background:#010410c9;backdrop-filter:blur(7px)}
+#orbitWheel button{
+ position:absolute;translate:-50% -50%;width:23%;height:18%;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:4px;
+ background:linear-gradient(140deg,#1c3251ed,#061020);color:#e4faff;border:1px solid var(--line);
+ border-radius:26%;cursor:pointer;font:600 clamp(10px,2.7vw,13px) system-ui;transition:transform .19s,box-shadow .19s
+}
+#orbitWheel button svg{color:var(--a);width:24px;height:24px}
+#orbitWheel button:last-child{left:50%;top:50%;width:23%;height:23%;border-radius:50%;background:radial-gradient(circle,var(--line),#041025);color:white}
+#orbitWheel button:is(:hover,:focus-visible){transform:translateZ(38px) rotateX(-8deg);box-shadow:0 0 24px var(--line);border-color:var(--a);outline:1px solid var(--a)}
+#quickDock #orbitTrigger{box-shadow:inset 0 0 12px var(--line)}
+@media(prefers-reduced-motion:no-preference){
+ html[data-effects=on] #orbitWheel[open]{animation:wheelReveal .28s ease-out}
+ html[data-effects=on] #sections :is(.sceneHero,.nodeCard,.faceCard,.prefCard,.sysUnit,.dock,.metrics article,.unit){
+    box-shadow:inset 0 1px 0 #ffffff26,inset 1px 0 0 #bcfaff0d,0 8px 26px #0002;
+ }
+ html[data-effects=on] #sections :is(.sceneHero,.nodeCard,.faceCard,.sysUnit,.dock,.metrics article,.unit):hover{
+    border-color:var(--beam,var(--a));box-shadow:inset 0 1px 0 #ffffff60,inset 0 0 24px var(--line),0 10px 24px #0005
+ }
+ html[data-effects=on] #sections .sceneHero:after{
+   content:"";position:absolute;inset:0;pointer-events:none;
+   background:radial-gradient(210px 130px at var(--mx,78%) var(--my,0%),#d3ffff1a,transparent),linear-gradient(114deg,transparent 58%,#ffffff0d 61%,transparent 71%)
+ }
+ html[data-effects=on] #sections :is(.sceneLens,.facePick) canvas{transition:scale .28s}
+ html[data-effects=on] #sections :is(.sceneLens,.facePick):hover canvas{scale:1.04}
+ html[data-effects=on] .portrait[data-mood=thinking] .nxSmile{scale:.68 .22}
+ html[data-effects=on] .portrait[data-mood=thinking] .miloBlink{transform-origin:130px 103px;scale:1 .72}
+ html[data-effects=on] .portrait[data-mood=happy] .nxSmile{scale:1.38 1.65}
+ html[data-effects=on] .portrait[data-mood=happy] .lyraPulse{filter:drop-shadow(0 0 11px var(--a));scale:1.13;transform-origin:center}
+ html[data-effects=on] .portrait :is(.nxSmile,.lyraPulse){transition:scale .18s,filter .23s}
+}
+@keyframes wheelReveal{from{opacity:0;transform:scale(.72) rotate(-17deg)}}
+#boot{background:radial-gradient(ellipse at center,#040b1cf7,#02050ee8 64%,#01030a96);animation:bootMaterialize 1.6s ease-out forwards}
+#boot .bootScan{font:11px var(--mono);letter-spacing:.03em;color:white;min-height:18px;text-align:center}
+#boot:after{content:"";position:absolute;top:15%;bottom:15%;width:min(500px,80vw);background:linear-gradient(transparent 46%,var(--line) 49%,var(--a) 50%,transparent 50.4%);opacity:.5;animation:bootRay 1.3s ease-in-out both;pointer-events:none}
+@keyframes bootRay{from{transform:translateY(-42%)}to{transform:translateY(42%);opacity:0}}
+@keyframes bootMaterialize{0%{opacity:0}15%,69%{opacity:1}100%{opacity:0}}
+@media(max-width:980px){
+ #labStage .projectionModes button span,#labStage.infinity header strong:after{display:none}
+}
+@media(max-width:540px){
+ #labStage header>strong{display:none}
+ #labStage header{gap:4px}
+ #labStage .projectionModes{gap:0}
+ #labStage .projectionModes button{padding:5px}
+ #labStage header>button{padding:6px}
+ #flight .projectionModes button{padding:6px!important}
+ #flight .flightTop{gap:4px}
+ #flight .tight .flightTop button{padding:7px!important}
+}
+#sections .unit .art button.sigil{padding:0;color:var(--tone);cursor:zoom-in;transition:scale .18s,rotate .18s}
+#sections .unit .art button.sigil:after{content:"3D";position:absolute;bottom:-6px;right:-8px;background:#071528;padding:2px 4px;border:1px solid currentColor;border-radius:6px;font:10px var(--mono)}
+#sections .unit .art button.sigil:is(:hover,:focus-visible){scale:1.12;rotate:-5deg;outline:1px solid var(--tone)}
+#projectionView .orbitSpecs{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:6px 0 16px}
+#projectionView .orbitSpecs span{color:#c7e9ff;font:12px system-ui;border:1px solid var(--line);border-radius:12px;padding:5px 10px;background:#101b31}
+#projectionView:has(.orbitSpecs) canvas{height:min(46dvh,72vw)}
+@media(max-width:370px){
+ #flight .tight .flightTop>span{font-size:9px;letter-spacing:0}
+ #flight .tight .flightTop{gap:3px}
+ #flight .tight .flightTop button{padding:5px!important}
+}
+@media(prefers-reduced-motion:no-preference) and (hover:hover){
+ html[data-effects=on] #sections :is(.unit,.faceCard,.nodeCard,.sysUnit,.prefCard,.dock,.metrics article){isolation:isolate}
+ html[data-effects=on] #sections :is(.unit,.faceCard,.nodeCard,.sysUnit,.prefCard,.dock,.metrics article):hover:before{
+   content:"";position:absolute;inset:0;pointer-events:none;z-index:3;border-radius:inherit;
+   background:radial-gradient(ellipse 165px 95px at var(--mx,50%) var(--my,40%),#defcff1b,transparent),linear-gradient(112deg,transparent 35%,#ffffff0d 42%,transparent 50%);
+   background-size:100% 100%,250% 100%;animation:liquidGlint .64s ease-out both
+ }
+}
+@keyframes liquidGlint{from{background-position:0 0,100% 0}to{background-position:0 0,0 0}}
+/* Off-screen benchmark forms can contain long histories and several tables.
+   Drop containment while interacting so dropdowns can extend past the panel. */
+@supports(content-visibility:auto){
+ #benchPane .benchPanel:not(:focus-within):not(:has([aria-expanded=true])){
+    content-visibility:auto;contain-intrinsic-block-size:auto 540px
+ }
+ #benchPane .raceRow{content-visibility:auto;contain-intrinsic-block-size:auto 44px}
+}

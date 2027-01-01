@@ -50,7 +50,13 @@ def run_generic(text, labels, image, audio, language="auto", clean_voice=False):
                 if clean_voice:
                     from .media import speech_samples
                     audio = speech_samples(audio)
-                out = pipe(audio, generate_kwargs=options, return_timestamps=True)
+                    # Limit the smaller beam search to short Romanian clips on Whisper Small CUDA.
+                    if (options.get("language") == "ro" and len(audio) <= 30 * 16000
+                            and getattr(pipe.model.config, "d_model", None) == 768
+                            and str(getattr(pipe, "device", "")).startswith("cuda")):
+                        options["num_beams"] = 2
+                with torch_mod().inference_mode():
+                    out = pipe(audio, generate_kwargs=options, return_timestamps=True)
                 out = {"text": out["text"].strip()}
             else:
                 out = pipe(audio)

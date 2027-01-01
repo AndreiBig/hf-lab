@@ -29,6 +29,7 @@ function goTo(id){
     if(pane)window.hfPane(pane)
 }
 function notice(text,id){
+    nx.record(text,id)
     journal.unshift({text,id,stamp:new Date().toLocaleTimeString('ro-RO')})
     journal.length=Math.min(40,journal.length)
     if(palette.open&&showAlerts)drawCommands()
@@ -136,6 +137,7 @@ exitCinema.id='exitCinema';exitCinema.textContent='Ieși din Cinema'
 exitCinema.onclick=()=>cinema(false)
 document.body.append(exitCinema)
 function cinema(on){
+    if(on)nx.unpin()
     document.body.classList.toggle('cinema',on)
     const button=$('#cinemaToggle')
     if(button){button.textContent=on?'Ieși din Cinema · Esc':'Cinema';button.setAttribute('aria-pressed',String(on))}
@@ -251,12 +253,14 @@ function listen(player){
     const bins=new Uint8Array(64),bars=[...document.querySelectorAll('#studio .aiSignal i')]
     function signal(){
         if(player.paused||!player.isConnected||root.matches('.eco')){
+            nx.voice(0)
             $('#studio')?.removeAttribute('data-listen')
             bars.forEach(b=>b.style.removeProperty('height'))
             return
         }
         $('#studio').dataset.listen='true'
         player.meter.getByteFrequencyData(bins)
+        nx.voice(bins[3]/255)
         bars.forEach((b,i)=>b.style.height=(3+bins[i*3]/12)+'px')
         signalFrame=requestAnimationFrame(signal)
     }
@@ -309,16 +313,26 @@ document.addEventListener('pointermove',e=>{
 },{passive:true})
 // React to keyboard and pointer navigation before the next telemetry poll.
 const navSelection=new MutationObserver(changes=>{
-    if(changes.some(({target})=>target.matches('#sections [role=tab][data-tab-id][aria-selected=true]')))refreshExperience()
+    const change=changes.find(({target})=>target.matches('#sections [role=tab][data-tab-id][aria-selected=true]'))
+    if(change)refreshExperience(change.target)
 })
-navSelection.observe(document.body,{attributes:true,subtree:true,attributeFilter:['aria-selected']})
-let arrivalTimer
-function refreshExperience(){
-    const active=$('#sections [role=tab][aria-selected=true]')
+const reducedNav=matchMedia('(prefers-reduced-motion: reduce)')
+// Measure the rail only when its geometry changes, never during a page switch.
+const railOffsets=new WeakMap()
+const railSize=new ResizeObserver(()=>{
+    for(const tab of tabs())railOffsets.set(tab,tab.offsetTop)
+})
+whenReady(()=>$('#labNavigation [role=tablist]'),rail=>{
+    navSelection.observe(rail,{attributes:true,subtree:true,attributeFilter:['aria-selected']})
+    railSize.observe(rail)
+    for(const tab of tabs())railSize.observe(tab)
+})
+function refreshExperience(selected){
+    const active=selected||$('#sections [role=tab][aria-selected=true]')
     if(active!==previousTab){
         if(active){
-            const view=$('#view-'+active.dataset.tabId)
-            const last=$('#sections .viewActive')
+            const view=document.getElementById('view-'+active.dataset.tabId)
+            const last=previousTab&&document.getElementById('view-'+previousTab.dataset.tabId)
             if(last&&last!==view)last.classList.remove('viewActive')
             if(view){
                 view.classList.add('viewActive')
@@ -328,25 +342,34 @@ function refreshExperience(){
                 if(view.id==='view-settings'&&$('#systemPane:not(.paneOff)'))requestAnimationFrame(renderSystem)
             }
         }
-        if(active&&$('#mast b'))$('#mast b').textContent=active.title||active.textContent.trim()
-        if(previousTab&&active&&root.dataset.effects==='on'){
-            const from=previousTab
-            $('#sections').classList.add('arriving')
-            clearTimeout(arrivalTimer)
-            arrivalTimer=setTimeout(()=>$('#sections')?.classList.remove('arriving'),450)
-            requestAnimationFrame(()=>{
-                if(previousTab!==active)return
-                const dy=from.offsetTop-active.offsetTop
-                active.animate([{transform:'translateY('+dy+'px)',opacity:.3},{transform:'translateY(0)',opacity:1}],{duration:270,easing:'ease-out',pseudoElement:'::before'})
-            })
+        const heading=$('#mast b')
+        if(active&&heading)heading.textContent=active.title||active.textContent.trim()
+        if(previousTab&&active&&root.dataset.effects==='on'&&!reducedNav.matches&&!root.classList.contains('eco')){
+            if(heading){
+                heading.animate([{opacity:.82,transform:'translateY(3px)',color:'var(--a)'},{opacity:1,transform:'none'}],{duration:100,easing:'ease-out'})
+            }
+            const dy=railOffsets.get(previousTab)-railOffsets.get(active)
+            if(Number.isFinite(dy))active.animate(
+                [{transform:'translateY('+dy+'px)',opacity:.3},{transform:'translateY(0)',opacity:1}],
+                {duration:120,easing:'ease-out',pseudoElement:'::before'})
         }
         previousTab=active
+        if(active)nx.route(active.dataset.tabId)
         if(active?.dataset.tabId!=='testare'&&document.body.classList.contains('cinema')){
             cinema(false)
         }
         if(active?.dataset.tabId!=='testare'){
-            $('#mediaTray')?.querySelectorAll('audio,video').forEach(p=>p.pause())
+            document.getElementById('mediaTray')?.querySelectorAll('audio,video').forEach(p=>p.pause())
         }
+    }
+    // Keep telemetry, chat exports and server history outside the first paint.
+    if(selected){
+        if(['interfete','testare'].includes(selected.dataset.tabId)){
+            requestAnimationFrame(()=>requestAnimationFrame(()=>{
+                if(previousTab===selected)refreshExperience()
+            }))
+        }
+        return
     }
     for(const tab of tabs())tab.classList.toggle('pinnedTab',favorites.has(tab.dataset.tabId))
     if(active?.dataset.tabId==='interfete'){

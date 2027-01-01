@@ -85,19 +85,73 @@ html[data-effects=off] body:before,html[data-effects=off] #sections .tabitem,htm
  #flight .flightTop{gap:4px}
  #flight .flightTop button{padding:7px 9px}
 }
-/* Stagger direct siblings in CSS without measuring every block during a switch. */
-@keyframes revealModule{from{opacity:.78;transform:translateY(8px) scale(.995)}}
+/* display:none already stops animations. On reveal only the incoming panel
+   restarts them, without invalidating the entire application or pinned view. */
+@keyframes revealModule{from{opacity:.93;transform:translateY(4px) scale(.998)}}
 @media(prefers-reduced-motion:no-preference){
- html[data-effects=on] #sections.arriving .tabitem :is(.reactor,.metrics article,.dock,.labBanner,.nodeCard,.toneCard,.tabitem>.block,.tabitem>.column>.block){
-   animation:revealModule .19s cubic-bezier(.2,.8,.2,1) backwards;
+ html[data-effects=on] #sections .tabitem :is(.reactor,.metrics article,#nodes,.labBanner,.toneCard,.tabitem>.block,.tabitem>.column>.block){
+   animation:revealModule .09s cubic-bezier(.2,.8,.2,1) backwards;
    animation-delay:var(--arrival,0ms)
  }
- #sections .tabitem :is(article,.dock,.toneCard,.block):nth-child(2){--arrival:14ms}
- #sections .tabitem :is(article,.dock,.toneCard,.block):nth-child(3){--arrival:28ms}
- #sections .tabitem :is(article,.dock,.toneCard,.block):nth-child(4){--arrival:42ms}
- #sections .tabitem :is(article,.dock,.toneCard,.block):nth-child(n+5){--arrival:56ms}
+ #sections .tabitem :is(article,.dock,.toneCard,.block):nth-child(2){--arrival:3ms}
+ #sections .tabitem :is(article,.dock,.toneCard,.block):nth-child(3){--arrival:6ms}
+ #sections .tabitem :is(article,.dock,.toneCard,.block):nth-child(4){--arrival:9ms}
+ #sections .tabitem :is(article,.dock,.toneCard,.block):nth-child(n+5){--arrival:12ms}
 }
 .viewTimer{display:none!important}
 
 #sections .labView:not(.viewActive),#labNavigation .tabitem:empty{display:none!important}
 #labNavigation{min-height:0}
+/* Give immediate feedback on press, without selecting a tab during a drag. */
+#sections [role=tablist] [role=tab]:active .navGlyph{
+ background:var(--a);color:var(--void);box-shadow:0 0 16px var(--a);transition:none
+}
+
+/* Interactive projection deck */
+#flight .reactor:not(.tight){height:clamp(438px,34vw,580px)!important;background:radial-gradient(ellipse at 70% 40%,color-mix(in srgb,var(--b) 18%,#050619),#030612 72%);box-shadow:inset 0 1px #ffffff18,0 12px 42px #0003}
+#flight .reactor:not(.tight) .flightTitle{top:19%!important}
+#flight .reactor:not(.tight) .flightModel{bottom:24%!important}
+#flight .flightTitle h1{font-size:clamp(36px,4.2vw,68px)}
+#flight .flightTitle h1:after{content:'';display:inline-block;width:.12em;height:.12em;margin-left:.11em;border-radius:50%;background:var(--a);box-shadow:0 0 20px var(--a)}
+#flight .spinGlobe:hover{box-shadow:none}
+#flight .spinGlobe:focus-visible,#labStage canvas:focus-visible{outline:2px solid var(--a);outline-offset:3px}
+#labStage section canvas{pointer-events:auto;touch-action:none;cursor:grab}
+#labStage section canvas:active{cursor:grabbing}
+#flight .projectionModes,#labStage .projectionModes{display:flex;align-items:center;gap:3px;padding:4px;background:#030919db;border:1px solid var(--line);border-radius:26px;box-shadow:0 4px 14px #0006;letter-spacing:normal}
+#flight .projectionModes{position:absolute;bottom:89px;left:69.4%;transform:translateX(-50%)}
+#flight .projectionModes button,#labStage .projectionModes button{
+ display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;padding:7px 12px;border:1px solid transparent;
+ border-radius:21px;color:#b1c2dd;background:transparent;cursor:pointer;font:550 12px system-ui;transition:background .16s,border-color .16s
+}
+#flight .projectionModes svg,#labStage .projectionModes svg{width:17px;height:17px;flex-shrink:0}
+#flight .projectionModes button[aria-pressed=true],#labStage .projectionModes button[aria-pressed=true]{
+ color:var(--a);background:color-mix(in srgb,var(--a) 14%,#02091b);border-color:color-mix(in srgb,var(--a) 48%,transparent);box-shadow:inset 0 0 14px var(--line)
+}
+#flight .projectionModes button:hover,#labStage .projectionModes button:hover{border-color:var(--a);color:white}
+#labStage .projectionModes span{color:inherit}
+#flight .reactor.tight{height:576px!important}
+#flight .tight .flightTitle,#flight .tight .flightModel{width:94%!important;left:3%!important;text-align:center!important}
+#flight .tight .flightTitle{top:56px!important}
+#flight .tight .flightTitle h1{font-size:31px!important;margin-bottom:3px!important}
+#flight .tight .flightModel{bottom:130px!important}
+#flight .tight .flightModel b{font-size:13px!important}
+#flight .tight .flightModel small{display:none}
+#flight .tight .projectionModes{left:50%;top:320px;bottom:auto}
+#flight .tight .projectionModes button{padding:7px 9px}
+#flight .tight .flightTop{inset:12px 4% auto}
+#flight .tight .flightTop button span{display:none!important}
+#flight .tight .flightTop button{padding:8px 10px!important}
+#flight .tight .flightTop>span{gap:4px;letter-spacing:1px}
+#flight .tight .flightModel b{white-space:nowrap;max-width:100%;text-overflow:ellipsis;overflow:hidden}
+#flight .reactor:not(.tight) .flightTitle h1{font-size:clamp(34px,4vw,66px)!important}
+#flight .reactor:not(.tight) .flightModel b{max-width:92%}
+#flight .projectionModes button:focus-visible,#labStage .projectionModes button:focus-visible{outline:2px solid white;outline-offset:1px}
+#flight .tight .flightStats{grid-template-columns:repeat(2,1fr)!important;row-gap:12px}
+#flight .tight .flightStats span{padding:0 8%;font-size:11px}
+@media(max-width:760px){
+ #labStage .projectionModes button{padding:6px}
+ #labStage .projectionModes button span{display:none}
+ #labStage header>strong{font-size:0}
+ #labStage header>strong>span{font-size:11px;letter-spacing:1px}
+ #labStage header>button{padding:8px;font-size:11px}
+}

@@ -86,9 +86,10 @@ def status_html():
 CSS = """
 .hf-status { display:flex; flex-wrap:wrap; gap:6px 18px; align-items:center; padding:8px 12px; border-radius:10px;
   background: var(--block-background-fill); border:1px solid var(--border-color-primary); font-size:.9em; }
-.sb-item { white-space:nowrap; display:inline-flex; align-items:center; gap:6px; }
+.sb-item { white-space:normal; min-width:0; max-width:100%; overflow-wrap:anywhere; line-height:1.45; display:inline-flex; align-items:center; gap:6px; }
 .sb-dim { opacity:.65; }
-.sb-bar { display:inline-block; width:54px; height:8px; border-radius:4px; background:var(--neutral-700, #374151);
+.sb-item .lab-inline { white-space:normal; min-width:0; max-width:100%; overflow-wrap:anywhere; }
+.sb-bar { flex-shrink:0; display:inline-block; width:54px; height:8px; border-radius:4px; background:var(--neutral-700, #374151);
   overflow:hidden; vertical-align:middle; }
 .sb-bar > span { display:block; height:100%; }
 """

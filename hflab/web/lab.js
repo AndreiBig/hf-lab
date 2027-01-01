@@ -1,7 +1,7 @@
 ()=>{
  // ICONS
  document.body.classList.add("dark")
- const $=s=>document.querySelector(s),root=document.documentElement
+ const $=s=>/^#[a-zA-Z][\w-]*$/.test(s)?document.getElementById(s.slice(1)):document.querySelector(s),root=document.documentElement
  const themes=['JARVIS','FRIDAY','ULTRON','MATRIX','AURORA','NEBULA']
  const pref=k=>localStorage.getItem('lab.'+k), save=(k,v)=>localStorage.setItem('lab.'+k,v)
  const select=t=>root.dataset.lab=t
@@ -14,9 +14,9 @@
  const icon=i=>'<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="'+paths[i]+'"/></svg>'
  // HARDWARE
  let old,series={},data={},sound
- const put=(id,v)=>{let el=$('#'+id);if(el&&el.textContent!==String(v))el.textContent=v}
+ const put=(id,v)=>{let el=document.getElementById(id);if(el&&el.textContent!==String(v))el.textContent=v}
  document.addEventListener('pointermove',event=>{
-   const target=event.target.closest('#sections [role=tab],#sections .dock,#sections .nodeCard,#systemLive .sysUnit,#docLibrary button,#options .prefCard,.toneCard,.labBanner,.dialogSide')
+   const target=event.target.closest('#sections [role=tab],#sections .dock,#sections .nodeCard,#systemLive .sysUnit,#docLibrary button,#options .prefCard,.toneCard,.labBanner,.sceneHero,.dialogSide,#nxBar button,#nxPanel button,#flight .metrics article')
    if(!target||event.pointerType==='touch'||root.classList.contains('eco')||matchMedia('(prefers-reduced-motion: reduce)').matches)return
    const rect=target.getBoundingClientRect()
    if(target.matches('.dock')){
@@ -29,9 +29,20 @@
  // ISLAND
  // EXPERIENCE
  // SYSTEM
+ // NEURAL
+ // ORBITAL
+ // PROJECTIONS
  function sync(){
    if(document.hidden)return
+   for(const box of document.querySelectorAll('#sections .select-all-checkbox:not([aria-label])')){
+     const input=box.querySelector('input[type=checkbox]')
+     if(!input)continue
+     const name='Selectează sau deselectează toate opțiunile'
+     box.setAttribute('aria-label',name)
+     if(!input.hasAttribute('aria-label'))input.setAttribute('aria-label',name)
+   }
    watchPair()
+   syncProjections()
    const mast=$('#mast')
    if(!mast)return
    if(!mast.querySelector('button')){
@@ -58,10 +69,11 @@
      })
      updateMenu()
      if(pref('boot')!=='0'&&!root.matches('.eco')&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
-       let intro=document.createElement('div');intro.id='boot';intro.textContent='HF LAB  /  INIȚIALIZARE AI';document.body.append(intro);setTimeout(()=>intro.remove(),850)
+       nx.boot()
      }
    }
-   mast.querySelector('time').textContent=new Date().toLocaleString('ro-RO')
+   const clock=mast.querySelector('time'),now=new Date().toLocaleString('ro-RO')
+   if(clock.textContent!==now)clock.textContent=now
    document.querySelectorAll('#sections [role=tablist] [role=tab]').forEach(el=>{
      const i=glyphs[el.dataset.tabId],group=groups[el.dataset.tabId]
      if(group&&!el.previousElementSibling?.matches('.navGroup')){
@@ -83,6 +95,8 @@
      for(const k of ['CPU','GPU','RAM','VRAM'])series[k]=[...(series[k]||[]),data[k]].slice(-32)
      recordSystem(data)
      updateIsland(data)
+     nx.sample(data)
+     orbital.sample(data)
      notifyJobs(data)
    }
    checkIsland()
@@ -91,6 +105,12 @@
    const studio=$('#studio')
    if(studio&&previousTab?.dataset.tabId==="testare"){
      const streaming=data.busy||/^(Pregătesc răspunsul|generez|gândește)/i.test($('#replyStats')?.textContent.trim()||'')
+     const face=studio.querySelector('.portrait')
+     if(face){
+       if(face.dataset.mood==='thinking'&&!streaming)face.dataset.smileUntil=performance.now()+3500
+       const mood=streaming?'thinking':performance.now()<Number(face.dataset.smileUntil)?'happy':'calm'
+       if(face.dataset.mood!==mood)face.dataset.mood=mood
+     }
      const phase=streaming?'Generez răspunsul':data.model?'Model activ':'În așteptare'
      put('studioPhase',phase)
      put('studioModel',data.model||'Niciun model încărcat')
@@ -111,14 +131,38 @@
    }
    put('phase',data.busy?'GENERARE ÎN CURS':(data.model||data.held?.length)?'MODEL ACTIV':'ÎN AȘTEPTARE')
    for(const [k,u] of Object.entries({speed:' tok/s',temp:' °C',watts:' W',count:''}))put(k,data[k]==null?'N/A':data[k]+u)
-   panel.innerHTML=['CPU','GPU','RAM','VRAM'].map(k=>{
-     const v=data[k], samples=series[k]||[]
-     const points=samples.map((x,i)=>x==null?'':((i&&samples[i-1]!=null?'L':'M')+(31-samples.length+1+i)*5+' '+(49-x*.44))).join(' ')
-     const area=points&&!samples.includes(null)?`<defs><linearGradient id="history${k}" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".42"/><stop offset="1" stop-color="currentColor" stop-opacity=".02"/></linearGradient></defs><path fill="url(#history${k})" stroke="none" d="${points} L155 54 H${(32-samples.length)*5}Z"/>`:''
-     const dot=v==null?'':'<circle cx="155" cy="'+(49-v*.44)+'" r="2" fill="currentColor"/>'
-     return '<article>'+hardwareIcon(k,v||0)+'<small>'+k+'</small><div class="track" style="--v:'+(v||0)+'%"></div><b>'+(v==null?'N/A':v+'%')+'</b>'+
-       '<svg aria-hidden="true" viewBox="0 0 160 54" preserveAspectRatio="none">'+area+'<path d="'+points+'" stroke="currentColor" vector-effect="non-scaling-stroke" stroke-width="2" fill="none"/>'+dot+'</svg></article>'
-   }).join('')
+   // Preserve the animated hardware and graph nodes when a new sample arrives.
+   const keys=['CPU','GPU','RAM','VRAM']
+   if(!panel.children.length){
+     panel.innerHTML=keys.map(k=>`<article>${hardwareIcon(k,0)}<small>${k}</small>
+       <div class="track"></div><b></b>
+       <svg aria-hidden="true" viewBox="0 0 160 54" preserveAspectRatio="none">
+         <defs><linearGradient id="history${k}" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".42"/><stop offset="1" stop-color="currentColor" stop-opacity=".02"/></linearGradient></defs>
+         <path fill="url(#history${k})" stroke="none"/><path stroke="currentColor" vector-effect="non-scaling-stroke" stroke-width="2" fill="none"/>
+         <circle cx="155" r="2" fill="currentColor"/>
+       </svg></article>`).join('')
+     syncProjections(true)
+   }
+   keys.forEach((k,i)=>{
+     const card=panel.children[i],v=data[k],samples=series[k]||[]
+     const value=v==null?'N/A':v+'%',label=card.querySelector('b')
+     if(label.textContent!==value){
+       label.textContent=value
+       card.querySelector('.track').style.setProperty('--v',(v||0)+'%')
+       const icon=card.querySelector('.silicon')
+       icon.style.setProperty('--cycle',4-(v||0)*.034+'s')
+       if(k==='VRAM')icon.querySelectorAll('path').forEach((layer,j)=>{
+         layer.setAttribute('fill-opacity',(v||0)>=(4-j)*25?'0.48':'0.12')
+       })
+     }
+     const points=samples.map((x,j)=>x==null?'':((j&&samples[j-1]!=null?'L':'M')+(32-samples.length+j)*5+' '+(49-x*.44))).join(' ')
+     const [area,line,dot]=card.lastElementChild.querySelectorAll('path,circle')
+     if(line.getAttribute('d')===points)return
+     line.setAttribute('d',points)
+     area.setAttribute('d',points&&!samples.includes(null)?points+' L155 54 H'+(32-samples.length)*5+'Z':'')
+     dot.setAttribute('visibility',v==null?'hidden':'visible')
+     if(v!=null)dot.setAttribute('cy',49-v*.44)
+   })
  }
  document.addEventListener('click',e=>{
    if(pref('sound')!=='1'||!e.target.closest('button'))return

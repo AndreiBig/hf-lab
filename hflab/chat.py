@@ -43,7 +43,11 @@ def image_data_uri(path, max_side=1536):
     import io
     from PIL import Image
     from PIL import ImageOps
-    im = ImageOps.exif_transpose(Image.open(path))  # pozele făcute cu telefonul/aparatul în picioare
+    if isinstance(path, Image.Image):
+        im = path  # colajul video este deja orientat
+    else:
+        with Image.open(path) as source:
+            im = ImageOps.exif_transpose(source)
     im = im.convert("RGB")
     im.thumbnail((max_side, max_side))
     buf = io.BytesIO()

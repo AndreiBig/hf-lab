@@ -22,6 +22,11 @@ JS = JS.replace("// EXPERIENCE", (WEB / "experience.js").read_text())
 JS = JS.replace("// ISLAND", (WEB / "island.js").read_text())
 
 
+JS = JS.replace("// NEURAL", (WEB / "neural.js").read_text())
+JS = JS.replace("// ORBITAL", (WEB / "orbital.js").read_text())
+JS = JS.replace("// PROJECTIONS", (WEB / "projections.js").read_text())
+
+
 def activities():
     from . import dialog, doc_train, downloads, lora, tune
     items = []
@@ -57,12 +62,14 @@ def telemetry():
             vram = round(100 * used / total, 1)
     memory = psutil.virtual_memory()
     cpu = psutil.cpu_times()
+    planets = [engine.short_name(n) for n in local.list_local_models()
+               if local._first_shard_only(n) and not local.missing_weights(MODELS_DIR / n)]
     data = dict(total=sum(cpu[:8]), idle=cpu.idle + getattr(cpu, "iowait", 0),
                 RAM=memory.percent, ramFree=round(memory.available / 2**30, 1), threads=psutil.cpu_count(),
                 videoUsed=used, videoTotal=total, GPU=gpu, VRAM=vram, temp=temp, watts=watts,
                 model=engine.short_name(MODEL["name"]) if MODEL.get("kind") else None,
                 activities=activities(), held=loading.held(), speed=chat.last_rate, busy=bool(chat.generating),
-                count=sum(local._first_shard_only(n) and not local.missing_weights(MODELS_DIR / n) for n in local.list_local_models()))
+                count=len(planets), planets=planets)
     return f'<span id="sample">{escape(json.dumps(data))}</span>'
 
 
@@ -74,6 +81,7 @@ def card_value(evt: gr.EventData):
 
 def glyph(name):
     paths = {
+        "audio": "M5 10v4m4-8v12m5-15v18m5-12v6",
         "chat": "M3 4h18v13H10l-6 4z M7 9h10M7 13h6",
         "code": "M7 6l-6 6 6 6m10-12 6 6-6 6M14 3l-4 18",
         "image": "M12 1Q11 11 2 12q9 1 10 11 1-10 10-11Q13 11 12 1M19 2v5m-2.5-2.5h5",
@@ -138,7 +146,9 @@ def model_card(value):
     vision = bool(gguf and library.mmproj_for(str(path)))
     kind = ("code" if "coder" in name.lower() else "vision" if vision else "image"
             if task == "text-to-image" else "chat" if task == "text-generation" else "text")
-    category = dict(code="Cod", vision="Multimodal", image="Imagine", chat="Conversație", text="Text")[kind]
+    if task == "automatic-speech-recognition":
+        kind = "audio"
+    category = dict(audio="Voce", code="Cod", vision="Multimodal", image="Imagine", chat="Conversație", text="Text")[kind]
     fmt = quant[0].upper() if quant else "GGUF" if gguf else "Diffusers" if kind == "image" else "Transformers"
     state = "Incomplet" if missing else "Activ" if MODEL.get("path") == str(path) else "Instalat"
     badge = local.fit_badge(size)
@@ -155,9 +165,10 @@ def model_card(value):
     if missing:
         actions = '<button data-op="findmodel">Caută modelul</button>'
     return f"""<article class="unit {kind}" data-model="{escape(str(value))}" data-size="{size}"
-        data-place="{'external' if external else 'local'}" data-name="{escape(title)}"
+        data-short="{escape(engine.short_name(value))}" data-place="{'external' if external else 'local'}" data-name="{escape(title)}"
         data-missing="{int(missing)}">
-        <div class="art"><div class="sigil">{family_mark(str(value), kind)}</div><span>{category}</span>
+        <div class="art"><button type="button" class="sigil" data-preview="{kind}" aria-haspopup="dialog"
+        title="Proiecție 3D" aria-label="Proiecție 3D · {escape(title)}">{family_mark(str(value), kind)}</button><span>{category}</span>
         <small>{'HDD' if external else 'LOCAL'}</small></div>
         <div class="unitBody"><div class="availability"><i></i>{state}</div>
         <div class="unitTitle" title="{escape(str(value))}">{escape(title)}</div>
@@ -180,6 +191,7 @@ def cards():
         <button data-op="rescan" title="Reîmprospătează" aria-label="Reîmprospătează">{glyph("refresh")}</button></div>
         <div class="vaultBar"><button data-filter="all" aria-pressed="true">Toate</button>
         <button data-filter="local">Locale</button><button data-filter="external">HDD extern</button>
+        <button type="button" class="nxGalaxySwitch" aria-pressed="false">{glyph("vision")} Galaxy</button>
         <select aria-label="Sortare"><option value="default">Recomandate</option>
         <option value="alpha">Nume A–Z</option><option value="size">Mărime ↓</option></select></div>
         {interfaces.banner(face)}

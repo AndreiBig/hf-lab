@@ -63,7 +63,8 @@ def prepare(files, image_uri):
                 raise ValueError("Alege un clip cu durată cunoscută de cel mult 60 de secunde.")
             with tempfile.TemporaryDirectory() as tmp:
                 _run("ffmpeg", path, "-an", "-vf",
-                     f"fps={4/duration}:round=up,scale=512:512:force_original_aspect_ratio=decrease",
+                     f"fps={4/duration}:round=up,"
+                     "scale='min(iw,512)':'min(ih,512)':force_original_aspect_ratio=decrease",
                      "-frames:v", "4", str(Path(tmp) / "%02d.jpg"))
                 from PIL import Image, ImageDraw
                 frames = sorted(Path(tmp).glob("*.jpg"))
@@ -79,9 +80,7 @@ def prepare(files, image_uri):
                     draw.text((x, y + 3), str(i + 1), fill="black", font_size=22)
                     with Image.open(frame) as im:
                         sheet.paste(im, (x, y + 30))
-                target = Path(tmp) / "sheet.png"
-                sheet.save(target)
-                urls = [image_uri(target)]
+                urls = [image_uri(sheet)]
             labels.append(f"video · {len(frames)} cadre în ordine · fără sunet")
         parts.extend({"type": "image_url", "image_url": {"url": url}} for url in urls)
     return parts, ", ".join(labels)

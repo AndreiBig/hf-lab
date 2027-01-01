@@ -42,7 +42,7 @@ import hflab.recommend as _recommend
 
 # ----------------------------------------------------------------------------- UI
 from .polling import view_entry, view_timer
-from . import hud, catalog, console as ops, visuals, interfaces, loading, face_run, face_setup, disk, autostart, updates, tune, studio, night, work_ui
+from . import neural, hud, catalog, console as ops, visuals, interfaces, loading, face_run, face_setup, disk, autostart, updates, tune, studio, night, work_ui
 CSS = hud.CSS + (hud.WEB / "chatlist.css").read_text() + (hud.WEB / "dialog.css").read_text() + (hud.WEB / "interfaces.css").read_text()
 
 # titlurile secțiunilor (Modele, Chat AI, Train AI, Sistem) sunt în web/lab.js, la „groups”
@@ -77,11 +77,13 @@ def build_ui():
         with gr.Column(elem_id="sections"):
             with gr.Tabs(elem_id="labNavigation") as tabs:
                 tab = {key: gr.Tab(title, id=key) for key, title in MENU}
-            # Gradio mounts ordinary tabs on demand. Prepare the two large
-            # multi-pane views once, without fetching their data on startup.
-            face_tab = tab["interfete"]
-            tests_tab = gr.Column(elem_id="view-teste", elem_classes=["labView", "tabitem"])
-            settings_tab = gr.Column(elem_id="view-settings", elem_classes=["labView", "tabitem"])
+            # Mount expensive controls once, outside Gradio's lazy tab bodies.
+            # view_entry and view_timer still fetch only for the selected route.
+            for key, _ in MENU:
+                if key == "dashboard":
+                    continue
+                tab[key] = gr.Column(elem_id=f"view-{key}", elem_classes=["labView", "tabitem"], min_width=0)
+            face_tab, tests_tab, settings_tab = tab["interfete"], tab["teste"], tab["settings"]
             with tests_tab:
                 pane_switch(("comparePane", "Compară modele"), ("benchPane", "Benchmark"),
                             ("batchPane", "Lucru în lot"), ("nightPane", "Coada de noapte"))
@@ -92,8 +94,8 @@ def build_ui():
                 srv_area = gr.Accordion("Servere: configurare și administrare avansată", open=False, elem_id="serverArea")
 
             with tab["dashboard"]:
-                flight = gr.HTML((hud.WEB / "dashboard.html").read_text(), js_on_load=(hud.WEB / "dashboard.js").read_text())
-                services = gr.HTML(js_on_load=(hud.WEB / "docks.js").read_text())
+                flight = gr.HTML((hud.WEB / "dashboard.html").read_text(), js_on_load=(hud.WEB / "dashboard.js").read_text().replace("// COSMOS", (hud.WEB / "cosmos.js").read_text()))
+                services = gr.HTML(elem_id="localDocks", js_on_load=(hud.WEB / "docks.js").read_text())
                 gr.Button("Administrează serverele", elem_id="toNodes").click(
                     lambda: (gr.Tabs(selected="interfete"), gr.update(open=True)), None, [tabs, srv_area]).then(
                     None, js="() => window.hfScroll('#serverArea')")
@@ -207,13 +209,14 @@ def build_ui():
                 send_btn.click(_search.send_to_app, [repo, gguf_pick, send_app], send_msg)
 
             # --- Modele locale
-            with tab["modele"] as library_tab:
+            with tab["modele"]:
                 gr.HTML(visuals.banner("library", "BIBLIOTECĂ", "Modele instalate",
                                        "Alege un model pentru chat, comparații sau teste de viteză."))
                 deck_bar = gr.HTML(interfaces.library_bar(), elem_id="deckBar",
                                    js_on_load=(hud.WEB / "interfaces.js").read_text())
                 deck_bar_seen, deck_state = gr.State(""), gr.State("")
-                deck = gr.HTML(js_on_load=(hud.WEB / "library.js").read_text(), elem_id="library")
+                library_timer = view_timer("modele")
+                deck = gr.HTML(js_on_load=(hud.WEB / "galaxy.js").read_text() + (hud.WEB / "library.js").read_text(), elem_id="library")
                 act_msg = gr.Markdown()
                 with gr.Accordion("Administrare locală și selecție manuală", open=False):
                     local_info = gr.Markdown()
@@ -527,10 +530,10 @@ def build_ui():
                                     with gr.Row():
                                         ig_seed = gr.Number(value=-1, label="Seed (-1 = aleator)", precision=0)
                                         ig_n = gr.Slider(1, 4, value=1, step=1, label="Imagini")
-                                    ig_btn = gr.Button("Generează", variant="primary")
+                                    ig_btn = gr.Button("Generează", elem_id="nxRunImage", variant="primary")
                                 with gr.Column(scale=3):
                                     ig_out = gr.Gallery(label="Rezultat", columns=2, height=520)
-                                    ig_stats = gr.Markdown()
+                                    ig_stats = gr.Markdown(elem_id="nxImageStats")
                             ig_btn.click(_engine.generate_image, [ig_prompt, ig_neg, ig_steps, ig_guid, ig_w, ig_h, ig_seed, ig_n],
                                          [ig_out, ig_stats])
 
@@ -550,10 +553,10 @@ def build_ui():
                                         js_on_load=(hud.WEB / "recorder.js").read_text())
                                 g_audio = gr.Audio(type="filepath", label="Audio · fișier sau microfon",
                                                    sources=["upload"], elem_id="speechClip")
-                            g_btn = gr.Button("Rulează", variant="primary")
-                            g_stats = gr.Markdown()
+                            g_btn = gr.Button("Rulează", variant="primary", elem_id="nxRunMedia")
+                            g_stats = gr.Markdown(elem_id="nxMediaStats")
                             g_out = gr.JSON(label="Rezultat")
-                            transcript = gr.Textbox(label="Transcriere", lines=4, visible=False,
+                            transcript = gr.Textbox(elem_id="nxTranscript", label="Transcriere", lines=4, visible=False,
                                                     interactive=False, buttons=["copy"])
 
                             def run_studio(text, labels, image, audio, language, clean):
@@ -744,8 +747,8 @@ def build_ui():
                         kb_files = gr.File(elem_id="docFiles", label="Adaugă documente (PDF, Word, TXT, MD, HTML, CSV)",
                                            file_count="multiple", file_types=sorted(_rag.EXTS))
                         kb_folder = gr.Textbox(label="…sau un folder întreg", placeholder="/media/aurora/HDD_Extern/documente")
-                        kb_add = gr.Button("Adaugă în bază", variant="primary")
-                        kb_msg = gr.Markdown()
+                        kb_add = gr.Button("Adaugă în bază", elem_id="nxDocAdd", variant="primary")
+                        kb_msg = gr.Markdown(elem_id="nxDocStats")
                         with gr.Accordion("Administrare documente", open=False):
                             kb_df = gr.Dataframe(value=docs,
                                                  headers=["document", "pagini", "fragmente", "mărime", "adăugat"],
@@ -903,9 +906,9 @@ def build_ui():
                                            label="Compară mai multe modele (se încarcă pe rând, cu setările din 🧪 Testare)")
                     with gr.Row():
                         b_cmp = gr.Button("Compară modelele bifate", variant="primary")
-                        b_btn = gr.Button("Doar modelul încărcat acum")
+                        b_btn = gr.Button("Doar modelul încărcat acum", elem_id="nxBenchRun")
                         b_night = gr.Button("Pune în coada de noapte")
-                    b_msg = gr.Markdown()
+                    b_msg = gr.Markdown(elem_id="nxBenchStats")
                 with gr.Column(elem_classes=["opsPanel", "opsArea", "benchPanel"]):
                     gr.HTML('<h3>Rezultate și istoric</h3>')
                     b_df = gr.Dataframe(value=_rows, headers=_tools.BENCH_HEADERS, interactive=False, wrap=False, max_height=360)
@@ -1355,12 +1358,15 @@ def build_ui():
             lambda: gr.Tabs(selected="testare"), None, tabs)
 
         # --- butoane care duc modelul direct în alt tab
+        quick_load, quick_pick = neural.companion()
+
         def to_testare(v):
             if not v:
                 raise gr.Error("Alege întâi un model.", print_exception=False)
             return (gr.update(choices=_local.local_choices(), value=v), _engine.on_pick_local(v),
                     gr.Tabs(selected="testare"), "")
 
+        chain_load(quick_load.click(to_testare, quick_pick, [local_pick, task_pick, tabs, act_msg]).success(lambda: None, None, None))
         chain_load(act_test.click(to_testare, act_pick, [local_pick, task_pick, tabs, act_msg]).success(lambda: None, None, None))
         for kind, button in advice_open.items():  # recomandările din Teste
             def to_recommended(kind=kind):
@@ -1463,8 +1469,7 @@ def build_ui():
         follow_deck(deck_bar.halt(on_halt, None, vis, show_progress="hidden"))
         for op in ("freerun", "anyway", "forget"):
             follow_deck(getattr(deck_bar, op)(deck_answer(op), [deck_bar_seen, deck_state], deck_out, show_progress="hidden"))
-        with library_tab:  # temporizatorul pornește doar cu pagina deschisă
-            view_timer("modele").tick(interfaces.follow_library, [deck_bar_seen, deck_state], deck_out, show_progress="hidden")
+        library_timer.tick(interfaces.follow_library, [deck_bar_seen, deck_state], deck_out, show_progress="hidden")
         flight.freemodel(loading.free_all, None, load_msg, show_progress="hidden").then(
             lambda: _engine.task_visibility(None) if not MODEL["kind"] else (gr.skip(),) * len(vis), None, vis,
             show_progress="hidden").then(hud.telemetry, None, sample, show_progress="hidden").then(
@@ -1485,16 +1490,18 @@ def build_ui():
             # Downloads continue when the search view is hidden.
             seq = _downloads.DL["seq"]
             choices = gr.update(choices=_local.local_choices()) if seq != seen else gr.skip()
-            return hud.telemetry(), _status.status_html(), choices, seq if seq != seen else gr.skip()
+            quick = gr.update(choices=_rag.chat_models()) if seq != seen else gr.skip()
+            return hud.telemetry(), _status.status_html(), choices, quick, seq if seq != seen else gr.skip()
 
-        system_timer.tick(system_view, dl_seen, [sample, status_bar, local_pick, dl_seen], show_progress="hidden")
+        system_timer.tick(system_view, dl_seen, [sample, status_bar, local_pick, quick_pick, dl_seen], show_progress="hidden")
         local_pick.change(_local.local_table, None, [local_df, local_info])
-        def refresh_choices(*values):
+        def refresh_choices(action, selected, quick):
+            def update(items, value):
+                return gr.update(choices=items, value=value if any(v == value for _, v in items) else None)
             choices = _local.local_choices()
-            available = {value for _, value in choices}
-            return tuple(gr.update(choices=choices, value=v if v in available else None) for v in values)
+            return update(choices, action), update(choices, selected), update(_rag.chat_models(), quick)
 
-        pickers = [act_pick, local_pick]
+        pickers = [act_pick, local_pick, quick_pick]
         removal.success(refresh_choices, pickers, pickers, show_progress="hidden")
         refresh_local.click(refresh_choices, pickers, pickers, show_progress="hidden")
 
